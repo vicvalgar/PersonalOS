@@ -1,0 +1,58 @@
+# VictorIA · Reglas de exclusión
+# Ver docs/adr/001-tres-planos-de-datos.md y docs/adr/002-router-de-ia-fallo-cerrado.md
+
+# --- Secretos y configuración local -----------------------------------------
+.env
+.env.local
+*.local.yaml
+
+# --- Planos derivado y operativo (ADR 001) ----------------------------------
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+index/
+cache/
+logs/
+*.log
+
+# --- Modelos: artefactos descargables, no código (ADR 006) ------------------
+models/
+*.gguf
+*.safetensors
+*.onnx
+*.bin
+
+# --- Python -----------------------------------------------------------------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Node / UI --------------------------------------------------------------
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# --- Documentos generados ---------------------------------------------------
+# El conjunto de evaluación guarda rutas y encabezados, nunca texto del vault.
+docs/eval/*.private.jsonl
+# Resultados de evaluación: contienen el razonamiento completo del modelo citando
+# apuntes reales del máster. Se quedan en local para inspección, no en el repo.
+# El resumen vive en docs/eval/LINEA_BASE.md.
+docs/eval/resultados-*.json
+
+# --- Sistema ----------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
