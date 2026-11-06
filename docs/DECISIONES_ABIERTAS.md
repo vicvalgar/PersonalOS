@@ -9,7 +9,6 @@ Cada entrada tiene una **propuesta por defecto**. Mientras el usuario no decida,
 | ID | Decisión | Propuesta por defecto | Impacto | Bloquea |
 | --- | --- | --- | --- | --- |
 | **Q2** | ¿Origen de las posiciones de Markets: CSV manual o API de Kraken de sólo lectura? | CSV manual primero; API después si el CSV se queda corto | Medio | F4 (Markets) |
-| **Q5** | ¿Study se construye sobre Open Notebook o sobre ingestión propia? | Probar Open Notebook sin Docker. Si exige Docker, descartar e implementar ingestión propia sobre FTS5 + vectores | Medio | F2 (Study) |
 | **Q11** | ¿Qué modelo chico sirve `local-pc` y cuál `local-laptop`? El `grande` ya está decidido por M1 | Un denso ≤ 8B que quepa entero en VRAM y libere RAM en el PC. L1: 1,5–4B Q4_K_M para el T490 | Medio | F1 (router) |
 | **Q13** | ¿Se baja `--n-cpu-moe` de 24 para mover expertos a la GPU libre? M1 midió 3,7 GiB de VRAM sin usar | Probar 18–20 en un M1b: más velocidad y menos presión de RAM | Medio | F1 (tuning) |
 | **Q6** | ¿El móvil usa Syncthing (fork comunitario) o sólo Telegram? | Sólo Telegram. Menos piezas móviles que mantener | Bajo | F1 (Capture) |
@@ -38,6 +37,7 @@ Cada entrada tiene una **propuesta por defecto**. Mientras el usuario no decida,
 | **D9** | Inferencia remota en la LAN: el portátil usa la GPU del PC cuando está en la red de casa, con clave de API, lista blanca de redes y fallback al modelo local. `private` pasa a significar «no sale de los dispositivos del usuario» | 2026-11-06 | `docs/adr/007-inferencia-remota-lan.md` |
 | **Q12** | Se mantiene `-c 262144`. M1b lo validó: carga en 8 s, `n_ctx_slot = 262144` real, sin errores. Margen de VRAM ~1 GiB | 2026-11-06 | `docs/experimentos/M1b-contexto-grande-y-mistral.md` |
 | **Q14** | Vault del máster a `internal`; `TFM/` en `private`. La clasificación pasa a declararse por carpeta, con herencia para notas sin frontmatter y fallo cerrado en carpetas no declaradas | 2026-11-06 | `vaults.yaml`, `docs/adr/005-registro-de-vaults.md` (enmienda) |
+| **Q5** | Study se construye como **módulo nativo (S-A)** sobre el RAG de Knowledge. Open Notebook descartado: exige Docker y SurrealDB, no cabe en la VRAM medida y sus citas citan el documento, no el pasaje | 2026-11-06 | `docs/experimentos/S1-open-notebook.md` |
 
 ## Supuestos en vigor
 
