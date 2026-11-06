@@ -241,8 +241,8 @@ def main() -> int:
     ap.add_argument("--env-file", default=None,
                     help="ruta al .env; por defecto se busca hacia arriba desde el script")
     ap.add_argument("--db", default="data/t1_telegram.db")
-    ap.add_argument("--whitelist", default="",
-                    help="user_id permitidos, separados por coma")
+    ap.add_argument("--whitelist", default=None,
+                    help="user_id permitidos, separados por coma; pisa a ALLOWED_USER_ID")
     ap.add_argument("--poll", action="store_true", help="escuchar mensajes")
     ap.add_argument("--report", action="store_true", help="informe de orden y duplicados")
     args = ap.parse_args()
@@ -271,10 +271,28 @@ def main() -> int:
         return 2
     print(f"token cargado ({len(token)} caracteres)" + (f" desde {env_path}" if env_path else ""))
 
-    whitelist = {int(x) for x in args.whitelist.split(",") if x.strip()}
-    if not whitelist:
-        print("aviso: sin --whitelist cualquier usuario que encuentre el bot "
-              "puede escribirle.", file=sys.stderr)
+    # La lista blanca vive en el .env. El flag de línea de comandos la pisa.
+    raw = args.whitelist
+    if raw is None:
+        raw = (os.environ.get("ALLOWED_USER_ID")
+               or os.environ.get("TELEGRAM_WHITELIST")
+               or "")
+    whitelist: set[int] = set()
+    for chunk in raw.replace(";", ",").split(","):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        try:
+            whitelist.add(int(chunk))
+        except ValueError:
+            print(f"aviso: '{chunk}' en ALLOWED_USER_ID no es un número; lo ignoro.",
+                  file=sys.stderr)
+
+    if whitelist:
+        print(f"lista blanca: {sorted(whitelist)}")
+    else:
+        print("aviso: sin lista blanca, cualquier usuario que encuentre el bot "
+              "puede escribirle. Poné ALLOWED_USER_ID en el .env.", file=sys.stderr)
 
     conn = db(args.db)
     try:
