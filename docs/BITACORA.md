@@ -1,0 +1,249 @@
+# VictorIA · Bitácora
+
+Una entrada por sesión: fecha, qué se hizo, qué queda, bloqueos.
+
+---
+
+## 2026-11-06 · Auditoría inicial del paquete y cierre de decisiones de arquitectura
+
+**Qué se hizo**
+
+- Lectura completa del paquete: `README`, `00`–`06` y `auditoria/VictorIA_Auditoria_consolidada_2026-11-03.md`.
+- `docs/AUDITORIA_AGENTE.md`: 9 contradicciones cerradas, 6 afirmaciones sin verificar acotadas, 9 riesgos nuevos con mitigación, 12 propuestas de cambio, 10 preguntas abiertas con propuesta por defecto, 8 gaps identificados.
+- `docs/adr/001-tres-planos-de-datos.md`: original / derivado / operativo. El portátil reconstruye en vez de migrar. Detección de conflictos de Syncthing y `.stignore`.
+- `docs/adr/002-router-de-ia-fallo-cerrado.md`: clasificación declarada, default `private`, fallo cerrado, `internal` sólo a Mistral, suite de fuga como primer artefacto de F1.
+- `docs/adr/003-dashboard-como-espina.md`: módulos enchufables y removibles, sin imports cruzados, dashboard usable con dos módulos.
+- `docs/adr/004-testing-por-riesgo-y-evaluacion.md`: tests de tabla y propiedades para dinero y privacidad; conjunto de 20 preguntas con cita esperada para recuperación.
+- `docs/adr/005-registro-de-vaults.md`: registro de vaults en `vaults.yaml`, rutas por variable de entorno, vault ausente se saltea con aviso, citas con prefijo de vault. Corrige el encuadre: el portátil es el origen del conocimiento, el PC es la autoridad operativa.
+- `docs/DECISIONES_ABIERTAS.md`: 9 preguntas abiertas y 9 decisiones cerradas.
+
+**Estado de los vaults**
+
+| Vault | Ruta | Contenido |
+| --- | --- | --- |
+| `master` | `~/Documents/OBSIDIAN PORTATIL` | `Adjuntos`, `Asignaturas` (8), `LocalLlmHub`, `Notas Sucias Generales`, `Prácticas`, `TFM` |
+| `general` | `~/Documents/OBSIDIAN CEREBRO` | `Bienvenido.md`, `Libros.md` |
+
+Los dos sincronizados con Syncthing. El `general` se sincronizó en esta sesión.
+
+**Correcciones aplicadas a documentos existentes**
+
+- `04_VAULT_OBSIDIAN.md` §1: cerrada la pregunta abierta sobre qué vault es cuál, con rutas reales.
+- `04_VAULT_OBSIDIAN.md` §5: el default de clasificación pasa de `internal` a `private`, alineado con el ADR 002.
+- `docs/adr/001-tres-planos-de-datos.md`: la bandeja de entrada es `Notas Sucias Generales/`, no una carpeta `_inbox/` nueva.
+
+**Decisiones tomadas por el usuario en esta sesión**
+
+- Fuera las estimaciones de horas y semanas.
+- VictorIA es un dashboard con todas las funciones integradas (estado final).
+- Opción B, con Finance antes que Project Designer.
+- TradingAgents se prueba como experimento acotado; si no convence, se borra.
+- Vault sincronizado en los dos dispositivos vía Syncthing.
+- Aprobadas las siete propuestas de arquitectura A1–A7, con A2 y A6 reformuladas.
+
+**Qué queda**
+
+- F0a: crear el repositorio, estructura de carpetas, `.gitignore`, `.env.example`, plantillas de ADR y ficha de repo, y `docs/AÑADIR_MODULO.md`.
+- F0b: experimentos uno por sesión — T1 (Telegram), L1 (modelos del portátil), M1 (modelos locales del PC), UI1 (tokens), D1 (Designer), S1 (Open Notebook sin Docker).
+- Verificar `V1` (créditos usables por API) y `V2` (términos de datos de los proveedores) antes de diseñar el router.
+- Aplicar el `.stignore` mínimo al vault del máster (ADR 005).
+
+**Bloqueos**
+
+- Ninguno. Las 8 preguntas abiertas restantes tienen propuesta por defecto y no bloquean F0a.
+
+---
+
+## 2026-11-06 · F0a · Repositorio y esqueleto del proyecto
+
+**Qué se hizo**
+
+- `docs/adr/006-contexto-por-tarea-y-escalado.md`: escalado explícito en tres modos (`solo_pregunta`, `fragmentos_marcados`, `payload_completo`), plantillas por tarea en `prompts/`, fine-tuning descartado con motivos, selección de modelo por tarea.
+- `git init -b main`. Sin commit todavía.
+- `.gitignore`: secretos, planos derivado y operativo, modelos, Python, Node, sistema.
+- `vaults.yaml`: los dos vaults registrados, rutas por `${USERPROFILE}`, clasificación y exclusiones por vault.
+- `providers.yaml`: proveedores con niveles admitidos, `local` para todo, `mistral` para `internal`/`public`, `deepseek`/`glm`/`gemini` sólo `public`. Bloque de escalado.
+- `docs/repos/_plantilla.md`: ficha de repo con licencia, coste de integración y decisión.
+- Esqueleto de carpetas: `core/`, `modules/`, `ui/`, `prompts/`, `scripts/`, `tests/`, `docs/eval/`, `docs/repos/`.
+
+**Decisiones tomadas por el usuario**
+
+- Vault del máster `private`, con opción de redirigir un pedido puntual a un proveedor externo cuando el modelo local no alcance.
+- Fine-tuning no por ahora; contexto preparado por tarea sí.
+
+**Pendiente de esta fase**
+
+- `.env.example`: **bloqueado por la política de seguridad del harness** (ruta sensible). Ver bloqueo abajo.
+- `docs/AÑADIR_MODULO.md`: se escribe en F1 junto al módulo `echo` que lo prueba (ADR 003).
+- Aplicar el `.stignore` mínimo al vault del máster.
+
+**Bloqueos**
+
+- `.env.example` no se pudo escribir: la política de seguridad del harness bloquea rutas de entorno. El usuario creó `.env` (con valores reales, correctamente ignorado por `.gitignore:5`). Falta la plantilla `.env.example` sin valores para versionar.
+
+---
+
+## 2026-11-06 · Corrección del eje de clasificación de proveedores
+
+**Qué se hizo**
+
+- Verificado `V2`: Mistral sirve modelos open-weight de terceros (`zai-glm-5-3-flash` GA, `deepseek-v4-1-flash-1017` Public Preview) en su propia infraestructura. Por defecto los datos se alojan en la UE; los Regional Endpoints fijan la inferencia ahí.
+- **Corregido un error propio**: el ADR 002 y `providers.yaml` clasificaban por origen del modelo (`region: cn` → `public`). El eje correcto es **quién procesa el dato**. Un modelo chino servido en la UE no envía datos a China.
+- `providers.yaml` reescrito: `procesador` y `region_procesador` por proveedor, `endpoint: eu` obligatorio para Mistral, `admite` por procesador.
+- `docs/adr/002-router-de-ia-fallo-cerrado.md`: añadida la corrección del 2026-11-06 y reescrita la regla 3.
+- `docs/AUDITORIA_AGENTE.md`: `V2` pasa a `[V]` verificado; `P-07` reformulada.
+- `docs/DECISIONES_ABIERTAS.md`: Q4 cerrada.
+
+**Decisiones tomadas**
+
+- `internal` sólo por Mistral con `endpoint: eu`. DeepSeek y GLM admiten `internal` por esa vía.
+- OpenRouter queda en `public`: es un agregador y la ruta decide quién procesa.
+- Groq y Gemini en `public` hasta verificar `V3`.
+
+**Advertencias registradas**
+
+- Los modelos de terceros no son productos de Mistral: «as is», sin garantía.
+- DeepSeek V4.1 Flash está en Public Preview: no sostener dependencia.
+- Revisar subprocesadores en el Trust Center (posibles transferencias temporales fuera de la UE).
+- ZDR sólo en planes de pago y llamadas stateless.
+
+**Pendiente**
+
+- `.env` tiene indentación de tres espacios al inicio de cada línea. Funciona, pero conviene limpiarla.
+- `VICTORIA_DB_PATH` en `.env` es redundante: se deriva de `VICTORIA_DATA_DIR`.
+
+---
+
+## 2026-11-06 · Cierre de F0a e inferencia remota en la LAN
+
+**Qué se hizo**
+
+- `.stignore` creado en los dos vaults (`OBSIDIAN PORTATIL` y `OBSIDIAN CEREBRO`): workspace, cache, `.trash`, `.stfolder`.
+- `docs/CONFIGURACION.md`: referencia completa de variables, archivos de configuración y notas de seguridad. Sustituye a `.env.example`, que la política de seguridad del harness bloquea.
+- `docs/adr/007-inferencia-remota-lan.md`: el portátil usa la GPU del PC por la LAN cuando está en casa, con chequeo de salud, clave de API, lista blanca de redes y fallback al modelo local.
+- `providers.yaml`: `local` se divide en `local-pc` (LAN, 5060 Ti) y `local-laptop` (T490). Añadida `preferencia_local` como cadena de fallback.
+- `docs/adr/002-router-de-ia-fallo-cerrado.md`: `private` pasa a significar «no sale de los dispositivos del usuario», no «no sale de esta máquina».
+- `docs/DECISIONES_ABIERTAS.md`: D8 (Study con Mistral), D9 (inferencia en la LAN), Q11 (qué modelo concreto).
+
+**Decisiones tomadas por el usuario**
+
+- Study usa Mistral de momento, con `endpoint: eu`.
+- Interés explícito en aprovechar la GPU del PC desde el portátil cuando el PC está encendido.
+
+**F0a cerrada.** Pendientes menores que no bloquean: limpiar la indentación de `.env`, quitar `VICTORIA_DB_PATH`.
+
+**Siguiente**: F0b, experimento M1 — medir qué modelo local corre en la 5060 Ti y qué tolera el T490, y de paso el coste de una sesión de estudio típica por Mistral.
+
+---
+
+## 2026-11-06 · F0b · Experimento M1 completado
+
+**Qué se hizo**
+
+- `docs/experimentos/M1-modelo-local.md` (446 líneas): cuatro grupos de medición con `llama-bench` sobre `Qwen3.6-35B-A3B-UD-Q4_K_M.gguf`, más un control de reproducibilidad.
+- `providers.yaml`: `local-pc.grande` fijado al modelo real. Añadido bloque `limites_medidos` con el techo interactivo y la regla de TTFT.
+
+**Números medidos**
+
+| Métrica | Valor |
+| --- | --- |
+| Generación | 38–43 tok/s, plana hasta 32k de profundidad |
+| Prefill | ~465 tok/s sostenidos |
+| TTFT | ≈ tokens de prompt ÷ 450 segundos |
+| Pico de VRAM | 12.589 MiB de 16.311 → **3,7 GiB libres** |
+| Mínimo de RAM libre | 0,36 GiB durante el test de 32k |
+| Reparto del modelo | 9.447 MiB en VRAM + 12.564 MiB en RAM |
+
+**Hallazgos**
+
+1. **La generación es plana.** Profundizar el contexto casi no cuesta: 40,5 tok/s a 0 y 38,4 a 32k. Un 12 % entre el mejor y el peor caso.
+2. **El prefill es el cuello de botella, y es bueno.** El techo interactivo es ~4.000 tokens de prompt (8,8 s de TTFT). A 8k son 17 s; a 32k, 70 s.
+3. **La VRAM no es el recurso escaso: la RAM sí.** 12,5 GiB de pesos viven en RAM y dejan 1,5–2 GiB libres en el mejor caso.
+4. **`-c 262144` no está validado.** El KV cache a 262k se estima en ~10,6 GiB sobre 20,6 GiB de pesos, contra 31,16 GiB de RAM total. La configuración actual del servidor está en el límite o por encima.
+5. **Hay 3,7 GiB de VRAM sin usar.** Bajar `--n-cpu-moe` de 24 movería expertos a la GPU: más velocidad y menos presión de RAM a la vez.
+
+**Decisiones abiertas nuevas**
+
+- Q12: bajar `-c` a 32768 para uso interactivo.
+- Q13: probar `--n-cpu-moe` 18–20 en un M1b.
+- Q11 reformulada: falta medir el modelo chico del PC (M1b) y el del portátil (L1).
+
+**Pendiente**
+
+- Comparación de coste con Mistral: no medida, requiere llamadas reales a la API.
+- L1: modelos del T490. El 35B-A3B no es opción ahí.
+- `--presence-penalty 1.5` del script de arranque es contraproducente para tareas de cita literal; debe ser parámetro por plantilla (ADR 006).
+
+---
+
+## 2026-11-06 · M1b · Contexto de 262k validado y comparación con Mistral
+
+**Qué se hizo**
+
+- `docs/experimentos/M1b-contexto-grande-y-mistral.md`: validación del servidor con `-c 262144` y tres llamadas reales a Mistral.
+- `docs/DECISIONES_ABIERTAS.md`: Q12 cerrada (se mantiene 262k), Q14 abierta.
+
+**Contexto de 262k: funciona**
+
+| Métrica | Valor |
+| --- | --- |
+| Tiempo hasta listo | 8 s |
+| VRAM cargado | 15.231 MiB de 16.311 |
+| Margen de VRAM | **~1.080 MiB** |
+| RAM libre mínima | 8,38 GiB (mucho mejor que los 0,36 GiB de M1) |
+| `n_ctx_slot` | 262.144 real, sin errores |
+
+El usuario tenía razón: funciona. La diferencia de RAM con M1 se explica porque `llama-server` usa `mmap` y pagina bajo demanda, mientras que `llama-bench` toca todo el modelo. **La RAM no es el límite con esta configuración; la VRAM sí, con ~1 GiB de margen.**
+
+Corrección a M1 §7: la estimación de KV cache a 262k (~10,6 GiB) era pesimista. El incremento real de VRAM fue +2.660 MiB.
+
+**El modelo razona**
+
+Con `max_tokens: 8` devuelve `content: ""` y todo el presupuesto en `reasoning_content`. Los tokens de pensamiento consumen presupuesto antes de la respuesta. Refuerza el ADR 006 §5: modelo chico para clasificar y enrutar, grande sólo para razonar.
+
+**Mistral: los tres modelos responden**
+
+| Modelo | Latencia | Prompt tok | Generados |
+| --- | --- | --- | --- |
+| `mistral-large-latest` | 7,50 s | 3.644 | 700 |
+| `zai-glm-5-3-flash` | 4,96 s | 3.606 | 700 |
+| `deepseek-v4-1-flash-1017` | **2,05 s** | 3.715 | 523 |
+
+Coste verificado sólo para GLM 5.3 Flash: **~0,00089 $ por llamada**. Una sesión de estudio de diez consultas cuesta menos de un céntimo. El coste no es factor de decisión.
+
+El modelo externo es **más de cuatro veces más rápido al primer token** que el local (2,05 s contra 8,8 s) y no consume VRAM ni RAM.
+
+**Tensión detectada (Q14)**
+
+D8 dice que Study usa Mistral; Q3 clasifica el vault del máster como `private`. Con las dos, el router bloquearía Study. Tres salidas posibles, ninguna obvia. Recomendación: reclasificar el vault del máster a `internal`.
+
+**Pendiente**
+
+- Medir si los modelos **citan** en vez de parafrasear. Es la regla dura 5 y no se midió: la prueba fue un resumen.
+- Precio y calidad de `mistral-large-latest` y `deepseek-v4-1-flash-1017`.
+- Q13 (`--n-cpu-moe` reducido), Q11 (modelo chico del PC), L1 (T490).
+
+---
+
+## 2026-11-06 · Q14 cerrada · Clasificación por carpeta
+
+**Decisión del usuario**
+
+No hay contenido privado en el vault, salvo el TFM. Vault del máster a `internal`; `TFM/` en `private`.
+
+**Qué se cambió**
+
+- `vaults.yaml`: techo del vault del máster `private` → `internal`. Añadido `clasificacion_por_carpeta` con las cinco carpetas declaradas y `TFM: private`.
+- `docs/adr/005-registro-de-vaults.md`: enmienda de la regla 5. La clasificación sigue al contenido, no al contenedor. Precedencia: techo del vault → carpeta → nota. Una carpeta sólo puede bajar el techo; una carpeta no declarada no se indexa.
+- `04_VAULT_OBSIDIAN.md` §5: una nota sin frontmatter **hereda** la clasificación de su carpeta, en lugar del default `private` por nota.
+- `docs/DECISIONES_ABIERTAS.md`: Q14 cerrada, Q3 marcada como sustituida.
+
+**Por qué se cambió el default por nota**
+
+Con `private` por nota, Study sobre el máster quedaba bloqueado salvo etiquetar cientos de apuntes a mano: usable en teoría, inútil en la práctica. El fallo cerrado se mueve al punto que importa, la declaración explícita de carpetas. Una carpeta no declarada no se indexa y no sale a ningún proveedor.
+
+**Consecuencia que queda visible**
+
+`Prácticas/` está en `internal` y contiene `CV`. Si se quiere excluir, es una línea en `vaults.yaml`. No se cambió sin preguntar.
+
+**Estado**: Study desbloqueado para F2. Quedan 7 preguntas abiertas (Q2, Q5–Q11, Q13).
