@@ -86,14 +86,20 @@ cero. Así el reinicio no reprocesa lo ya guardado.
 | `--poll` | Sonda larga, lista blanca por `user_id`, guarda en `inbox_update`, confirma después |
 | `--report` | Informe: total, duplicados, huecos en la secuencia, orden, y veredicto del criterio |
 
-El token se lee **sólo de una variable de entorno**, nunca de la línea de comandos
-(donde quedaría en el historial del shell).
+El token se lee del **`.env` del proyecto**, que ya está en `.gitignore`. El script
+busca el fichero hacia arriba desde su propia ruta, así que funciona desde cualquier
+directorio. Dos reglas:
+
+- **El entorno real gana**: si la variable ya está en la shell, no se sobreescribe.
+- **Nunca se imprime el valor**, sólo su longitud.
+
+Nunca se pasa por línea de comandos: ahí quedaría en el historial del shell.
 
 ## 6. Cómo se ejecuta
 
 ```bash
-# 1. crear un bot con @BotFather y copiar el token
-export TELEGRAM_BOT_TOKEN='...'
+# 1. crear un bot con @BotFather y agregar la línea al .env
+#    TELEGRAM_BOT_TOKEN=<token>
 # 2. averiguar el user_id propio: escribir al bot y mirar el rechazo del log
 python scripts/t1_telegram.py --poll
 # 3. con el user_id anotado:

@@ -5,7 +5,7 @@ Criterio del experimento (auditoría §15): apagar el bot, enviar 5 mensajes,
 arrancarlo. Los mensajes llegan en orden y sin duplicados.
 
 Uso:
-    export TELEGRAM_BOT_TOKEN=...
+    # el token va en .env, que ya está en .gitignore
     python scripts/t1_telegram.py --whitelist <tu_user_id> --poll
     # enviar 5 mensajes, Ctrl-C, volver a arrancar, enviar 5 más
     python scripts/t1_telegram.py --report
@@ -32,6 +32,35 @@ import urllib.parse
 import urllib.request
 
 API = "https://api.telegram.org/bot{token}/{method}"
+
+
+def load_dotenv(start: str) -> str | None:
+    """Carga el .env del proyecto sin pisar lo que ya esté en el entorno.
+
+    Devuelve la ruta leída, o None. Nunca imprime valores: un token en un log
+    es un token filtrado.
+    """
+    here = os.path.abspath(start)
+    for _ in range(4):
+        candidate = os.path.join(here, ".env")
+        if os.path.isfile(candidate):
+            with open(candidate, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    key, _, value = line.partition("=")
+                    key = key.strip()
+                    value = value.strip().strip('"').strip("'")
+                    # El entorno real gana: permite sobreescribir sin editar el fichero.
+                    if key and key not in os.environ:
+                        os.environ[key] = value
+            return candidate
+        parent = os.path.dirname(here)
+        if parent == here:
+            break
+        here = parent
+    return None
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS inbox_update (
@@ -139,7 +168,14 @@ def poll(token: str, conn: sqlite3.Connection, whitelist: set[int], dbpath: str)
             updates = call(token, "getUpdates", offset=offset or 0, timeout=50,
                            allowed_updates=json.dumps(["message"]))
         except urllib.error.HTTPError as e:
-            print(f"HTTP {e.code}: {e.read().decode()[:200]}", file=sys.stderr)
+            body = e.read().decode()[:200]
+            if e.code in (401, 404):
+                # Token inválido o revocado. Reintentar no lo arregla.
+                print(f"HTTP {e.code}: {body}", file=sys.stderr)
+                print("el token no es válido. revisá TELEGRAM_BOT_TOKEN en el .env.",
+                      file=sys.stderr)
+                raise SystemExit(2) from e
+            print(f"HTTP {e.code}: {body}", file=sys.stderr)
             time.sleep(5)
             continue
         except Exception as e:  # noqa: BLE001 - el bucle no debe morir por red
@@ -201,7 +237,9 @@ def report(dbpath: str) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description="T1 · bot mínimo de Telegram")
     ap.add_argument("--token-env", default="TELEGRAM_BOT_TOKEN",
-                    help="variable de entorno con el token (nunca en la línea de comandos)")
+                    help="nombre de la variable con el token (nunca el token en la línea de comandos)")
+    ap.add_argument("--env-file", default=None,
+                    help="ruta al .env; por defecto se busca hacia arriba desde el script")
     ap.add_argument("--db", default="data/t1_telegram.db")
     ap.add_argument("--whitelist", default="",
                     help="user_id permitidos, separados por coma")
@@ -210,6 +248,9 @@ def main() -> int:
     args = ap.parse_args()
 
     os.makedirs(os.path.dirname(args.db) or ".", exist_ok=True)
+
+    # El .env del proyecto es la fuente normal; el entorno real puede pisarlo.
+    env_path = args.env_file or load_dotenv(os.path.dirname(os.path.abspath(__file__)))
 
     if args.report:
         return report(args.db)
@@ -220,9 +261,15 @@ def main() -> int:
 
     token = os.environ.get(args.token_env, "").strip()
     if not token:
-        print(f"falta la variable de entorno {args.token_env}.", file=sys.stderr)
-        print("creá un bot con @BotFather y exportá el token.", file=sys.stderr)
+        print(f"falta {args.token_env}.", file=sys.stderr)
+        if env_path:
+            print(f"leí {env_path} y no está ahí.", file=sys.stderr)
+        else:
+            print("no encontré ningún .env hacia arriba desde el script.", file=sys.stderr)
+        print("creá un bot con @BotFather y agregá la línea al .env:", file=sys.stderr)
+        print(f"  {args.token_env}=<token>", file=sys.stderr)
         return 2
+    print(f"token cargado ({len(token)} caracteres)" + (f" desde {env_path}" if env_path else ""))
 
     whitelist = {int(x) for x in args.whitelist.split(",") if x.strip()}
     if not whitelist:

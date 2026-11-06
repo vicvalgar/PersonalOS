@@ -38,6 +38,13 @@ GEMINI_API_KEY=
 GROQ_API_KEY=
 OPENROUTER_API_KEY=
 
+# --- Captura (T1) -----------------------------------------------------------
+# Token del bot de Telegram, de @BotFather. Sin él, Capture no arranca.
+TELEGRAM_BOT_TOKEN=
+# user_id autorizados, separados por coma. Vacío = cualquiera que encuentre
+# el bot puede escribirle.
+TELEGRAM_WHITELIST=
+
 # --- Aplicación -------------------------------------------------------------
 VICTORIA_ENV=dev
 VICTORIA_LOG_LEVEL=INFO
@@ -54,6 +61,8 @@ VICTORIA_LOG_LEVEL=INFO
 | `GEMINI_API_KEY` | No | — | Sólo datos `public` |
 | `GROQ_API_KEY` | No | — | Sólo datos `public` |
 | `OPENROUTER_API_KEY` | No | — | Sólo datos `public`: la ruta decide el procesador |
+| `TELEGRAM_BOT_TOKEN` | Para Capture | — | Token del bot, de @BotFather |
+| `TELEGRAM_WHITELIST` | Recomendada | — | `user_id` autorizados, separados por coma |
 | `VICTORIA_ENV` | No | `dev` | `dev` · `prod` |
 | `VICTORIA_LOG_LEVEL` | No | `INFO` | `DEBUG` · `INFO` · `WARNING` · `ERROR` |
 
@@ -74,6 +83,16 @@ VICTORIA_LOG_LEVEL=INFO
 La regla de "un solo lugar para cada cosa": las claves en `.env`, los proveedores
 en `providers.yaml`, los vaults en `vaults.yaml`. Ninguna de esas tres cosas se
 reparte por el código.
+
+## Cómo leen las claves los scripts
+
+Los scripts del proyecto cargan el `.env` de la raíz por sí mismos, con dos reglas:
+
+1. **El entorno real gana.** Si la variable ya está definida en la shell, no se
+   sobreescribe. Sirve para probar con otra clave sin editar el fichero.
+2. **Nunca se imprime un valor.** Como mucho, su longitud.
+
+No hace falta `export` en la shell. El token va en `.env` y listo.
 
 ## Notas de seguridad
 
