@@ -11,6 +11,27 @@ Una interfaz sobria, legible y coherente, inspirada en las pautas de diseño de 
 3. **Profundidad sutil**: capas y sombras suaves, desenfoque de fondo solo en barras y hojas.
 4. **Consistencia**: mismos componentes, mismos espacios, mismas reglas en todos los módulos.
 
+### Los ocho principios de Apple (2026)
+
+Los cuatro de arriba son la síntesis propia del proyecto. Estos ocho son los de Apple,
+que sirven de lente de revisión. Origen: las Human Interface Guidelines públicas de
+Apple; ver `docs/referencias/FUENTES_UI.md`.
+
+| Principio | La pregunta que se hace |
+| --- | --- |
+| **Propósito** | ¿Para qué es esta pantalla, y el diseño lo sirve? |
+| **Agencia** | ¿Puede explorar, saltarse y recuperarse de un error? |
+| **Responsabilidad** | ¿Están claros los permisos, el uso de datos y la intención? |
+| **Familiaridad** | ¿Los patrones coinciden con la plataforma y se mantienen? |
+| **Flexibilidad** | ¿Funciona en tamaños, entradas, tamaños de texto y capacidades distintas? |
+| **Simplicidad** | ¿Cada elemento se ganó su lugar? |
+| **Oficio** | Espaciado, alineación, redacción, animación: ¿está terminado? |
+| **Deleite** | ¿Hay una sensación, y es la correcta? No confundir deleite con decoración |
+
+En este proyecto **Responsabilidad** pesa más que en una app convencional: la
+clasificación de privacidad y el registro de llamadas externas son parte de la
+interfaz, no del backend. La pantalla tiene que decir qué dato salió y adónde.
+
 ## 2. Tokens (en `apps/web/src/theme/tokens.css`)
 
 | Token | Valor inicial | Notas |
@@ -82,6 +103,23 @@ Un botón verde con texto blanco es el patrón más común y aquí incumple AA.
 - Encabezados con emojis, texto de ejemplo, lenguaje promocional.
 - Más de un color de acento.
 - Animaciones largas o que bloqueen.
+
+### Comprobación anti-plantilla
+
+Tres looks dominan hoy las interfaces generadas:
+
+1. **Crema cálido** con serif de alto contraste y acento terracota.
+2. **Casi negro** con un único acento verde ácido o bermellón.
+3. **Periódico** de líneas finas, radio cero y columnas densas.
+
+Ninguno es el look de VictorIA. Si una paleta, un emparejamiento tipográfico o un
+layout aparece sin una razón que venga del producto, es un default y no una decisión.
+Lo mismo vale para un hero hecho de número grande sobre etiqueta chica, y para
+marcadores `01 / 02 / 03` en contenido que no es una secuencia.
+
+**Pregunta de oficio**: ¿cuál es la única cosa por la que se recordaría esta pantalla?
+Si no hay respuesta, decirlo. Una utilidad deliberadamente callada puede ser la
+respuesta correcta, y entonces también se dice.
 
 ## 6. Contenido y estados
 - Texto breve, en español, voz neutra y precisa.

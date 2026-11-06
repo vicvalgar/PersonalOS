@@ -49,6 +49,44 @@ con licencia explícita. Queda como pregunta abierta.
 
 ---
 
+## `dickwu/apple-design-skill`
+
+| Campo | Valor |
+| --- | --- |
+| URL | https://github.com/dickwu/apple-design-skill |
+| Licencia | **Sin licencia.** No hay `LICENSE`, ni `COPYING`, ni SPDX, ni mención de MIT o Apache |
+| Fecha de consulta | 2026-11-06 |
+| Qué es | Revisor de diseño apoyado en 123 páginas de las HIG de Apple, con lentes de accesibilidad, plataforma, oficio y contenido |
+
+**Qué se tomó**: los criterios, en palabras propias. En concreto, los ocho principios de
+diseño de Apple (2026) y la comprobación anti-plantilla de los tres looks que dominan
+las interfaces generadas. Ambos van a `03_UI_ESTILO_APPLE.md` §1 y §5.
+
+**Qué no se tomó**: ninguno de sus ficheros. Tampoco las 123 páginas de HIG que
+reproduce.
+
+**Por qué**: la sección «Origin and license» del README no concede licencia, es un
+descargo («provided as they are; use them at your own discretion»). Y el propio autor
+declara que el texto de las guías pertenece a Apple y está **reproducido**: aunque
+licenciara su trabajo, no puede licenciar el texto de Apple. Vendorizar ese repositorio
+propagaría el problema.
+
+**Sobre el argumento de fair use**: no aplica como se suele creer.
+
+1. Es una doctrina estadounidense (17 U.S.C. §107) y es un test de cuatro factores, no
+   un permiso por no comercializar. El uso no comercial es **un** factor.
+2. La **cantidad** pesa en contra: son 123 páginas completas, no fragmentos.
+3. En España y la UE **no existe fair use**. Existen límites tasados; el de cita admite
+   fragmentos breves con atribución para crítica o reseña, no la obra entera.
+4. Un repositorio privado no altera nada: la copia es la copia.
+
+**Vía correcta si se quiere el corpus**: consultar las HIG en
+`developer.apple.com/design/human-interface-guidelines` y guardar las conclusiones
+propias. Un script que consulte las páginas necesarias con su enlace es legítimo;
+redistribuir el texto ajeno no lo es.
+
+---
+
 ## Apple Human Interface Guidelines
 
 | Campo | Valor |
@@ -72,3 +110,22 @@ aplicaciones de Apple. Inspirarse en las pautas es legítimo; clonar una app no.
 3. **GPL y AGPL** no entran en el backend, sólo como proceso aislado (P-12).
 4. **Sin licencia** se lee como referencia y se reescribe con palabras propias.
 5. **Toda fuente nueva va a este fichero** con su licencia y qué se tomó.
+
+### Distinción que evita casi todos los problemas
+
+| Acción | ¿Necesita licencia? |
+| --- | --- |
+| Leer una fuente y escribir tus propias reglas a partir de ella | No |
+| Citar un fragmento breve con atribución | No, en general |
+| Copiar el fichero al repositorio | **Sí** |
+| Redistribuir la obra completa | **Sí** |
+
+La primera es lo que hacemos con las tres fuentes de este documento. La tercera y la
+cuarta son las que crean el problema, y ninguna de las dos hace falta para diseñar
+bien.
+
+### Nota de proceso
+
+De las tres skills de diseño evaluadas, **dos no tienen licencia** y la tercera reproduce
+texto de Apple. El filtro funcionó: se leyó todo, se copió nada. Revisar la raíz de un
+repositorio en busca de `LICENSE` antes de importar cuesta diez segundos.
