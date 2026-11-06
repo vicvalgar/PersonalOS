@@ -247,3 +247,53 @@ Con `private` por nota, Study sobre el máster quedaba bloqueado salvo etiquetar
 `Prácticas/` está en `internal` y contiene `CV`. Si se quiere excluir, es una línea en `vaults.yaml`. No se cambió sin preguntar.
 
 **Estado**: Study desbloqueado para F2. Quedan 7 preguntas abiertas (Q2, Q5–Q11, Q13).
+
+---
+
+## 2026-11-06 · Conjunto de evaluación y línea base
+
+**Qué se hizo**
+
+- `docs/eval/recuperacion.jsonl`: 20 casos verificados sobre tres asignaturas reales (12 `literal`, 4 `parafrasis`, 4 `ausente`). Cada caso lleva la fuente, el encabezado exacto y las claves que deben aparecer en el pasaje citado.
+- `scripts/eval_recuperacion.py`: runner de sólo stdlib. Modos `--verify-only`, `--rescore` y ejecución contra `local` o `mistral`. Cuatro criterios: A referencia, B fundamento, C respuesta, D sin referencia inventada.
+- `docs/eval/LINEA_BASE.md`: comandos, tabla caso por caso y lectura.
+
+**Línea base**
+
+| Modelo | Puntaje | Media | Total |
+| --- | --- | --- | --- |
+| Local (Qwen3.6-35B-A3B) | **20/20** | 42,0 s | 841 s |
+| GLM 5.3 Flash | **20/20** | **3,3 s** | 66 s |
+
+**Corrección de una lectura propia**
+
+La primera pasada dio local 20/20 y GLM 16/20, y se leyó como que GLM perdía por no citar una negativa. **Era un artefacto del criterio A, que no debía aplicarse a casos ausentes.** Exigir una cita para aprobar una prueba cuyo propósito es detectar invención crea el incentivo que produce referencias falsas. Se reemplazó por el criterio D: una negativa sin referencia pasa; una negativa que cite otra fuente falla. Con eso, los dos modelos puntúan 20/20.
+
+**Hallazgos del set**
+
+- Los dos modelos **se niegan correctamente** en los cuatro casos ausentes y **ninguno inventa una referencia**. Es la prueba que importa y la pasan los dos.
+- La diferencia real es latencia (42 s contra 3,3 s) y consumo de recursos, no corrección.
+- Tres claves eran frágiles y se reemplazaron: dos LaTeX que una respuesta correcta puede no reproducir, y una que aparecía en el encabezado y se regalaba al citar.
+- **Dos archivos de Herramientas no tienen encabezados markdown** (`Tema 7 Inferencia Estadística`, `Tema 8 Estimación por intervalos`): no se pueden citar y quedaron fuera del set. El indexador tendrá el mismo problema en F2.
+
+**Privacidad**
+
+`docs/eval/resultados-*.json` contienen el razonamiento completo del modelo citando apuntes reales. Se añadieron a `.gitignore`: el resumen versionado es `LINEA_BASE.md`, los crudos se quedan en local.
+
+**Commits**
+
+Rama `feat/f0-fundacion`, cinco unidades de trabajo:
+
+```
+7d87ab2 docs: import initial VictorIA project package
+c1dc766 docs: add agent audit, architecture decisions and open questions
+251e61b chore: add repository skeleton and configuration
+15be6ad feat(eval): add retrieval evaluation set and runner
+f0abe69 docs: record local model experiments M1, M1b and M1c
+```
+
+**Pendiente**
+
+- El commit del set pesa 1.321 líneas, de las cuales 1.067 son el runner. Es el más pesado de la rama y conviene revisarlo aparte.
+- F0b restante: L1 (modelos del T490), T1 (Telegram), UI1 (tokens), D1 (Designer), S1 (Open Notebook sin Docker).
+- Poner encabezados a los dos temas de Herramientas que no tienen.
