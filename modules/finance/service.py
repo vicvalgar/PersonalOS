@@ -52,6 +52,23 @@ __all__ = [
     "total_por_categoria",
     "total_mes",
     "borrar_transaccion",
+    "Grupo",
+    "Miembro",
+    "Gasto",
+    "Liquidacion",
+    "Saldo",
+    "crear_grupo",
+    "grupos",
+    "crear_miembro",
+    "miembros",
+    "crear_gasto_compartido",
+    "repartir_gasto",
+    "cerrar_gasto",
+    "gasto_compartido",
+    "gastos_compartidos",
+    "liquidar",
+    "liquidaciones",
+    "saldos",
 ]
 
 ESTADOS = ("borrador", "cerrado")
@@ -567,3 +584,397 @@ def borrar_transaccion(conn, transaccion_id: str) -> bool:
     )
     conn.commit()
     return cursor.rowcount > 0
+
+
+# --- Grupos y miembros -------------------------------------------------------
+#
+# El grupo fija la moneda (S1: «moneda por grupo») y el reparto se hace entre sus
+# miembros. Ni el pagador ni el repartido pueden ser de otro grupo: un gasto no
+# cruza grupos, porque entonces la moneda y la suma dejarían de significar lo
+# mismo para todos.
+
+@dataclass(frozen=True)
+class Grupo:
+    id: str
+    nombre: str
+    moneda: str
+
+
+@dataclass(frozen=True)
+class Miembro:
+    id: str
+    grupo_id: str
+    nombre: str
+
+
+def crear_grupo(conn, nombre: str, moneda: str = "EUR") -> str:
+    nombre = _texto(nombre, "el nombre")
+    moneda = _moneda(moneda)
+    ident = ids.uuid7()
+    conn.execute(
+        "INSERT INTO finance_grupo (id, nombre, moneda) VALUES (?, ?, ?)",
+        (ident, nombre, moneda),
+    )
+    conn.commit()
+    return ident
+
+
+def grupos(conn) -> list[Grupo]:
+    return [
+        Grupo(id=fila["id"], nombre=fila["nombre"], moneda=fila["moneda"])
+        for fila in conn.execute(
+            """SELECT id, nombre, moneda FROM finance_grupo
+               WHERE deleted_at IS NULL
+               ORDER BY nombre"""
+        ).fetchall()
+    ]
+
+
+def _exigir_grupo(conn, grupo_id: str) -> None:
+    fila = conn.execute(
+        "SELECT 1 FROM finance_grupo WHERE id=? AND deleted_at IS NULL", (grupo_id,)
+    ).fetchone()
+    if not fila:
+        raise ErrorFinanzas(f"el grupo no existe o está borrado: {grupo_id}")
+
+
+def _moneda_de_grupo(conn, grupo_id: str) -> str:
+    fila = conn.execute(
+        "SELECT moneda FROM finance_grupo WHERE id=?", (grupo_id,)
+    ).fetchone()
+    return fila["moneda"]
+
+
+def crear_miembro(conn, grupo_id: str, nombre: str) -> str:
+    nombre = _texto(nombre, "el nombre")
+    _exigir_grupo(conn, grupo_id)
+    ident = ids.uuid7()
+    conn.execute(
+        "INSERT INTO finance_miembro (id, grupo_id, nombre) VALUES (?, ?, ?)",
+        (ident, grupo_id, nombre),
+    )
+    conn.commit()
+    return ident
+
+
+def miembros(conn, grupo_id: str) -> list[Miembro]:
+    return [
+        Miembro(id=fila["id"], grupo_id=fila["grupo_id"], nombre=fila["nombre"])
+        for fila in conn.execute(
+            """SELECT id, grupo_id, nombre FROM finance_miembro
+               WHERE grupo_id=? AND deleted_at IS NULL
+               ORDER BY nombre""",
+            (grupo_id,),
+        ).fetchall()
+    ]
+
+
+def _exigir_miembro(conn, grupo_id: str, miembro_id: str) -> None:
+    """El miembro tiene que existir y ser de ese grupo."""
+    fila = conn.execute(
+        """SELECT 1 FROM finance_miembro
+           WHERE id=? AND grupo_id=? AND deleted_at IS NULL""",
+        (miembro_id, grupo_id),
+    ).fetchone()
+    if not fila:
+        raise ErrorFinanzas(f"el miembro no existe o no es del grupo: {miembro_id}")
+
+
+# --- Gasto compartido --------------------------------------------------------
+
+@dataclass(frozen=True)
+class Gasto:
+    id: str
+    grupo_id: str
+    pagador_id: str
+    categoria_id: str | None
+    fecha: str
+    importe: int
+    moneda: str
+    estado: str
+    nota: str = ""
+
+
+_COLUMNAS_GASTO = (
+    "id, grupo_id, pagador_id, categoria_id, fecha, importe, moneda, estado, nota"
+)
+
+
+def _gasto_de_fila(fila) -> Gasto:
+    return Gasto(
+        id=fila["id"],
+        grupo_id=fila["grupo_id"],
+        pagador_id=fila["pagador_id"],
+        categoria_id=fila["categoria_id"],
+        fecha=fila["fecha"],
+        importe=fila["importe"],
+        moneda=fila["moneda"],
+        estado=fila["estado"],
+        nota=fila["nota"],
+    )
+
+
+def crear_gasto_compartido(
+    conn,
+    grupo_id: str,
+    pagador_id: str,
+    fecha: str,
+    importe: object,
+    categoria_id: str | None = None,
+    nota: str = "",
+    clave: str | None = None,
+) -> str | None:
+    """Crea un gasto compartido en `borrador`. Devuelve None si la clave ya estaba.
+
+    Nace en borrador porque los repartos se cargan después, y la invariante
+    `sum(reparto) = importe` sólo se exige al cerrar. La idempotencia va por
+    `clave`, igual que en `registrar`: el mismo mensaje de Telegram entregado dos
+    veces no crea dos gastos.
+
+    La moneda no se pasa: la fija el grupo, y este módulo no convierte.
+    """
+    _exigir_grupo(conn, grupo_id)
+    _exigir_miembro(conn, grupo_id, pagador_id)
+    fecha = _fecha(fecha)
+    centimos = _importe(importe)
+    if categoria_id is not None:
+        fila = conn.execute(
+            "SELECT 1 FROM finance_categoria WHERE id=? AND deleted_at IS NULL", (categoria_id,)
+        ).fetchone()
+        if not fila:
+            raise ErrorFinanzas(f"la categoría no existe: {categoria_id}")
+    moneda = _moneda_de_grupo(conn, grupo_id)
+
+    ident = ids.uuid7()
+    cursor = conn.execute(
+        """INSERT INTO finance_gasto_compartido
+           (id, grupo_id, pagador_id, categoria_id, fecha, importe, moneda, nota, clave)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(clave) DO NOTHING""",
+        (ident, grupo_id, pagador_id, categoria_id, fecha, centimos, moneda, nota, clave),
+    )
+    conn.commit()
+    return ident if cursor.rowcount > 0 else None
+
+
+def repartir_gasto(conn, gasto_id: str, partes: dict[str, int]) -> None:
+    """Carga los repartos de un gasto en borrador.
+
+    `partes` va de id de miembro a importe en unidades menores. La suma tiene que
+    ser exactamente el importe del gasto (S2); la base lo vuelve a exigir al
+    cerrar, así que esto es el mensaje claro, no la única defensa.
+    """
+    fila = conn.execute(
+        "SELECT grupo_id, importe, estado FROM finance_gasto_compartido WHERE id=?",
+        (gasto_id,),
+    ).fetchone()
+    if not fila:
+        raise ErrorFinanzas(f"el gasto compartido no existe: {gasto_id}")
+    if fila["estado"] != "borrador":
+        raise ErrorFinanzas(
+            f"el gasto está {fila['estado']}: sólo se reparte en borrador"
+        )
+    if not isinstance(partes, dict) or not partes:
+        raise ErrorFinanzas("hace falta al menos una parte para repartir el gasto")
+
+    for miembro_id, centimos in partes.items():
+        if isinstance(centimos, bool) or not isinstance(centimos, int):
+            raise ErrorFinanzas(
+                f"la parte de {miembro_id} tiene que ser un entero de unidades "
+                f"menores, no {centimos!r}"
+            )
+        if centimos < 0:
+            raise ErrorFinanzas(
+                f"la parte de {miembro_id} es negativa: {centimos}. "
+                "Un reparto no admite importes negativos"
+            )
+
+    total = sum(partes.values())
+    if total != fila["importe"]:
+        raise ErrorFinanzas(
+            f"el reparto suma {total} y el gasto es de {fila['importe']}: "
+            "la suma no cuadra"
+        )
+
+    for miembro_id in partes:
+        _exigir_miembro(conn, fila["grupo_id"], miembro_id)
+
+    conn.executemany(
+        """INSERT INTO finance_reparto (id, gasto_id, miembro_id, importe)
+           VALUES (?, ?, ?, ?)""",
+        [
+            (ids.uuid7(), gasto_id, miembro_id, centimos)
+            for miembro_id, centimos in partes.items()
+        ],
+    )
+    conn.commit()
+
+
+def cerrar_gasto(conn, gasto_id: str) -> None:
+    """Cierra el gasto: desde aquí cuenta en los saldos y sus repartos se congelan.
+
+    La suma no se valida aquí a propósito. La invariante la sostiene el trigger
+    de la base (S6, decisión L3), y comprobarla también en Python daría dos
+    definiciones de la misma regla, que es justo lo que se quería evitar.
+    """
+    cursor = conn.execute(
+        """UPDATE finance_gasto_compartido SET estado='cerrado', rev=rev+1
+           WHERE id=? AND estado='borrador'""",
+        (gasto_id,),
+    )
+    conn.commit()
+    if cursor.rowcount == 0:
+        raise ErrorFinanzas(f"el gasto no existe o ya no está en borrador: {gasto_id}")
+
+
+def gasto_compartido(conn, gasto_id: str) -> Gasto:
+    fila = conn.execute(
+        f"SELECT {_COLUMNAS_GASTO} FROM finance_gasto_compartido WHERE id=?", (gasto_id,)
+    ).fetchone()
+    if not fila:
+        raise ErrorFinanzas(f"el gasto compartido no existe: {gasto_id}")
+    return _gasto_de_fila(fila)
+
+
+def gastos_compartidos(conn, grupo_id: str) -> list[Gasto]:
+    return [
+        _gasto_de_fila(fila)
+        for fila in conn.execute(
+            f"""SELECT {_COLUMNAS_GASTO} FROM finance_gasto_compartido
+                WHERE grupo_id=? AND deleted_at IS NULL
+                ORDER BY fecha, id""",
+            (grupo_id,),
+        ).fetchall()
+    ]
+
+
+# --- Liquidaciones -----------------------------------------------------------
+
+@dataclass(frozen=True)
+class Liquidacion:
+    id: str
+    de_id: str
+    a_id: str
+    fecha: str
+    importe: int
+    nota: str = ""
+
+
+def liquidar(
+    conn, grupo_id: str, de_id: str, a_id: str, fecha: str, importe: object, nota: str = ""
+) -> str:
+    """Registra un pago de un miembro a otro. No genera gasto (S4).
+
+    Una liquidación sólo mueve el pendiente: el dinero ya se gastó cuando se
+    registró el gasto compartido, y contarlo otra vez sería contarlo dos veces.
+    """
+    _exigir_grupo(conn, grupo_id)
+    _exigir_miembro(conn, grupo_id, de_id)
+    _exigir_miembro(conn, grupo_id, a_id)
+    if de_id == a_id:
+        raise ErrorFinanzas(f"la liquidación es de {de_id} a sí mismo: no tiene sentido")
+    fecha = _fecha(fecha)
+    centimos = _importe(importe)
+
+    ident = ids.uuid7()
+    conn.execute(
+        """INSERT INTO finance_liquidacion
+           (id, grupo_id, de_id, a_id, fecha, importe, moneda, nota)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (ident, grupo_id, de_id, a_id, fecha, centimos, _moneda_de_grupo(conn, grupo_id), nota),
+    )
+    conn.commit()
+    return ident
+
+
+def liquidaciones(conn, grupo_id: str) -> list[Liquidacion]:
+    return [
+        Liquidacion(
+            id=fila["id"],
+            de_id=fila["de_id"],
+            a_id=fila["a_id"],
+            fecha=fila["fecha"],
+            importe=fila["importe"],
+            nota=fila["nota"],
+        )
+        for fila in conn.execute(
+            """SELECT id, de_id, a_id, fecha, importe, nota FROM finance_liquidacion
+               WHERE grupo_id=? AND deleted_at IS NULL
+               ORDER BY fecha, id""",
+            (grupo_id,),
+        ).fetchall()
+    ]
+
+
+# --- Saldos derivados --------------------------------------------------------
+
+@dataclass(frozen=True)
+class Saldo:
+    miembro_id: str
+    pagado: int
+    parte: int
+    pendiente: int
+
+
+def saldos(conn, grupo_id: str) -> dict[str, Saldo]:
+    """Lo que cada miembro adelantó, lo que le toca y lo que le queda pendiente.
+
+    Los tres números son derivados y no se guardan en ninguna columna (S3): si se
+    guardaran, corregir un gasto obligaría a recalcularlos a mano y tarde o
+    temprano discreparían.
+
+    Sólo cuentan los gastos en `cerrado`: un borrador todavía no es un gasto.
+
+    `pendiente > 0` es dinero que el grupo le debe al miembro; `pendiente < 0` es
+    dinero que el miembro debe al grupo. Las liquidaciones no crean gasto (S4),
+    sólo mueven el pendiente: se resta lo que sale de cada miembro y se suma lo
+    que le llega.
+    """
+    _exigir_grupo(conn, grupo_id)
+
+    pagado = {
+        fila["pagador_id"]: fila["total"]
+        for fila in conn.execute(
+            """SELECT pagador_id, SUM(importe) AS total
+               FROM finance_gasto_compartido
+               WHERE grupo_id=? AND estado='cerrado' AND deleted_at IS NULL
+               GROUP BY pagador_id""",
+            (grupo_id,),
+        ).fetchall()
+    }
+    parte = {
+        fila["miembro_id"]: fila["total"]
+        for fila in conn.execute(
+            """SELECT r.miembro_id, SUM(r.importe) AS total
+               FROM finance_reparto r
+               JOIN finance_gasto_compartido g ON g.id = r.gasto_id
+               WHERE g.grupo_id=? AND g.estado='cerrado' AND g.deleted_at IS NULL
+               GROUP BY r.miembro_id""",
+            (grupo_id,),
+        ).fetchall()
+    }
+
+    ajuste: dict[str, int] = {}
+    for fila in conn.execute(
+        """SELECT de_id, a_id, importe FROM finance_liquidacion
+           WHERE grupo_id=? AND deleted_at IS NULL""",
+        (grupo_id,),
+    ).fetchall():
+        # Quien paga una liquidación salda deuda, así que su pendiente SUBE
+        # hacia cero; quien la cobra deja de tener algo a favor, así que BAJA.
+        # Invertirlo duplicaría la deuda en vez de cancelarla.
+        ajuste[fila["de_id"]] = ajuste.get(fila["de_id"], 0) + fila["importe"]
+        ajuste[fila["a_id"]] = ajuste.get(fila["a_id"], 0) - fila["importe"]
+
+    resultado: dict[str, Saldo] = {}
+    for miembro in miembros(conn, grupo_id):
+        adelantado = pagado.get(miembro.id, 0)
+        le_toca = parte.get(miembro.id, 0)
+        resultado[miembro.id] = Saldo(
+            miembro_id=miembro.id,
+            pagado=adelantado,
+            parte=le_toca,
+            pendiente=adelantado - le_toca + ajuste.get(miembro.id, 0),
+        )
+    return resultado
+
