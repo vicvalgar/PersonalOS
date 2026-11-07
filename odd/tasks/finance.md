@@ -77,7 +77,7 @@ S14. La deuda no toca el reparto. No crea `shared_expense`, no crea `split`, no
 | T5b | Traducir `IntegrityError` a `ErrorFinanzas` en el servicio | S11 | inline | 2668348 |
 | T5c | Alta de categorías desde la página y resumen del mes por moneda | S1, S3, S11 | worker | d957dca |
 | T6 | Telegram `/gasto` con confirmación mínima, sin saldos ni historiales | S8 | worker | 05ddb0f |
-| T7 | Presupuesto por categoría | S5 | inline | — |
+| T7 | Presupuesto por categoría, y `gasto_por_categoria` por moneda | S5, S11 | worker | f9ecc23 |
 | T8 | Deudas personales: tabla `finance_deuda`, servicio, web y `/debe` por Telegram | S12, S13, S14 | worker | 8f047bf |
 
 ## Log
@@ -102,6 +102,28 @@ L6. Hallazgo de T5, 2026-11-07. El arranque de `app.py` hacía
     sobre la base toda su vida, y en Windows eso impide borrar el archivo. Se
     cambió a `conexion()`, que sí cierra. Lo encontró el worker porque el test no
     podía limpiar su base temporal.
+
+L14. T7 cerrado y **feature completa**, 2026-11-07. Diez tareas, 399 tests, árbol
+    limpio. Se pagó la deuda de L8: `total_por_categoria` sumaba divisas y se
+    sustituyó por `gasto_por_categoria`, una entrada por moneda y categoría; el
+    nombre viejo desapareció porque no tenía más consumidores.
+
+L15. Bug encontrado en T7, 2026-11-07. `finance_presupuesto` tiene
+    `UNIQUE (categoria_id, periodo)` y el borrado es suave, así que un presupuesto
+    quitado **seguía ocupando la clave**: quitar uno por error dejaba esa
+    categoría sin poder tener presupuesto nunca más, y el fallo aparecería meses
+    después sin relación aparente con la causa. `crear_presupuesto` ahora revive
+    la fila borrada (`importe`, `moneda`, `deleted_at=NULL`, `rev+1`). Lección:
+    **borrado suave + UNIQUE es una trampa**; toda tabla con las dos cosas
+    necesita una función que reviva, o el borrado es irreversible de hecho.
+
+L16. Verificación de cierre, 2026-11-07. `python -m pytest -q` → 399 passed.
+    Comprobado a mano además de por tests: revivir un presupuesto borrado reusa la
+    fila con el límite nuevo; `/debe Abraham 7,5 Tabanco` responde «apuntado:
+    Abraham te debe 7,50 € — Tabanco» y no duplica con el mismo `update_id`.
+    `gentle_review assess` sobre el último commit: riesgo medio, `reviewDue:
+    false` por `under_budget`, así que no corresponde revisión nativa y la
+    verificación propia es la que corre.
 
 L12. T8 cerrado, 2026-11-07. Verificado a mano además de por tests: `/debe
     Abraham 7,5 Tabanco` → «apuntado: Abraham te debe 7,50 € — Tabanco»; el mismo
