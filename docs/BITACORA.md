@@ -297,3 +297,45 @@ f0abe69 docs: record local model experiments M1, M1b and M1c
 - El commit del set pesa 1.321 líneas, de las cuales 1.067 son el runner. Es el más pesado de la rama y conviene revisarlo aparte.
 - F0b restante: L1 (modelos del T490), T1 (Telegram), UI1 (tokens), D1 (Designer), S1 (Open Notebook sin Docker).
 - Poner encabezados a los dos temas de Herramientas que no tienen.
+
+---
+
+## 2026-11-06 · F1 · Primera rebanada vertical: el clima funciona
+
+**Qué se hizo**
+
+F1 no se construyó como un core abstracto, sino como una **rebanada vertical** con un módulo real dentro. Si el contrato del ADR 003 no aguanta un módulo de clima, no va a aguantar diez.
+
+| Archivo | Qué es |
+| --- | --- |
+| `core/config.py` | Carga `.env`, `vaults.yaml`, `providers.yaml`. Expande `${VAR}`. Nunca imprime secretos |
+| `core/db.py` | SQLite con WAL, `schema_version` y transacciones explícitas |
+| `core/module.py` | El contrato del ADR 003, con validación que falla cerrado |
+| `modules/registry.py` | El único archivo a tocar para añadir o quitar un módulo |
+| `modules/weather/service.py` | Open-Meteo con celda de rejilla gruesa y caché de 3 h |
+| `modules/weather/module.py` | El módulo, cumpliendo el contrato |
+| `app.py` | Shell FastAPI. No conoce ningún módulo por su nombre |
+| `ui/` | `tokens.css` + tres plantillas |
+| `tests/test_weather.py` | 12 tests |
+
+**Resultado**: `uvicorn app:app --port 8000` sirve la previsión real de Espartinas a 7 días, con lluvia y viento, en HTML y en JSON.
+
+**Desviación declarada**: **no se usa React en F1.** HTML server-rendered con los tokens del ADR. React + Vite añade un segundo servidor, un paso de build y `node_modules` para una rebanada que tiene que probar el contrato. Entra cuando haya una pantalla que lo justifique.
+
+**Dos bugs que sólo aparecieron al ejecutar**
+
+1. **SQLite cruzando hilos.** FastAPI ejecuta los endpoints síncronos en un pool de hilos, y una conexión SQLite no se puede usar desde otro hilo. Arreglado con un proveedor de conexión: una por consulta.
+2. **Firma de `TemplateResponse`.** Starlette moderno quiere `request` como primer argumento. Con la firma vieja, el error era `TypeError: unhashable type: 'dict'`, que no dice nada.
+
+Los tests pasaban con los dos bugs presentes. Sólo aparecieron al levantar el servidor. Es la razón por la que la verificación funcional no es opcional.
+
+**Privacidad del clima**
+
+Se piden coordenadas de **rejilla gruesa** (`37.4,-6.1`, ~11 km), no las exactas. La previsión es la misma y no se revela dónde vive el usuario. Caché de 3 horas: una consulta cada tres horas, no una por visita. Open-Meteo no pide clave ni registro.
+
+**Pendiente de F1**
+
+- Backups y simulacro de restauración (regla dura 9).
+- Router de proveedores con la suite de tests de fuga (ADR 002).
+- Captura por Telegram sobre el arnés de T1.
+- `docs/AÑADIR_MODULO.md`, escrito probando la receta con este módulo.

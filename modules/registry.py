@@ -1,0 +1,36 @@
+"""Registro de módulos (ADR 003).
+
+Éste es el único archivo que hay que tocar para añadir o quitar un módulo.
+Un módulo que no cumple el contrato no se registra: falla cerrado.
+
+Para desactivar uno, se comenta su línea. El shell sigue arrancando.
+"""
+
+from __future__ import annotations
+
+from typing import Callable
+
+from core.module import Modulo, validar
+
+from .weather.module import Clima
+
+
+def construir(conn_provider: Callable[[], object]) -> list[Modulo]:
+    """Devuelve los módulos activos, ya validados."""
+    candidatos: list[Modulo] = [
+        Clima(conn_provider),
+    ]
+
+    activos: list[Modulo] = []
+    for modulo in candidatos:
+        validar(modulo)
+        activos.append(modulo)
+    return activos
+
+
+def tablas_de(modulos: list[Modulo]) -> list[str]:
+    """Todas las tablas declaradas por los módulos activos."""
+    salida: list[str] = []
+    for modulo in modulos:
+        salida.extend(modulo.tablas)
+    return salida

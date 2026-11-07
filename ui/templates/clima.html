@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block titulo %}Clima · VictorIA{% endblock %}
+
+{% block contenido %}
+{% if datos and datos.dias %}
+  {% set hoy = datos.dias[0] %}
+  <h1>{{ datos.lugar }}</h1>
+  <p class="sub">
+    {{ hoy.descripcion }} · {{ hoy.t_max|round|int }}° / {{ hoy.t_min|round|int }}°
+    {% if hoy.llueve %}· lluvia {{ hoy.lluvia_mm|round(1) }} mm{% endif %}
+    · viento {{ hoy.viento_kmh|round|int }} km/h
+  </p>
+
+  <h2>Próximos 7 días</h2>
+  <div class="card">
+    {% for d in datos.dias %}
+      <div class="fila {% if loop.first %}hoy{% endif %}">
+        <span class="dia">{{ d.dia_semana|capitalize }}</span>
+        <span class="desc">
+          {{ d.descripcion }}
+          {% if d.llueve %}<span class="lluvia">· {{ d.lluvia_mm|round(1) }} mm</span>{% endif %}
+          · {{ d.viento_kmh|round|int }} km/h
+        </span>
+        <span class="temp">{{ d.t_max|round|int }}° / {{ d.t_min|round|int }}°</span>
+      </div>
+    {% endfor %}
+  </div>
+
+  <p class="meta">
+    celda {{ datos.celda }} · {% if datos.desde_cache %}desde caché{% else %}recién consultado{% endif %}
+    · Open-Meteo · sin modelo
+  </p>
+
+{% elif datos and datos.error %}
+  <h1>Clima</h1>
+  <div class="card">
+    <div class="vacio">
+      <strong>No hay previsión ahora mismo</strong>
+      {{ datos.error }}
+    </div>
+  </div>
+  <p class="meta">celda {{ datos.celda }}</p>
+
+{% else %}
+  <h1>Clima</h1>
+  <div class="card">
+    <div class="vacio">
+      <strong>Cargando la previsión</strong>
+      Abrí <a href="/modulo/clima">el módulo de clima</a> para consultarla.
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

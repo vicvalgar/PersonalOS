@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}VictorIA{% endblock %}</title>
+  <link rel="stylesheet" href="/static/tokens.css">
+</head>
+<body>
+<div class="shell">
+  <aside>
+    <div class="marca">VictorIA</div>
+    <nav aria-label="Módulos">
+      {% for m in modulos %}
+        <a href="/modulo/{{ m.nombre }}"
+           {% if m.nombre == activo %}aria-current="page"{% endif %}>{{ m.titulo }}</a>
+      {% endfor %}
+    </nav>
+  </aside>
+
+  <main>
+    {% for aviso in avisos %}
+      <p class="aviso">{{ aviso }}</p>
+    {% endfor %}
+    {% block contenido %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>

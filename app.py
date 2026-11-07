@@ -1,0 +1,120 @@
+"""VictorIA · shell del dashboard.
+
+Arranque:
+    uvicorn app:app --reload --port 8000
+
+El shell no conoce ningún módulo por su nombre: los recorre desde el registro.
+Si un módulo falta, el dashboard sigue funcionando (ADR 003, regla 1).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from core import config as cfg
+from core import db
+from modules import registry
+
+RAIZ = Path(__file__).resolve().parent
+UI = RAIZ / "ui"
+
+config = cfg.cargar()
+RUTA_DB = config.datos / "victoria.db"
+
+
+def abrir_conexion():
+    """Una conexión por consulta: SQLite no cruza hilos."""
+    return db.conectar(RUTA_DB)
+
+
+modulos = registry.construir(abrir_conexion)
+
+with abrir_conexion() as _c:
+    db.inicializar(_c, registry.tablas_de(modulos))
+
+app = FastAPI(title="VictorIA", docs_url=None, redoc_url=None)
+app.mount("/static", StaticFiles(directory=UI / "static"), name="static")
+plantillas = Jinja2Templates(directory=str(UI / "templates"))
+
+
+def _avisos() -> list[str]:
+    """Lo que el usuario tiene que saber al abrir el dashboard."""
+    avisos: list[str] = []
+    for vault in config.vaults:
+        if not vault.presente:
+            avisos.append(f"El vault «{vault.nombre}» no está en este equipo.")
+    if config.env_leido is None:
+        avisos.append("No hay .env: las claves y las rutas usan valores por defecto.")
+    return avisos
+
+
+def _contexto(request: Request, activo: str, **extra) -> dict:
+    return {
+        "request": request,
+        "modulos": modulos,
+        "activo": activo,
+        "avisos": _avisos(),
+        **extra,
+    }
+
+
+@app.get("/", response_class=HTMLResponse)
+def inicio(request: Request):
+    """Redirige al primer módulo. Sin módulos, muestra el estado vacío."""
+    if not modulos:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+    return plantillas.TemplateResponse(
+        request, "clima.html", _contexto(request, activo=modulos[0].nombre)
+    )
+
+
+@app.get("/modulo/clima", response_class=HTMLResponse)
+def vista_clima(request: Request):
+    clima = next((m for m in modulos if m.nombre == "clima"), None)
+    if clima is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+
+    resultado = clima.queries()["prevision"]()
+    return plantillas.TemplateResponse(
+        request, "clima.html", _contexto(request, activo="clima", datos=resultado)
+    )
+
+
+@app.get("/api/clima")
+def api_clima():
+    """La misma query, en JSON. Un módulo expone contrato, no una sola vista."""
+    clima = next((m for m in modulos if m.nombre == "clima"), None)
+    if clima is None:
+        return {"error": "módulo no disponible"}
+    return clima.queries()["prevision"]()
+
+
+@app.get("/estado")
+def estado():
+    """Diagnóstico mínimo: qué está activo y qué falta."""
+    return {
+        "modulos": [
+            {
+                "nombre": m.nombre,
+                "titulo": m.titulo,
+                "clasificacion": m.clasificacion,
+                "necesita_llm": m.necesita_llm,
+                "tablas": len(m.tablas),
+            }
+            for m in modulos
+        ],
+        "vaults": [
+            {"nombre": v.nombre, "presente": v.presente, "clasificacion": v.clasificacion}
+            for v in config.vaults
+        ],
+        "avisos": _avisos(),
+    }
