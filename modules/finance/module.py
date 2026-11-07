@@ -15,7 +15,7 @@ from typing import Callable
 
 from core.module import ModuloBase
 
-from . import service
+from . import service, telegram
 
 
 class Finance(ModuloBase):
@@ -41,6 +41,14 @@ class Finance(ModuloBase):
         return {}
 
     def commands(self):
-        # Las escrituras llegan en T3 y T4. El esquema ya está y los triggers
-        # hacen cumplir la invariante del reparto desde ahora.
-        return {}
+        """Escrituras idempotentes, por el contrato del ADR 003.
+
+        `gasto` es el `/gasto` de Telegram (S8): registra un gasto y devuelve la
+        confirmación mínima. El adaptador no conoce ni HTTP ni tokens, así que
+        el bot lo llama por aquí y no por una función privada.
+        """
+
+        def gasto(texto: str, update_id: int | None = None) -> str | None:
+            return telegram.manejar(self._conn_provider(), texto, update_id=update_id)
+
+        return {"gasto": gasto}

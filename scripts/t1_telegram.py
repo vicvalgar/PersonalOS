@@ -12,6 +12,16 @@ Uso:
 
 Sólo librería estándar. La base es SQLite y se crea sola.
 
+Dos destinos para los mensajes de texto:
+
+  - `/gasto <importe> [categoría] [nota]` lo registra Finance y contesta una
+    línea (S8). Nada de saldos, historiales ni listas de cuentas por el bot.
+  - Todo lo demás sigue el camino de captura, sin cambios.
+
+Este script es punto de composición, no módulo: importa los módulos y les da su
+conexión. ADR 003 prohíbe que un módulo importe a otro, no que el arranque los
+junte.
+
 Regla de idempotencia, y es la única que importa:
     Telegram entrega *al menos una vez*. El `offset` no es un acuse de recibo
     duradero: si el proceso muere después de procesar y antes de confirmar,
@@ -206,6 +216,50 @@ def _capturar_adjunto(token: str, fila: dict) -> str:
     return f"guardado: {r.nombre} ({r.bytes_ / 1024:,.0f} KB) -> Bandeja/adjuntos/"
 
 
+def _destino_de(texto: str) -> str:
+    """A quién va un mensaje de texto: `finance` o `captura`.
+
+    Puro a propósito: decidir el destino no necesita red ni base, así que se
+    prueba con un string. `/gasto` va a Finance (S8) y todo lo demás sigue el
+    camino de captura, sin cambios.
+    """
+    from modules.finance import telegram as fin_tg
+
+    return "finance" if fin_tg.es_gasto(texto) else "captura"
+
+
+def _finanzas():
+    """Abre Finance sobre la base del producto. Devuelve (módulo, conexión).
+
+    Este script es punto de composición, no módulo: importa Finance y le da su
+    conexión, igual que hace con la captura. Las tablas se crean aquí porque el
+    bot puede arrancar antes de que la web se haya abierto nunca.
+    """
+    from core import config as cfg
+    from core import db
+    from modules.finance.module import Finance
+
+    conn = db.conectar(cfg.cargar().datos / "victoria.db")
+    modulo = Finance(lambda: conn)
+    db.inicializar(conn, modulo.tablas)
+    return modulo, conn
+
+
+def _registrar_gasto(modulo, texto: str, update_id: int) -> str:
+    """Registra el gasto por el contrato del módulo. Devuelve la respuesta.
+
+    Un gasto no debe tumbar el bot: cualquier fallo se cuenta en el log y el
+    bucle sigue. La respuesta es siempre una línea, nunca un traceback.
+    """
+    if modulo is None:
+        return "Finance no está disponible: no se registró nada"
+    try:
+        gasto = modulo.commands()["gasto"]
+        return gasto(texto, update_id=update_id) or ""
+    except Exception as exc:  # noqa: BLE001 - un gasto no debe tumbar el bot
+        return f"gasto error: {type(exc).__name__}: {exc}"
+
+
 def _capturar(texto: str) -> str:
     """Pasa un mensaje al módulo de captura. Devuelve la respuesta para el log.
 
@@ -228,7 +282,13 @@ def _capturar(texto: str) -> str:
         return f"captura error: {type(exc).__name__}: {exc}"
 
 
-def poll(token: str, conn: sqlite3.Connection, whitelist: set[int], dbpath: str) -> None:
+def poll(
+    token: str,
+    conn: sqlite3.Connection,
+    whitelist: set[int],
+    dbpath: str,
+    finanzas=None,
+) -> None:
     offset = None
     # Reanudar desde el último update_id guardado: así el reinicio no reprocesa.
     row = conn.execute("SELECT MAX(update_id) FROM inbox_update").fetchone()
@@ -272,9 +332,12 @@ def poll(token: str, conn: sqlite3.Connection, whitelist: set[int], dbpath: str)
             print(f"  [{uid}] {tag} {row_d['kind']} de user={sender} "
                   f"file={row_d['file_name']} size={row_d['file_size']}")
 
-            # Si es un comando de captura, va al vault además de a la base.
+            # Un `/gasto` lo registra Finance; lo demás va a captura como siempre.
             if is_new and row_d["kind"] == "text" and row_d["text"]:
-                aviso = _capturar(row_d["text"])
+                if _destino_de(row_d["text"]) == "finance":
+                    aviso = _registrar_gasto(finanzas, row_d["text"], uid)
+                else:
+                    aviso = _capturar(row_d["text"])
                 if aviso:
                     print(f"         {aviso}")
 
@@ -379,11 +442,22 @@ def main() -> int:
         print("aviso: sin lista blanca, cualquier usuario que encuentre el bot "
               "puede escribirle. Poné ALLOWED_USER_ID en el .env.", file=sys.stderr)
 
+    # Finance es opcional: sin él, el bot sigue capturando y `/gasto` avisa.
+    try:
+        finanzas, conn_fin = _finanzas()
+    except Exception as exc:  # noqa: BLE001 - el bot no debe morir por Finance
+        print(f"aviso: Finance no está disponible ({type(exc).__name__}: {exc}); "
+              "/gasto no va a funcionar.", file=sys.stderr)
+        finanzas, conn_fin = None, None
+
     conn = db(args.db)
     try:
-        poll(token, conn, whitelist, args.db)
+        poll(token, conn, whitelist, args.db, finanzas)
     except KeyboardInterrupt:
         print("\ndetenido.")
+    finally:
+        if conn_fin is not None:
+            conn_fin.close()
     return 0
 
 

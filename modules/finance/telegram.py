@@ -1,0 +1,190 @@
+"""`/gasto` por Telegram: registrar y confirmar, nada más (S8).
+
+S8: «Para Finance: registrar gastos por Telegram, con respuestas limitadas a
+confirmaciones mínimas. Saldos, historiales y detalles se quedan en la web hasta
+que se apruebe expresamente su exposición por el bot.»
+
+Este archivo es el adaptador del módulo, no el módulo: sabe leer
+`/gasto <importe> [categoría] [nota]` y llamar a `service.py`. No conoce HTTP, ni
+tokens, ni la API de Telegram, así que se prueba con una conexión en memoria y un
+string. El enganche con el bot vive en `scripts/t1_telegram.py`, que es punto de
+composición (ADR 003: nada de imports cruzados entre módulos).
+
+Sin LLM: separar un importe de una categoría es un `split` (regla dura 7).
+
+Dos reglas que no son obvias y están aquí a propósito:
+
+  - **La categoría no se crea ni se ignora.** Si el nombre no coincide con
+    ninguna categoría de gasto, se responde el error y no se registra nada. Crear
+    categorías al vuelo llenaría la tabla de erratas, y tragárselas en silencio
+    dejaría gastos sin clasificar que el usuario cree clasificados.
+  - **La cuenta no se adivina.** Con una sola cuenta se usa; con varias, se lee
+    `VICTORIA_FINANCE_CUENTA`. Si no se puede decidir, no se registra: un gasto
+    en la cuenta equivocada falsea dos saldos y hay que buscarlo a mano.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import unicodedata
+from dataclasses import dataclass
+from datetime import date
+
+from core.money import ErrorDinero, a_centimos, formatear
+
+from . import service
+from .service import ErrorFinanzas
+
+__all__ = [
+    "COMANDO",
+    "USO",
+    "VARIABLE_CUENTA",
+    "Orden",
+    "es_gasto",
+    "parsear",
+    "manejar",
+]
+
+COMANDO = "/gasto"
+USO = "uso: /gasto <importe> [categoría] [nota]"
+VARIABLE_CUENTA = "VICTORIA_FINANCE_CUENTA"
+
+# Cuántas palabras puede ocupar como mucho el nombre de la categoría al partirlo
+# de la nota. No hay límite real: se prueban todas las palabras disponibles.
+_ESPACIOS = re.compile(r"\s+")
+
+
+@dataclass(frozen=True)
+class Orden:
+    """Lo que dice el mensaje, ya separado. `resto` es categoría + nota."""
+
+    importe: str
+    resto: tuple[str, ...] = ()
+
+
+def _normalizar(texto: str) -> str:
+    """Minúsculas, sin acentos y con espacios colapsados.
+
+    Se escribe aquí en vez de reutilizar `modules.capture` porque ADR 003
+    prohíbe los imports cruzados entre módulos. Son cuatro líneas.
+    """
+    sin_acentos = "".join(
+        letra
+        for letra in unicodedata.normalize("NFD", texto.lower())
+        if unicodedata.category(letra) != "Mn"
+    )
+    return _ESPACIOS.sub(" ", sin_acentos).strip()
+
+
+def es_gasto(texto: str) -> bool:
+    """True si el mensaje abre con `/gasto` y límite de palabra.
+
+    Sin el límite, «/gastos» se leería como un gasto y el bot registraría un
+    importe que nadie escribió para eso. Es la misma regla que usa la captura.
+    """
+    limpio = (texto or "").strip().lower()
+    return limpio == COMANDO or limpio.startswith(COMANDO + " ")
+
+
+def parsear(texto: str) -> Orden:
+    """Lee `/gasto <importe> [categoría] [nota]`.
+
+    No consulta la base: devuelve el importe tal cual llegó (la conversión la
+    hace el servicio con `core.money.a_centimos`) y las palabras que quedan, que
+    `manejar` parte en categoría y nota.
+    """
+    if not es_gasto(texto):
+        raise ErrorFinanzas(USO)
+    palabras = (texto or "").strip()[len(COMANDO):].split()
+    if not palabras:
+        raise ErrorFinanzas(USO)
+    return Orden(importe=palabras[0], resto=tuple(palabras[1:]))
+
+
+def _cuenta(conn, entorno) -> service.Cuenta:
+    """La cuenta donde va el gasto. Nunca una por defecto en silencio."""
+    disponibles = service.cuentas(conn)
+    if not disponibles:
+        raise ErrorFinanzas(
+            "no hay ninguna cuenta en Finance: creala en la web antes de usar /gasto"
+        )
+    if len(disponibles) == 1:
+        return disponibles[0]
+
+    nombre = (entorno.get(VARIABLE_CUENTA) or "").strip()
+    if not nombre:
+        raise ErrorFinanzas(
+            f"hay {len(disponibles)} cuentas: decime cuál con {VARIABLE_CUENTA}"
+        )
+    buscado = _normalizar(nombre)
+    for cuenta in disponibles:
+        if _normalizar(cuenta.nombre) == buscado:
+            return cuenta
+    raise ErrorFinanzas(f"no existe ninguna cuenta llamada «{nombre}»")
+
+
+def _categoria(conn, palabras: tuple[str, ...]) -> tuple[str | None, str, str]:
+    """Separa categoría y nota. Devuelve (id, nombre, nota).
+
+    La categoría son las palabras iniciales que coinciden con una categoría de
+    gasto existente, y se prueba de la más larga a la más corta para que «Comida
+    fuera» no se lea como «Comida» + nota «fuera».
+
+    Sin palabras no hay categoría ni nota. Con palabras que no coinciden con
+    ninguna categoría, es un error: no se crea la categoría ni se registra el
+    gasto sin ella.
+    """
+    if not palabras:
+        return None, "", ""
+
+    disponibles = service.categorias(conn, tipo="gasto")
+    for cuantas in range(len(palabras), 0, -1):
+        intento = _normalizar(" ".join(palabras[:cuantas]))
+        for categoria in disponibles:
+            if _normalizar(categoria.nombre) == intento:
+                return categoria.id, categoria.nombre, " ".join(palabras[cuantas:])
+
+    raise ErrorFinanzas(f"no existe la categoría «{palabras[0]}». Se crea en la web")
+
+
+def manejar(
+    conn, texto: str, update_id: int | None = None, entorno=None
+) -> str | None:
+    """Registra el gasto y devuelve la confirmación para el chat.
+
+    Devuelve `None` si el mensaje no es un `/gasto`: el bot lo manda a captura.
+    Nunca devuelve un saldo, un total ni una lista de cuentas (S8).
+
+    `update_id` es la clave de idempotencia: Telegram entrega *al menos una vez*,
+    así que el mismo update dos veces tiene que registrar un solo gasto. Va como
+    `tg:<update_id>` en `clave`, que es UNIQUE en la tabla.
+    """
+    if not es_gasto(texto):
+        return None
+
+    entorno = os.environ if entorno is None else entorno
+    try:
+        orden = parsear(texto)
+        centimos = a_centimos(orden.importe)
+        cuenta = _cuenta(conn, entorno)
+        categoria_id, categoria, nota = _categoria(conn, orden.resto)
+        registrado = service.registrar(
+            conn,
+            cuenta_id=cuenta.id,
+            fecha=date.today().isoformat(),
+            tipo="gasto",
+            importe=orden.importe,
+            categoria_id=categoria_id,
+            nota=nota,
+            clave=None if update_id is None else f"tg:{update_id}",
+        )
+    except (ErrorFinanzas, ErrorDinero) as error:
+        # El mensaje de dominio ya está escrito para leerse: va tal cual.
+        return str(error)
+
+    if not registrado:
+        return "ya estaba registrado"
+
+    confirmacion = f"registrado: {formatear(centimos, cuenta.moneda)}"
+    return f"{confirmacion} — {categoria}" if categoria else confirmacion
