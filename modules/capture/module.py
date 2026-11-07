@@ -1,4 +1,4 @@
-"""Módulo Captura: del mensaje al vault.
+"""Módulo Notas (internamente `captura`): del mensaje al vault.
 
 Clasificación `internal`: escribe en el vault general, cuyo techo es `internal`.
 No envía nada a ningún proveedor; el dato se queda en disco.
@@ -25,7 +25,7 @@ class Captura(ModuloBase):
     def __init__(self, vaults: tuple) -> None:
         super().__init__(
             nombre="captura",
-            titulo="Captura",
+            titulo="Notas",
             clasificacion="internal",
             necesita_llm=False,
             tablas=TABLAS,

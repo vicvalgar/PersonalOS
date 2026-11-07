@@ -150,6 +150,16 @@ def test_el_modulo_declara_el_contrato(vault):
     assert "capturar" in m.commands()
 
 
+def test_el_modulo_se_muestra_como_notas(vault):
+    class V:
+        nombre = "general"
+        ruta = vault
+        presente = True
+
+    m = Captura((V(),))
+    assert m.titulo == "Notas"
+
+
 def test_el_modulo_escribe_en_el_vault_general(vault):
     class V:
         nombre = "general"
