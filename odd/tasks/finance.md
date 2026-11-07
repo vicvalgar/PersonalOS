@@ -54,7 +54,7 @@ S11. Dinero e idempotencia se prueban por tabla y por propiedades. ADR 004:
 | T1 | `core/money.py`: importes enteros en unidades menores y reparto por mayor resto | S1, S2, S11 | inline | da742b6 |
 | T2 | Esquema Finance: las nueve tablas con FK, triggers de reparto, UUIDv7, `rev`, `deleted_at` | S5, S6, S7 | inline | fc75263 |
 | T3 | Servicio: cuentas, categorías, transacciones y sus derivados | S1, S3, S11 | inline | — |
-| T4 | Grupos, miembros, gasto compartido, splits y liquidaciones; el caso 120/30/90 como test de aceptación | S2, S3, S4, S10 | inline | — |
+| T4 | Grupos, miembros, gasto compartido, splits y liquidaciones; el caso 120/30/90 como test de aceptación | S2, S3, S4, S10 | worker | e548a39 |
 | T5 | UI web `/modulo/finance`: alta de gasto, saldos y pendientes | S3, S8 | inline | — |
 | T6 | Telegram `/gasto` con confirmación mínima, sin saldos ni historiales | S8 | inline | — |
 | T7 | Presupuesto por categoría | S5 | inline | — |
@@ -65,6 +65,16 @@ L1. Pedido del usuario, verbatim: «Ok que paso toca ahora? El TradingAgents? O
     que». Después de explicar que TradingAgents es F5 y está fuera del producto
     como experimento aislado, el usuario eligió la opción «Finance personal
     (recomendado)».
+
+L4. Corrección, 2026-11-07. La especificación de T4 que dio el padre tenía la
+    **dirección de las liquidaciones al revés**: restaba al que paga y sumaba al
+    que cobra, lo que duplica la deuda en vez de cancelarla (en el caso de 120 €,
+    Luis pagaba sus 90 € y pasaba de deber 90 a deber 180). El worker lo
+    implementó tal cual y lo reportó en vez de corregirlo por su cuenta, que es
+    lo correcto. Arreglado: `de_id` suma y `a_id` resta, y se añadió el test que
+    liquida la deuda exacta y exige los dos saldos en cero. Lección: una regla de
+    dinero se especifica con el caso final resuelto, no con la operación; «resta
+    al que paga» se lee bien y está mal.
 
 L3. Decisión del usuario, 2026-11-07. La invariante del reparto se hace cumplir
     con **triggers y estado `borrador`/`cerrado`**, no con validación en el
