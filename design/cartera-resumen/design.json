@@ -1,0 +1,27 @@
+{
+  "title": "Cartera · resumen",
+  "brief": "La cartera no tiene ningún gráfico que resuma en qué está puesta: sólo la tabla de posiciones. Tres formas de mostrar la composición sin inventar una paleta categórica que el sistema no tiene — la identidad la lleva la etiqueta y el color es una rampa del acento.",
+  "artboards": [
+    {
+      "file": "01-donut-y-leyenda.html",
+      "title": "Donut y leyenda",
+      "tradeoff": "El total vive en el centro y la leyenda carga la identidad; compara mal las diferencias finas",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-barra-apilada.html",
+      "title": "Barra apilada",
+      "tradeoff": "Ocupa una línea y entra arriba de la tabla; las porciones chicas no se distinguen y los rótulos se caen con más de cuatro series",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-barras-ordenadas.html",
+      "title": "Barras ordenadas",
+      "tradeoff": "La única que compara bien y reutiliza la tabla existente; es un gráfico de tabla, sin total visible de un golpe",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

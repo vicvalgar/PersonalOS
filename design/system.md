@@ -1,9 +1,9 @@
 # VictorIA · Sistema de diseño
 
-Fuente única: `03_UI_ESTILO_APPLE.md` §2. Todos los valores de este documento
-provienen de ese fichero; no se ha inventado ninguno. El experimento UI1
-(`docs/experimentos/UI1-tokens.md`) valida que el sistema cumple el criterio de
-aceptación de §9.
+Fuente única de los valores: **`ui/static/tokens.css`**. Este documento los
+describe; si algo discrepa, manda el CSS. La especificación de origen es
+`03_UI_ESTILO_APPLE.md` §2 y el experimento UI1
+(`docs/experimentos/UI1-tokens.md`) valida el criterio de aceptación de §9.
 
 ## Principios
 
@@ -117,17 +117,28 @@ claro y 4,51:1 en oscuro). Con más de cuatro personas se repiten en orden.
 
 ## Separadores y sombras
 
-Fuente: `03_UI_ESTILO_APPLE.md` §2.
+Fuente: `ui/static/tokens.css`.
 
-- **Separadores**: línea de 0,5–1 px con baja opacidad. Nunca cajas con borde grueso.
-- **Sombras**: una sola escala, `--shadow-sm` y `--shadow-md`, muy suaves.
+| Token | Claro | Oscuro | Uso |
+| --- | --- | --- | --- |
+| `--separator` | `rgba(0,0,0,0.10)` | `rgba(255,255,255,0.14)` | Línea de 1 px entre filas, borde de campo, borde de la barra lateral |
+| `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.05)` | `0 1px 2px rgba(0,0,0,0.40)` | Tarjeta en reposo |
+| `--shadow-md` | `0 4px 16px rgba(0,0,0,0.08)` | `0 4px 16px rgba(0,0,0,0.55)` | Hoja y elemento elevado |
+
+La separación la hace la línea, no el marco: nunca cajas con borde grueso.
 
 ## Movimiento
 
-Fuente: `03_UI_ESTILO_APPLE.md` §2.
+Fuente: `ui/static/tokens.css`.
 
-- Duración **200–300 ms**, curvas tipo *spring*.
-- `prefers-reduced-motion` se respeta siempre: sin movimiento, sin excepción.
+| Token | Valor | Uso |
+| --- | --- | --- |
+| `--dur-fast` | `200ms` | Color de un enlace de la barra lateral, opacidad de un botón |
+| `--dur-base` | `300ms` | Cambio de estado de una tarjeta |
+| `--ease-spring` | `cubic-bezier(0.32, 0.72, 0, 1)` | La única curva del sistema |
+
+`prefers-reduced-motion: reduce` anula toda transición y animación, sin excepción
+(bloque final de `ui/static/tokens.css`).
 
 ## Estructura
 
@@ -142,6 +153,23 @@ Fuente: `03_UI_ESTILO_APPLE.md` §3.
 Fuente: `03_UI_ESTILO_APPLE.md` §4.
 
 Lista agrupada tipo «Ajustes», campo de búsqueda, control segmentado, interruptor, menú contextual, hoja modal, *toast* discreto.
+
+### Componentes que existen hoy
+
+Fuente: `ui/static/tokens.css`. Los tableros de `design/` usan estos nombres.
+
+| Clase | Qué es |
+| --- | --- |
+| `.shell` | Rejilla de dos columnas: barra lateral de 220 px + contenido |
+| `.card` | Superficie elevada con radio de tarjeta y sombra suave |
+| `.fila` | Fila de lista agrupada, 110 px / flexible / auto, mínimo 44 px de alto |
+| `.aviso` | Aviso con borde izquierdo de advertencia |
+| `.btn`, `.btn.primary` | Botón de 44 px. El primario es casi negro (`--text-primary` sobre `--bg-base`), no el acento: el acento no da AA con texto blanco |
+| `.formulario` | Formulario en rejilla con etiquetas en versalitas |
+| `.grafico` | Contenedor de gráfico: `svg` de 180 px de alto y pie con cifras en mono |
+| `.punto`, `.p1`–`.p4` | Punto de persona. El color va en el punto y en el borde, nunca detrás de texto |
+| `.vacio` | Estado vacío centrado |
+| `.meta` | Nota al pie en mono y terciario |
 
 Base técnica sugerida **[R]**: componentes sin estilo (Radix o equivalente accesible) estilizados con estos tokens. Nunca un kit con su tema por defecto sin adaptar.
 

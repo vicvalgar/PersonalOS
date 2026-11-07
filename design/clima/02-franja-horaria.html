@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clima — Franja horaria</title>
+<style>
+  /* Tokens de design/system.md (ui/static/tokens.css), sin cambios de valor. */
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+
+    --text-xs: 12px;  --text-sm: 13px;  --text-base: 15px; --text-md: 17px;
+    --text-lg: 22px;  --text-xl: 28px;  --text-2xl: 34px;
+
+    --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+    --space-6: 24px; --space-8: 32px; --space-12: 48px;
+
+    --radius-control: 8px; --radius-card: 12px; --radius-sheet: 20px;
+
+    --accent: #007AFF;
+    --color-danger: #FF3B30;
+    --color-warning: #FF9500;
+    --color-success: #34C759;
+
+    --bg-base: #FFFFFF;
+    --bg-raised: #F2F2F7;
+    --text-primary: rgba(0,0,0,0.88);
+    --text-secondary: rgba(0,0,0,0.66);
+    --text-tertiary: rgba(0,0,0,0.55);
+    --separator: rgba(0,0,0,0.10);
+
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.08);
+
+    --dur-fast: 200ms; --dur-base: 300ms;
+    --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: var(--space-12) var(--space-8) var(--space-8);
+    background: var(--bg-raised);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .lienzo { max-width: 1120px; margin: 0 auto; }
+
+  .etiqueta {
+    margin: 0; font-size: var(--text-xs); font-weight: 600;
+    letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary);
+  }
+
+  /* ---------- Cabecera: una sola línea, todo el dato ---------- */
+  .cabecera {
+    display: flex; align-items: baseline; gap: var(--space-6);
+    flex-wrap: wrap; margin-bottom: var(--space-6);
+  }
+  h1 { margin: 0; font-size: var(--text-2xl); font-weight: 700; letter-spacing: -0.02em; }
+  .ahora {
+    display: flex; align-items: baseline; gap: var(--space-3);
+    margin-left: auto; color: var(--text-secondary);
+  }
+  .ahora strong { font-size: var(--text-xl); color: var(--text-primary); font-variant-numeric: tabular-nums; }
+  .ahora .cond { font-size: var(--text-base); }
+
+  /* ---------- La franja de 24 horas ---------- */
+  .franja {
+    background: var(--bg-base);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-sm);
+    padding: var(--space-4) var(--space-2) var(--space-3);
+    overflow-x: auto;
+  }
+  .horas { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(56px, 1fr); }
+  .hora {
+    display: grid; justify-items: center; gap: var(--space-2);
+    padding: var(--space-2) var(--space-1);
+    border-radius: var(--radius-control);
+  }
+  .hora .h { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-tertiary); }
+  .hora .icono svg { width: 26px; height: 26px; display: block; }
+  .hora .t { font-family: var(--font-mono); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+  .hora .p {
+    width: 100%; height: 4px; border-radius: 2px;
+    background: var(--separator); overflow: hidden;
+  }
+  .hora .p span { display: block; height: 100%; background: var(--accent); }
+
+  /* La hora actual: fondo elevado y borde de acento, nunca texto sobre acento. */
+  .hora.actual {
+    background: var(--bg-raised);
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .hora.actual .h { color: var(--accent); font-weight: 600; }
+
+  /* ---------- La semana, en tabla densa ---------- */
+  h2 { font-size: var(--text-lg); font-weight: 600; margin: var(--space-8) 0 var(--space-3); }
+
+  .tabla { background: var(--bg-base); border-radius: var(--radius-card); box-shadow: var(--shadow-sm); overflow: hidden; }
+  .linea {
+    display: grid;
+    grid-template-columns: 110px 1fr 130px 110px 70px;
+    align-items: center; gap: var(--space-4);
+    padding: var(--space-3) var(--space-4); min-height: 52px;
+  }
+  .linea + .linea { border-top: 1px solid var(--separator); }
+  .linea.cab {
+    min-height: 0; padding-top: var(--space-2); padding-bottom: var(--space-2);
+    font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.04em;
+    color: var(--text-tertiary);
+  }
+  .linea .dia { font-weight: 600; }
+  .linea .dia .f { display: block; font-weight: 400; font-size: var(--text-xs); color: var(--text-tertiary); }
+  .linea .cond { color: var(--text-secondary); font-size: var(--text-sm); }
+  .linea .barra { height: 6px; border-radius: 3px; background: var(--separator); overflow: hidden; }
+  .linea .barra span { display: block; height: 100%; background: var(--accent); }
+  .linea .pct { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--accent); }
+  .linea .pct.cero { color: var(--text-tertiary); }
+  .linea .temp { font-family: var(--font-mono); font-size: var(--text-sm); text-align: right; white-space: nowrap; }
+  .linea .temp .min { color: var(--text-secondary); }
+
+  .nota { margin: var(--space-6) 0 0; font-size: var(--text-sm); color: var(--text-tertiary); max-width: 760px; }
+
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="lienzo">
+
+  <div class="cabecera">
+    <div>
+      <p class="etiqueta">Madrid · Chamberí</p>
+      <h1>Hoy</h1>
+    </div>
+    <div class="ahora">
+      <strong>14°</strong>
+      <span class="cond">Parcialmente nublado · 17° / 8°</span>
+    </div>
+  </div>
+
+  <div class="franja" role="group" aria-label="Previsión hora a hora">
+    <div class="horas">
+      <div class="hora"><span class="h">12</span>
+        <span class="icono" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"><circle cx="14" cy="14" r="5.5"/><line x1="14" y1="4" x2="14" y2="7"/><line x1="14" y1="21" x2="14" y2="24"/><line x1="4" y1="14" x2="7" y2="14"/><line x1="21" y1="14" x2="24" y2="14"/><line x1="7" y1="7" x2="9" y2="9"/><line x1="19" y1="19" x2="21" y2="21"/><line x1="7" y1="21" x2="9" y2="19"/><line x1="19" y1="9" x2="21" y2="7"/></svg></span>
+        <span class="t">14°</span><span class="p"><span style="width:0"></span></span>
+      </div>
+      <div class="hora actual"><span class="h">13</span>
+        <span class="icono" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="var(--text-primary)" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="4.5" stroke="var(--accent)"/><path d="M12 19c-2.4 0-4-1.6-4-3.6s1.6-3.6 4-3.6c.6-2.4 2.7-4 5.3-4 3 0 5.4 2.1 5.9 5 2.4.2 4 2 4 4.2 0 2.4-2 4-4.4 4H12z"/></svg></span>
+        <span class="t">14°</span><span class="p"><span style="width:0"></span></span>
+      </div>
+      <div class="hora"><span class="h">14</span>
+        <span class="icono" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="var(--text-primary)" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="4.5" stroke="var(--accent)"/><path d="M12 19c-2.4 0-4-1.6-4-3.6s1.6-3.6 4-3.6c.6-2.4 2.7-4 5.3-4 3 0 5.4 2.1 5.9 5 2.4.2 4 2 4 4.2 0 2.4-2 4-4.4 4H12z"/></svg></span>
+        <span class="t">15°</span><span class="p"><span style="width:0"></span></span>
+      </div>
+      <div class="hora"><span class="h">15</span>
+        <span class="icono" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="var(--text-primary)" stroke-width="1.8" stroke-linecap="round"><path d="M9 19c-2.4 0-4-1.6-4-3.6s1.6-3.6 4-3.6c.6-2.4 2.7-4 5.3-4 3 0 5.4 2.1 5.9 5 2.4.2 4 2 4 4.2 0 2.4-2 4-4.4 4H9z"/></svg></span>
+        <span class="t">15°</span><span class="p"><span style="width:10%"></span></span>
+      </div>
+      <div class="hora"><span class="h">16</span>
+        <span class="icono" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="var(--text-primary)" stroke-width="1.8" stroke-linecap="round"><path d="M9 17c-2.4 0-4-1.6-4-3.6s1.6-3.6 4-3.6c.6-2.4 2.7-4 5.3-4 3 0 5.4 2.1 5.9 5 2.4.2 4 2 4 4.2 0 2.4-2 4-4.4 4H9z"/><line x1="10" y1="20" x2="9" y2="24" stroke="var(--accent)"/><line x1="15" y1="20" x2="14" y2="24" stroke="var(--accent)"/><line x1="20" y1="20" x2="19" y2="24" stroke="var(--accent)"/></svg></span>
+        <span class="t">13°</span><span class="p"><span style="width:45%"></span></span>
+      </div>
+      <div class="hora"><span class="h">17</span>
+        <span class="icono" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="var(--text-primary)" stroke-width="1.8" stroke-linecap="round"><path d="M9 17c-2.4 0-4-1.6-4-3.6s1.6-3.6 4-3.6c.6-2.4 2.7-4 5.3-4 3 0 5.4 2.1 5.9 5 2.4.2 4 2 4 4.2 0 2.4-2 4-4.4 4H9z"/><line x1="10" y1="20" x2="9" y2="24" stroke="var(--accent)"/><line x1="15" y1="20" x2="14" y2="24" stroke="var(--accent)"/><line x1="20" y1="20" x2="19" y2="24" stroke="var(--accent)"/></svg></span>
+        <span class="t">12°</span><span class="p"><span style="width:70%"></span></span>
+      </div>
+      <div class="hora"><span class="h">18</span>
+        <span class="icono" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="var(--text-primary)" stroke-width="1.8" stroke-linecap="round"><path d="M9 17c-2.4 0-4-1.6-4-3.6s1.6-3.6 4-3.6c.6-2.4 2.7-4 5.3-4 3 0 5.4 2.1 5.9 5 2.4.2 4 2 4 4.2 0 2.4-2 4-4.4 4H9z"/><line x1="10" y1="20" x2="9" y2="24" stroke="var(--accent)"/><line x1="15" y1="20" x2="14" y2="24" stroke="var(--accent)"/><line x1="20" y1="20" x2="19" y2="24" stroke="var(--accent)"/></svg></span>
+        <span class="t">11°</span><span class="p"><span style="width:55%"></span></span>
+      </div>
+      <div class="hora"><span class="h">19</span>
+        <span class="icono" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="var(--text-primary)" stroke-width="1.8" stroke-linecap="round"><path d="M9 19c-2.4 0-4-1.6-4-3.6s1.6-3.6 4-3.6c.6-2.4 2.7-4 5.3-4 3 0 5.4 2.1 5.9 5 2.4.2 4 2 4 4.2 0 2.4-2 4-4.4 4H9z"/></svg></span>
+        <span class="t">10°</span><span class="p"><span style="width:20%"></span></span>
+      </div>
+      <div class="hora"><span class="h">20</span>
+        <span class="icono" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="var(--text-primary)" stroke-width="1.8" stroke-linecap="round"><path d="M18 6a9 9 0 1 0 4 12A7.5 7.5 0 0 1 18 6z"/></svg></span>
+        <span class="t">9°</span><span class="p"><span style="width:0"></span></span>
+      </div>
+      <div class="hora"><span class="h">21</span>
+        <span class="icono" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="var(--text-primary)" stroke-width="1.8" stroke-linecap="round"><path d="M18 6a9 9 0 1 0 4 12A7.5 7.5 0 0 1 18 6z"/></svg></span>
+        <span class="t">9°</span><span class="p"><span style="width:0"></span></span>
+      </div>
+      <div class="hora"><span class="h">22</span>
+        <span class="icono" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="var(--text-primary)" stroke-width="1.8" stroke-linecap="round"><path d="M18 6a9 9 0 1 0 4 12A7.5 7.5 0 0 1 18 6z"/></svg></span>
+        <span class="t">8°</span><span class="p"><span style="width:0"></span></span>
+      </div>
+      <div class="hora"><span class="h">23</span>
+        <span class="icono" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="var(--text-primary)" stroke-width="1.8" stroke-linecap="round"><path d="M18 6a9 9 0 1 0 4 12A7.5 7.5 0 0 1 18 6z"/></svg></span>
+        <span class="t">8°</span><span class="p"><span style="width:0"></span></span>
+      </div>
+    </div>
+  </div>
+
+  <h2>La semana</h2>
+
+  <div class="tabla">
+    <div class="linea cab">
+      <span>Día</span><span>Condición</span><span>Probabilidad</span><span></span><span style="text-align:right">Máx / mín</span>
+    </div>
+    <div class="linea">
+      <span class="dia">Hoy<span class="f">7 nov</span></span>
+      <span class="cond">Nubes y claros</span>
+      <span class="barra"><span style="width:5%"></span></span>
+      <span class="pct cero">—</span>
+      <span class="temp">17° <span class="min">8°</span></span>
+    </div>
+    <div class="linea">
+      <span class="dia">Sábado<span class="f">8 nov</span></span>
+      <span class="cond">Nublado</span>
+      <span class="barra"><span style="width:10%"></span></span>
+      <span class="pct cero">—</span>
+      <span class="temp">15° <span class="min">9°</span></span>
+    </div>
+    <div class="linea">
+      <span class="dia">Domingo<span class="f">9 nov</span></span>
+      <span class="cond">Lluvia</span>
+      <span class="barra"><span style="width:60%"></span></span>
+      <span class="pct">60%</span>
+      <span class="temp">15° <span class="min">9°</span></span>
+    </div>
+    <div class="linea">
+      <span class="dia">Lunes<span class="f">10 nov</span></span>
+      <span class="cond">Lluvia fuerte</span>
+      <span class="barra"><span style="width:80%"></span></span>
+      <span class="pct">80%</span>
+      <span class="temp">13° <span class="min">7°</span></span>
+    </div>
+    <div class="linea">
+      <span class="dia">Martes<span class="f">11 nov</span></span>
+      <span class="cond">Nubes y claros</span>
+      <span class="barra"><span style="width:15%"></span></span>
+      <span class="pct cero">—</span>
+      <span class="temp">14° <span class="min">6°</span></span>
+    </div>
+    <div class="linea">
+      <span class="dia">Miércoles<span class="f">12 nov</span></span>
+      <span class="cond">Soleado</span>
+      <span class="barra"><span style="width:0"></span></span>
+      <span class="pct cero">—</span>
+      <span class="temp">16° <span class="min">7°</span></span>
+    </div>
+    <div class="linea">
+      <span class="dia">Jueves<span class="f">13 nov</span></span>
+      <span class="cond">Soleado</span>
+      <span class="barra"><span style="width:0"></span></span>
+      <span class="pct cero">—</span>
+      <span class="temp">18° <span class="min">9°</span></span>
+    </div>
+  </div>
+
+  <p class="nota">
+    Dirección 02, «Franja horaria»: responde la pregunta que la lista de días no
+    responde — <em>¿a qué hora llueve?</em>. Más densa y más útil; menos «bonita»,
+    porque no hay escena que mire.
+  </p>
+
+</div>
+</body>
+</html>

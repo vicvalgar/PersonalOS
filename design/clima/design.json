@@ -1,0 +1,27 @@
+{
+  "title": "Clima",
+  "brief": "Que la pantalla del clima deje de ser una lista de días sin imágenes: escenas de línea fina, la temperatura actual como protagonista y la semana legible de un vistazo. Sin fotos remotas ni claves: las escenas son SVG dibujado, y el acento sólo marca el 'ahora'.",
+  "artboards": [
+    {
+      "file": "01-cielo-del-dia.html",
+      "title": "Cielo del día",
+      "tradeoff": "Escena grande y cifra protagonista; gana presencia y pierde altura: la semana queda bajo el pliegue en un móvil",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-franja-horaria.html",
+      "title": "Franja horaria",
+      "tradeoff": "Responde a qué hora llueve con 24 horas en una franja; más densa y más útil, menos contemplativa",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-tarjetas-por-dia.html",
+      "title": "Tarjetas por día",
+      "tradeoff": "Cada día con su escena, se lee sin abrir nada; seis tarjetas con el mismo esqueleto es lo que el sistema pide evitar",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

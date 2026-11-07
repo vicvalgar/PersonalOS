@@ -534,6 +534,27 @@
       <div class="radius-box" style="border-radius: var(--radius-card)">sin sombra</div>
     </div>
 
+    <h2>Separadores y movimiento</h2>
+    <div class="grid cols-3">
+      <div class="swatch" style="background: var(--bg-base)">
+        <span class="name">Separador</span>
+        <span class="value">--separator</span>
+        <div style="border-top: 1px solid var(--separator); margin-top: var(--space-2)"></div>
+      </div>
+      <div class="swatch" style="background: var(--bg-base)">
+        <span class="name">Rápido</span>
+        <span class="value">--dur-fast · 200ms</span>
+      </div>
+      <div class="swatch" style="background: var(--bg-base)">
+        <span class="name">Base</span>
+        <span class="value">--dur-base · 300ms</span>
+      </div>
+    </div>
+    <p class="note">
+      Una sola curva para todo: <code>--ease-spring: cubic-bezier(0.32, 0.72, 0, 1)</code>.
+      Con <code>prefers-reduced-motion: reduce</code> no hay transición ni animación.
+    </p>
+
     <h2>Componentes</h2>
     <div class="grid cols-3">
       <div class="card">
