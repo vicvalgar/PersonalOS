@@ -11,6 +11,7 @@ monetarias, que sí estaban bien resueltas.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Callable
 
 from core.module import ModuloBase
@@ -18,6 +19,14 @@ from core.module import ModuloBase
 from . import fondos as gestora
 from . import precios as fuente
 from . import service
+
+
+def _con_sugerencia(mensaje: str, ticker: str, conocidos: list[str]) -> str:
+    """Añade al error los tickers parecidos que sí funcionan en esta cartera."""
+    alternativas = service.sugerencias_ticker(ticker, conocidos)
+    if not alternativas:
+        return mensaje
+    return f"{mensaje} — ¿quisiste decir {', '.join(alternativas)}?"
 
 
 class Cartera(ModuloBase):
@@ -203,12 +212,15 @@ class Cartera(ModuloBase):
             if not mapa:
                 return {"ok": False, "error": "ningún instrumento tiene ticker asignado"}
 
+            conocidos = [info["ticker"] for info in mapa.values()]
             actualizados, fallos, avisos = [], [], []
             for instrumento, info in mapa.items():
                 try:
                     cot = fuente.obtener(info["ticker"], transporte=transporte)
                 except fuente.ErrorDePrecio as exc:
-                    fallos.append(str(exc))
+                    fallos.append(
+                        _con_sugerencia(str(exc), info["ticker"], conocidos)
+                    )
                     continue
                 service.guardar_precio(conn, instrumento, cot.actual, cot.moneda)
                 service.mapear(conn, instrumento, info["ticker"], info["clase"], cot.moneda)

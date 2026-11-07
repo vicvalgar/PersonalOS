@@ -211,6 +211,35 @@ def test_el_modulo_rechaza_un_float_con_motivo(conn):
     assert "float prohibido" in r["error"]
 
 
+# --- Tickers que no existen: el error tiene que sugerir ----------------------
+
+def test_sugerencias_ticker_encuentra_el_parecido():
+    conocidos = ["VWCE.DE", "IWDA.AS", "AAPL"]
+    assert s.sugerencias_ticker("VWCE", conocidos) == ["VWCE.DE"]
+    assert s.sugerencias_ticker("ZZZZ", conocidos) == []
+
+
+def test_actualizar_sugiere_un_ticker_parecido(conn, monkeypatch):
+    from modules.markets import module as mod
+
+    monkeypatch.setattr(mod.fuente, "tipos_ecb",
+                        lambda transporte=None, timeout=20.0: {})
+    s.mapear(conn, "Fondo X", "VWCE.DE")
+    s.mapear(conn, "Fondo Y", "VWCE")
+    m = Cartera(lambda: nullcontext(conn))
+
+    class TransporteQueFalla:
+        def obtener(self, url, timeout=20.0):
+            if "VWCE.DE" in url:
+                return ('{"chart":{"result":[{"meta":{"regularMarketPrice":100.0,'
+                        '"currency":"EUR"},"timestamp":[],"indicators":{"quote":[{}]}}]}}')
+            raise RuntimeError("No data found, symbol may be delisted")
+
+    r = m.actualizar(transporte=TransporteQueFalla())
+    assert r["fallos"], r
+    assert "¿quisiste decir VWCE.DE?" in r["fallos"][0]
+
+
 def test_el_modulo_devuelve_la_cartera(conn):
     m = Cartera(lambda: nullcontext(conn))
     m.commands()["registrar"]({

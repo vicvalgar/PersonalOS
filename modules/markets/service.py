@@ -18,6 +18,7 @@ Sin LLM: sumar cantidades no necesita modelo (regla dura 7).
 
 from __future__ import annotations
 
+import difflib
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date
@@ -370,6 +371,28 @@ def mapear(conn: sqlite3.Connection, instrumento: str, ticker: str,
         "ticker=excluded.ticker, clase=excluded.clase, moneda=excluded.moneda",
         (instrumento, ticker.strip(), clase, moneda),
     )
+
+
+def sugerencias_ticker(ticker: str, conocidos, limite: int = 3) -> list[str]:
+    """Tickers parecidos al que falló, sacados de los que ya funcionan acá.
+
+    No sale a la red: compara contra los tickers que el usuario ya tiene
+    asignados. Cubre el caso frecuente, que es el error de tipeo sobre un
+    ticker que sí existe en esta misma cartera.
+    """
+    buscado = (ticker or "").strip().upper()
+    if not buscado:
+        return []
+    por_mayuscula = {
+        str(c).strip().upper(): str(c).strip()
+        for c in conocidos
+        if str(c).strip()
+    }
+    por_mayuscula.pop(buscado, None)
+    parecidos = difflib.get_close_matches(
+        buscado, list(por_mayuscula), n=limite, cutoff=0.6,
+    )
+    return [por_mayuscula[p] for p in parecidos]
 
 
 def mapeos(conn: sqlite3.Connection) -> dict[str, dict]:
