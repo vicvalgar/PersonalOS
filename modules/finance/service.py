@@ -32,9 +32,14 @@ import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Sequence
 
 from core import ids
-from core.money import ErrorDinero, a_centimos  # noqa: F401  (ErrorDinero se reexporta)
+from core.money import (  # noqa: F401  (ErrorDinero se reexporta)
+    ErrorDinero,
+    a_centimos,
+    repartir_igual,
+)
 
 __all__ = [
     "TABLAS",
@@ -69,12 +74,18 @@ __all__ = [
     "miembros",
     "crear_gasto_compartido",
     "repartir_gasto",
+    "repartir_gasto_igual",
     "cerrar_gasto",
     "gasto_compartido",
     "gastos_compartidos",
+    "Parte",
+    "partes",
+    "reparto_desigual",
     "liquidar",
     "liquidaciones",
     "saldos",
+    "Transferencia",
+    "liquidacion_minima",
     "Deuda",
     "Deudor",
     "crear_deuda",
@@ -932,6 +943,59 @@ def repartir_gasto(conn, gasto_id: str, partes: dict[str, int]) -> None:
     conn.commit()
 
 
+def repartir_gasto_igual(conn, gasto_id: str, participantes: Sequence[str]) -> None:
+    """Reparte el gasto a partes iguales entre los participantes elegidos (S6).
+
+    `participantes` son los ids de los miembros que comparten **este** gasto, no
+    todos los del grupo: en una cena de cinco puede haber pagado uno y cenado
+    tres. El reparto va por `core.money.repartir_igual`, así que los céntimos
+    sobrantes van por el mayor resto y las partes suman exactamente el importe
+    (S2). El céntimo de un empate cae en el primero de la lista, que es el orden
+    en que llegan los participantes.
+
+    No cierra el gasto: `cerrar_gasto` es un paso aparte y hasta entonces el
+    gasto no cuenta en los saldos.
+    """
+    fila = conn.execute(
+        "SELECT grupo_id, importe, estado FROM finance_gasto_compartido WHERE id=?",
+        (gasto_id,),
+    ).fetchone()
+    if not fila:
+        raise ErrorFinanzas(f"el gasto compartido no existe: {gasto_id}")
+    if fila["estado"] != "borrador":
+        raise ErrorFinanzas(
+            f"el gasto está {fila['estado']}: sólo se reparte en borrador"
+        )
+
+    lista = list(participantes)
+    if not lista:
+        raise ErrorFinanzas("hace falta al menos un participante para repartir el gasto")
+    if len(set(lista)) != len(lista):
+        raise ErrorFinanzas(
+            "hay un participante repetido: cada uno comparte el gasto una sola vez"
+        )
+    for miembro_id in lista:
+        _exigir_miembro(conn, fila["grupo_id"], miembro_id)
+
+    # Un gasto se reparte una vez. Sin esta comprobación el choque de la UNIQUE
+    # saldría como IntegrityError a medio escribir, que la pantalla no sabe leer.
+    if conn.execute(
+        "SELECT 1 FROM finance_reparto WHERE gasto_id=?", (gasto_id,)
+    ).fetchone():
+        raise ErrorFinanzas(f"el gasto ya tiene un reparto cargado: {gasto_id}")
+
+    importes = repartir_igual(fila["importe"], len(lista))
+    conn.executemany(
+        """INSERT INTO finance_reparto (id, gasto_id, miembro_id, importe)
+           VALUES (?, ?, ?, ?)""",
+        [
+            (ids.uuid7(), gasto_id, miembro_id, importe)
+            for miembro_id, importe in zip(lista, importes, strict=True)
+        ],
+    )
+    conn.commit()
+
+
 def cerrar_gasto(conn, gasto_id: str) -> None:
     """Cierra el gasto: desde aquí cuenta en los saldos y sus repartos se congelan.
 
@@ -968,6 +1032,53 @@ def gastos_compartidos(conn, grupo_id: str) -> list[Gasto]:
             (grupo_id,),
         ).fetchall()
     ]
+
+
+@dataclass(frozen=True)
+class Parte:
+    """Lo que le toca a una persona en un gasto concreto."""
+
+    miembro_id: str
+    nombre: str
+    importe: int
+
+
+def partes(conn, gasto_id: str) -> list[Parte]:
+    """Las partes de un gasto, ordenadas por nombre.
+
+    Los importes son exactos y suman el importe del gasto (S2). El orden es por
+    nombre porque es el que se lee en la pantalla y así no depende del orden en
+    que se cargaron los repartos.
+    """
+    if not conn.execute(
+        "SELECT 1 FROM finance_gasto_compartido WHERE id=?", (gasto_id,)
+    ).fetchone():
+        raise ErrorFinanzas(f"el gasto compartido no existe: {gasto_id}")
+    return [
+        Parte(
+            miembro_id=fila["miembro_id"],
+            nombre=fila["nombre"],
+            importe=fila["importe"],
+        )
+        for fila in conn.execute(
+            """SELECT r.miembro_id, m.nombre, r.importe
+               FROM finance_reparto r
+               JOIN finance_miembro m ON m.id = r.miembro_id
+               WHERE r.gasto_id=?
+               ORDER BY m.nombre""",
+            (gasto_id,),
+        ).fetchall()
+    ]
+
+
+def reparto_desigual(conn, gasto_id: str) -> bool:
+    """Dice si las partes no son todas iguales.
+
+    Cuando lo son, la pantalla puede decir «cada uno paga X» sin mentir. Cuando
+    no, esa frase es una aproximación y hay que marcarla: el céntimo se redondea
+    en pantalla, nunca en el dato.
+    """
+    return len({parte.importe for parte in partes(conn, gasto_id)}) > 1
 
 
 # --- Liquidaciones -----------------------------------------------------------
@@ -1099,6 +1210,78 @@ def saldos(conn, grupo_id: str) -> dict[str, Saldo]:
             pendiente=adelantado - le_toca + ajuste.get(miembro.id, 0),
         )
     return resultado
+
+
+@dataclass(frozen=True)
+class Transferencia:
+    """Un pago concreto de una persona a otra que deja las cuentas en cero.
+
+    `de_id` es quien paga (el que debe) y `a_id` quien cobra (el que adelantó).
+    El importe va en unidades menores y es exacto: una transferencia redondeada
+    no cuadraría con lo que se debe.
+    """
+
+    de_id: str
+    de_nombre: str
+    a_id: str
+    a_nombre: str
+    importe: int
+
+
+def liquidacion_minima(conn, grupo_id: str) -> list[Transferencia]:
+    """Los pagos que dejan a todo el grupo en cero, con el menor número (S7).
+
+    Sale de los `pendiente` de `saldos` (S3: derivados, nunca columnas). Un
+    `pendiente` negativo es dinero que esa persona debe; uno positivo es dinero
+    que le deben. Cada paso empareja al que más debe con el que más tiene a
+    favor y mueve el menor de los dos importes, así que uno de los dos queda en
+    cero: como mucho n-1 transferencias para n personas.
+
+    Sólo cuenta lo que ya cuenta en `saldos`: gastos en `cerrado` y las
+    liquidaciones hechas. Un borrador no es un gasto y no aparece aquí. Quien
+    está en cero no aparece, así que un grupo sin deudas devuelve la lista
+    vacía.
+
+    Los empates se rompen por nombre para que la lista sea reproducible: la
+    misma deuda no puede dar dos listas distintas en dos visitas.
+    """
+    saldos_grupo = saldos(conn, grupo_id)
+    nombres = {mi.id: mi.nombre for mi in miembros(conn, grupo_id)}
+
+    # [id, importe] y no una tupla: el importe se va gastando en cada paso.
+    deudores = [
+        [saldo.miembro_id, -saldo.pendiente]
+        for saldo in saldos_grupo.values()
+        if saldo.pendiente < 0
+    ]
+    acreedores = [
+        [saldo.miembro_id, saldo.pendiente]
+        for saldo in saldos_grupo.values()
+        if saldo.pendiente > 0
+    ]
+
+    transferencias: list[Transferencia] = []
+    while deudores and acreedores:
+        deudores.sort(key=lambda deudor: (-deudor[1], nombres[deudor[0]]))
+        acreedores.sort(key=lambda acreedor: (-acreedor[1], nombres[acreedor[0]]))
+        deudor, acreedor = deudores[0], acreedores[0]
+        importe = min(deudor[1], acreedor[1])
+        transferencias.append(
+            Transferencia(
+                de_id=deudor[0],
+                de_nombre=nombres[deudor[0]],
+                a_id=acreedor[0],
+                a_nombre=nombres[acreedor[0]],
+                importe=importe,
+            )
+        )
+        deudor[1] -= importe
+        acreedor[1] -= importe
+        if deudor[1] == 0:
+            deudores.pop(0)
+        if acreedor[1] == 0:
+            acreedores.pop(0)
+    return transferencias
 
 
 
