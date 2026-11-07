@@ -165,6 +165,12 @@ def test_operaciones_invalidas(kw, error):
         op(**kw).validar()
 
 
+def test_efectivo_y_gestionado_son_clases_validas():
+    """No cotizan, pero son posiciones: su valor es el declarado."""
+    op(clase="efectivo").validar()
+    op(clase="gestionado").validar()
+
+
 # --- Persistencia e idempotencia ---------------------------------------------
 
 def test_registrar_y_leer(conn):
