@@ -173,6 +173,39 @@ def api_designer(cuerpo: dict = Body(...)):
     }
 
 
+def _grafico(serie: list[dict], ancho: int = 720, alto: int = 180) -> dict:
+    """Convierte la serie de valoraciones en puntos SVG.
+
+    Se calcula acá y no en la plantilla porque una polilínea necesita aritmética
+    y Jinja no es el sitio para eso.
+    """
+    if len(serie) < 2:
+        return {"puntos": "", "ancho": ancho, "alto": alto, "min": "", "max": "",
+                "primero": "", "ultimo": "", "variacion": ""}
+
+    valores = [float(x["valor"]) for x in serie]
+    vmin, vmax = min(valores), max(valores)
+    margen = (vmax - vmin) * 0.12 or max(1.0, vmax * 0.02)
+    bajo, alto_rango = vmin - margen, vmax + margen
+    rango = alto_rango - bajo or 1.0
+
+    paso = ancho / (len(valores) - 1)
+    puntos = " ".join(
+        f"{i * paso:.1f},{alto - (v - bajo) / rango * alto:.1f}"
+        for i, v in enumerate(valores)
+    )
+    variacion = valores[-1] - valores[0]
+    pct = (variacion / valores[0] * 100) if valores[0] else 0.0
+
+    return {
+        "puntos": puntos, "ancho": ancho, "alto": alto,
+        "min": f"{vmin:,.2f}", "max": f"{vmax:,.2f}",
+        "primero": serie[0]["fecha"], "ultimo": serie[-1]["fecha"],
+        "variacion": f"{variacion:+,.2f} ({pct:+.1f}%)",
+        "sube": variacion >= 0,
+    }
+
+
 @app.get("/modulo/cartera", response_class=HTMLResponse)
 def vista_cartera(request: Request):
     c = next((m for m in modulos if m.nombre == "cartera"), None)
@@ -181,8 +214,10 @@ def vista_cartera(request: Request):
             request, "vacio.html", _contexto(request, activo="")
         )
     datos = c.queries()["cartera"]()
-    datos["historial"] = c.queries()["historial"]()
+    serie = c.queries()["historial"]()
+    datos["historial"] = serie
     datos["mapeos"] = c.queries()["mapeos"]()
+    datos["grafico"] = _grafico(serie)
     return plantillas.TemplateResponse(
         request, "cartera.html",
         _contexto(request, activo="cartera", datos=datos),

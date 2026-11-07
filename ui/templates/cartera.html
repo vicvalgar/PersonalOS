@@ -45,6 +45,59 @@
   </div>
 {% endif %}
 
+{% if datos.grafico and datos.grafico.puntos %}
+  <h2>Valor de la cartera</h2>
+  <div class="card grafico">
+    <svg viewBox="0 0 {{ datos.grafico.ancho }} {{ datos.grafico.alto }}"
+         preserveAspectRatio="none" role="img"
+         aria-label="Valor de la cartera desde {{ datos.grafico.primero }} hasta {{ datos.grafico.ultimo }}">
+      <polyline points="{{ datos.grafico.puntos }}" fill="none"
+                stroke="{% if datos.grafico.sube %}var(--color-success){% else %}var(--color-danger){% endif %}"
+                stroke-width="2" stroke-linejoin="round" stroke-linecap="round"
+                vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="pie">
+      <span>{{ datos.grafico.primero }} → {{ datos.grafico.ultimo }}</span>
+      <span class="{% if datos.grafico.sube %}sube{% else %}baja{% endif %}">
+        {{ datos.grafico.variacion }}
+      </span>
+    </div>
+  </div>
+{% endif %}
+
+<h2>Precios</h2>
+<div class="card formulario">
+  <div class="acciones">
+    <button id="actualizar" class="btn primary" type="button">Actualizar precios</button>
+    <span id="estado-precios" class="meta">
+      {% if datos.mapeos %}{{ datos.mapeos|length }} instrumento(s) con ticker{% else %}ninguno con ticker todavía{% endif %}
+    </span>
+  </div>
+  <p class="meta" style="margin:0">
+    Sólo sale el ticker hacia Yahoo. Cantidades, coste y total no viajan.
+  </p>
+</div>
+
+{% if datos.posiciones %}
+  {% set sin_ticker = datos.posiciones | rejectattr('instrumento', 'in', datos.mapeos) | list %}
+  {% if sin_ticker %}
+    <h2>Asignar ticker</h2>
+    <div class="card formulario">
+      {% for p in sin_ticker %}
+        <div class="dos">
+          <label>{{ p.instrumento }}
+            <input name="ticker-{{ loop.index }}" data-instrumento="{{ p.instrumento }}"
+                   placeholder="IWDA.AS · BTC-USD">
+          </label>
+          <label>&nbsp;
+            <button class="btn mapear" type="button" data-instrumento="{{ p.instrumento }}">Asignar</button>
+          </label>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endif %}
+
 <h2>Nueva operación</h2>
 <form id="form" class="card formulario">
   <div class="dos">
@@ -103,11 +156,51 @@
 </p>
 
 <script>
+const btnAct = document.getElementById('actualizar');
+const estadoPrecios = document.getElementById('estado-precios');
+
+if (btnAct) {
+  btnAct.addEventListener('click', async () => {
+    btnAct.disabled = true;
+    estadoPrecios.textContent = 'consultando…';
+    try {
+      const r = await fetch('/api/cartera/actualizar', { method: 'POST' });
+      const j = await r.json();
+      if (!j.ok) {
+        estadoPrecios.textContent = (j.error || (j.fallos || []).join(' · ') || 'no se pudo actualizar');
+        btnAct.disabled = false;
+        return;
+      }
+      estadoPrecios.textContent = `${j.actualizados.length} actualizado(s) · valor ${j.valor}`;
+      setTimeout(() => location.reload(), 900);
+    } catch (e) {
+      estadoPrecios.textContent = 'error de red';
+      btnAct.disabled = false;
+    }
+  });
+}
+
+document.querySelectorAll('.mapear').forEach(b => {
+  b.addEventListener('click', async () => {
+    const inst = b.dataset.instrumento;
+    const input = document.querySelector(`input[data-instrumento="${CSS.escape(inst)}"]`);
+    const ticker = (input.value || '').trim();
+    if (!ticker) { input.focus(); return; }
+    b.disabled = true;
+    const r = await fetch('/api/cartera/mapear', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instrumento: inst, ticker }),
+    });
+    const j = await r.json();
+    if (j.ok) location.reload(); else { b.disabled = false; alert(j.error || 'no se pudo asignar'); }
+  });
+});
+
 const form = document.getElementById('form');
 const estado = document.getElementById('estado');
 document.querySelector('[name=fecha]').value = new Date().toISOString().slice(0, 10);
 
-form.addEventListener('submit', async (e) => {
+if (form) form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const d = new FormData(form);
   const cuerpo = Object.fromEntries(d.entries());

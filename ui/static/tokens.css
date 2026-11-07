@@ -209,3 +209,13 @@ a:focus-visible, button:focus-visible {
 .fila.cabecera { font-size: var(--text-xs); color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.04em; }
 .fila.total { font-weight: 600; border-top: 2px solid var(--separator); }
 .clase { font-size: var(--text-xs); color: var(--text-tertiary); font-weight: 400; }
+
+.grafico { padding: var(--space-4); }
+.grafico svg { width: 100%; height: 180px; display: block; }
+.grafico .pie {
+  display: flex; justify-content: space-between;
+  font-family: var(--font-mono); font-size: var(--text-xs);
+  color: var(--text-tertiary); margin-top: var(--space-2);
+}
+.grafico .sube { color: var(--color-success); }
+.grafico .baja { color: var(--color-danger); }

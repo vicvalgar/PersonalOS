@@ -61,6 +61,7 @@ class Cartera(ModuloBase):
         def _hacer(conn):
             c = service.cartera(conn)
             pr = service.precios(conn)
+            tipos = fuente.tipos_ecb()
             return {
                 "posiciones": [
                     {
@@ -76,7 +77,7 @@ class Cartera(ModuloBase):
                     for p in c.posiciones
                 ],
                 "coste_total": str(c.coste_total),
-                "valor_total": str(c.valor_total(pr) or ""),
+                "valor_total": str(c.valor_total(pr, tipos) or ""),
                 "avisos": c.avisos,
             }
         return self._con(_hacer)
@@ -150,6 +151,7 @@ class Cartera(ModuloBase):
                     fallos.append(str(exc))
                     continue
                 service.guardar_precio(conn, instrumento, cot.actual, cot.moneda)
+                service.mapear(conn, instrumento, info["ticker"], info["clase"], cot.moneda)
                 service.guardar_cierres(conn, instrumento, cot.cierres)
                 actualizados.append({
                     "instrumento": instrumento, "ticker": info["ticker"],
@@ -159,9 +161,16 @@ class Cartera(ModuloBase):
                 if cot.aviso:
                     avisos.append(f"{instrumento}: {cot.aviso}")
 
-            cartera_ = service.derivar(service.operaciones(conn))
+            cartera_ = service.cartera(conn)
             pr = service.precios(conn)
-            valor = cartera_.valor_total(pr)
+            tipos = fuente.tipos_ecb(transporte=transporte)
+            valor = cartera_.valor_total(pr, tipos)
+            faltan_divisas = sorted({
+                p.moneda for p in cartera_.posiciones
+                if p.moneda != "EUR" and p.moneda not in tipos
+            })
+            if faltan_divisas:
+                avisos.append(f"sin tipo de cambio para {', '.join(faltan_divisas)}")
             if valor is not None:
                 service.guardar_valoracion(conn, fuente.hoy(), valor, cartera_.coste_total)
             else:

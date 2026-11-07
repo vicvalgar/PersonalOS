@@ -125,3 +125,45 @@ def obtener(ticker: str, transporte: Transporte | None = None,
 
 def hoy() -> str:
     return date.today().isoformat()
+
+
+# --- Divisas -----------------------------------------------------------------
+
+ECB = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
+
+
+def tipos_ecb(transporte: Transporte | None = None, timeout: float = 20.0) -> dict[str, Decimal]:
+    """Tipos de cambio del BCE: unidades de cada divisa por un euro.
+
+    Es la fuente oficial y no necesita clave. Si falla, se devuelve un diccionario
+    vacío y quien sume tiene que decidir qué hacer: nunca se asume 1:1.
+    """
+    import re
+
+    transporte = transporte or TransporteHTTP()
+    try:
+        crudo = transporte.obtener(ECB, timeout)
+    except Exception:  # noqa: BLE001 - sin tipos, no se inventa
+        return {}
+
+    tipos: dict[str, Decimal] = {"EUR": Decimal("1")}
+    for moneda, tasa in re.findall(r'currency=[\'"]([A-Z]{3})[\'"]\s+rate=[\'"]([0-9.]+)[\'"]', crudo):
+        valor = _decimal(tasa)
+        if valor and valor > 0:
+            tipos[moneda] = valor
+    return tipos
+
+
+def a_eur(importe: Decimal, moneda: str, tipos: dict[str, Decimal]) -> Decimal | None:
+    """Convierte a euros. Devuelve None si no hay tipo: no se asume 1:1."""
+    moneda = (moneda or "EUR").upper()
+    if moneda == "EUR":
+        return importe
+    tasa = tipos.get(moneda)
+    if not tasa:
+        return None
+    from decimal import localcontext
+
+    with localcontext() as ctx:
+        ctx.prec = 28
+        return importe / tasa

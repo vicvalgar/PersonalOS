@@ -23,6 +23,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN, localcontext
 
+from .precios import a_eur
+
 CENTIMOS = "0.01"
 UNIDADES = "0.00000001"  # 8 decimales, suficiente para cripto
 
@@ -179,13 +181,19 @@ class Cartera:
     def coste_total(self) -> Decimal:
         return a_centimos(sum((p.coste for p in self.posiciones), Decimal("0")))
 
-    def valor_total(self, precios: dict[str, Decimal]) -> Decimal | None:
+    def valor_total(self, precios: dict[str, Decimal],
+                    tipos: dict[str, Decimal] | None = None) -> Decimal | None:
+        """Suma en euros. Sin tipo de cambio devuelve None: no se asume 1:1."""
+        tipos = tipos if tipos is not None else {"EUR": Decimal("1")}
         total = Decimal("0")
         for p in self.posiciones:
             v = p.valor(precios.get(p.instrumento))
             if v is None:
                 return None
-            total += v
+            en_eur = a_eur(v, p.moneda, tipos)
+            if en_eur is None:
+                return None
+            total += en_eur
         return a_centimos(total)
 
 
@@ -286,8 +294,22 @@ def precios(conn: sqlite3.Connection) -> dict[str, Decimal]:
     }
 
 
+def aplicar_monedas(cartera: Cartera, mapa: dict[str, dict]) -> Cartera:
+    """La moneda la manda el instrumento, no la operación.
+
+    Una compra de BTC se registra en euros, pero cotiza en dólares. Si la
+    posición conservara la moneda de la operación, el total sumaría dólares como
+    si fueran euros.
+    """
+    for pos in cartera.posiciones:
+        info = mapa.get(pos.instrumento)
+        if info and info.get("moneda"):
+            pos.moneda = info["moneda"].upper()
+    return cartera
+
+
 def cartera(conn: sqlite3.Connection) -> Cartera:
-    return derivar(operaciones(conn))
+    return aplicar_monedas(derivar(operaciones(conn)), mapeos(conn))
 
 
 # --- Precios e histórico -----------------------------------------------------
@@ -378,7 +400,8 @@ def guardar_valoracion(conn: sqlite3.Connection, fecha: str,
     )
 
 
-def valor_por_fecha(conn: sqlite3.Connection, fecha: str) -> Decimal | None:
+def valor_por_fecha(conn: sqlite3.Connection, fecha: str,
+                    tipos: dict[str, Decimal] | None = None) -> Decimal | None:
     """Valor de la cartera con los precios de una fecha concreta.
 
     Usa el último cierre conocido hasta esa fecha, no el de ese día exacto: si un
@@ -401,5 +424,11 @@ def valor_por_fecha(conn: sqlite3.Connection, fecha: str) -> Decimal | None:
         ).fetchone()
         if fila is None:
             return None  # sin precio no se inventa
-        total += pos.valor(Decimal(fila["precio"])) or Decimal("0")
+        v = pos.valor(Decimal(fila["precio"]))
+        if v is None:
+            return None
+        en_eur = a_eur(v, pos.moneda, tipos or {"EUR": Decimal("1")})
+        if en_eur is None:
+            return None
+        total += en_eur
     return a_centimos(total)
