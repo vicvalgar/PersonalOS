@@ -53,7 +53,10 @@ TABLAS = [
     """,
 ]
 
-CLASES = ("fondo", "accion", "cripto", "materia")
+# `efectivo` y `gestionado` no cotizan: su valor es el declarado y no se
+# actualiza solo. Un robo-advisor no publica desglose, así que tampoco se puede
+# descomponer.
+CLASES = ("fondo", "accion", "cripto", "materia", "efectivo", "gestionado")
 TIPOS = ("compra", "venta")
 
 

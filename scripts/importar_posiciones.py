@@ -155,6 +155,23 @@ def main() -> int:
         print("\n(dry-run: no se escribió nada)")
         return 0
 
+    # --- Valores declarados: no cotizan, no se actualizan solos ------------
+    print("\nValores declarados (no cotizan)")
+    for v in datos.get("declarados", []):
+        importe = s.a_decimal(v["valor"])
+        op = s.Operacion(
+            fecha=fecha, instrumento=v["instrumento"], clase=v["clase"], tipo="compra",
+            cantidad=Decimal("1"), precio=importe, moneda=v.get("moneda", "EUR"),
+        )
+        print(f"  {v['instrumento']:34} {v['clase']:11} {importe:>9} {v.get('moneda','EUR')}")
+        if not args.dry_run:
+            if s.registrar(conn, op):
+                nuevas += 1
+            else:
+                repetidas += 1
+            # El valor declarado es el precio: cantidad 1 x valor = valor.
+            s.guardar_precio(conn, v["instrumento"], importe, v.get("moneda", "EUR"))
+
     cartera = s.cartera(conn)
     print(f"\nRegistradas {nuevas} · ya estaban {repetidas} · tickers asignados {mapeos}")
     print(f"Posiciones activas: {len(cartera.posiciones)}")
