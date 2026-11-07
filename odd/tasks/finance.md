@@ -52,7 +52,7 @@ S11. Dinero e idempotencia se prueban por tabla y por propiedades. ADR 004:
 | ID | Qué | Specs | Ruta | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | `core/money.py`: importes enteros en unidades menores y reparto por mayor resto | S1, S2, S11 | inline | da742b6 |
-| T2 | Esquema Finance: las nueve tablas con FK, `CHECK` de reparto, UUIDv7, `rev`, `deleted_at` | S5, S6, S7 | inline | — |
+| T2 | Esquema Finance: las nueve tablas con FK, triggers de reparto, UUIDv7, `rev`, `deleted_at` | S5, S6, S7 | inline | fc75263 |
 | T3 | Servicio: cuentas, categorías, transacciones y sus derivados | S1, S3, S11 | inline | — |
 | T4 | Grupos, miembros, gasto compartido, splits y liquidaciones; el caso 120/30/90 como test de aceptación | S2, S3, S4, S10 | inline | — |
 | T5 | UI web `/modulo/finance`: alta de gasto, saldos y pendientes | S3, S8 | inline | — |
@@ -65,6 +65,15 @@ L1. Pedido del usuario, verbatim: «Ok que paso toca ahora? El TradingAgents? O
     que». Después de explicar que TradingAgents es F5 y está fuera del producto
     como experimento aislado, el usuario eligió la opción «Finance personal
     (recomendado)».
+
+L3. Decisión del usuario, 2026-11-07. La invariante del reparto se hace cumplir
+    con **triggers y estado `borrador`/`cerrado`**, no con validación en el
+    servicio. Motivo: S6 y S10 piden que la invariante viva en la base. Un
+    `CHECK` de SQLite no sirve (`subqueries prohibited in CHECK constraints`,
+    comprobado contra SQLite real), así que se traduce a seis triggers: tres
+    congelan los repartos de un gasto cerrado, uno exige la suma al cerrar, uno
+    impide cambiar el importe de un cerrado y uno impide borrarlo. Reabrir sí se
+    permite: es el camino de corrección y deja rastro en `rev`.
 
 L2. Decisión de arquitectura, 2026-11-07. La auditoría pide enteros en unidades
     menores para Finance; `modules/markets` usa `Decimal` con `ROUND_HALF_EVEN`,
