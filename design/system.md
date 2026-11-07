@@ -87,8 +87,33 @@ Las capas se distinguen por nivel, no por borde.
 
 ### Texto
 
-Tres niveles por opacidad sobre el fondo: primario, secundario, terciario.
-Contraste mínimo **AA** en todos.
+Tres niveles por opacidad sobre el fondo, los tres con contraste **AA**
+(≥4,5:1) sobre `--bg-base` y `--bg-raised`.
+
+| Token | Claro | Oscuro | Peor contraste |
+| --- | --- | --- | --- |
+| `--text-primary` | `rgba(0,0,0,0.88)` | `rgba(255,255,255,0.92)` | 15,09:1 / 14,51:1 |
+| `--text-secondary` | `rgba(0,0,0,0.66)` | `rgba(255,255,255,0.66)` | 6,96:1 / 8,01:1 |
+| `--text-tertiary` | `rgba(0,0,0,0.55)` | `rgba(255,255,255,0.46)` | 4,63:1 / 4,58:1 |
+
+El terciario estaba en `0.34` (2,38:1) y no se leía. Para que llegue a AA tendría
+que igualarse al secundario, así que el secundario subió a `0.66` y la jerarquía
+se mantiene. Los tres valores están calculados, no elegidos a ojo.
+
+### Personas
+
+Un color por persona en los gastos compartidos. Se usa en el punto del avatar y
+en el borde del gasto de esa persona, nunca como fondo con texto encima.
+
+| Token | Claro | Oscuro |
+| --- | --- | --- |
+| `--persona-1` | `#B4432A` | `#D46147` |
+| `--persona-2` | `#8A6300` | `#AB7B00` |
+| `--persona-3` | `#8E3B6B` | `#BF6699` |
+| `--persona-4` | `#2F6B4F` | `#41946D` |
+
+Los cuatro pasan AA como texto sobre los dos fondos de su tema (mínimo 4,87:1 en
+claro y 4,51:1 en oscuro). Con más de cuatro personas se repiten en orden.
 
 ## Separadores y sombras
 
