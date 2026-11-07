@@ -217,6 +217,93 @@
   </div>
 {% endif %}
 
+<h2>Presupuesto <span class="cuenta">{{ datos.periodo }}</span></h2>
+<p class="sub">
+  Cuánto te permites gastar en una categoría este mes, contra lo que llevas
+  gastado. Cada presupuesto es de una moneda y sólo mide el gasto de esa misma
+  moneda: sumar euros con dólares daría un número que no es dinero de ninguna de
+  las dos.
+</p>
+
+{% if datos.presupuestos %}
+  <div class="card">
+    <div class="fila cabecera">
+      <span class="dia">Categoría</span>
+      <span class="desc">límite · gastado · restante</span>
+      <span class="temp">% gastado</span>
+    </div>
+    {% for p in datos.presupuestos %}
+      <div class="fila" data-presupuesto="{{ p.id }}">
+        <span class="dia">{{ p.categoria }}</span>
+        <span class="desc">
+          límite {{ p.limite|dinero(p.moneda) }} · gastado {{ p.gastado|dinero(p.moneda) }} ·
+          {%- if p.restante < 0 %} te pasaste por {{ (-p.restante)|dinero(p.moneda) }}
+          {%- else %} quedan {{ p.restante|dinero(p.moneda) }}{% endif %}
+          {# La barra es decorativa (`aria-hidden`): el número real va en texto al
+             lado, así que un exceso se lee aunque el ancho se corte en 100. El
+             relleno no lleva texto encima, de modo que el color semántico nunca
+             deja texto blanco sobre una superficie que no da AA. #}
+          <span aria-hidden="true" style="display: block; height: 6px; margin-top: var(--space-2); border-radius: 999px; background: var(--separator); overflow: hidden">
+            <span style="display: block; height: 100%; width: {{ [p.porcentaje, 100]|min }}%; background: {% if p.porcentaje > 100 %}var(--color-danger){% else %}var(--accent){% endif %}"></span>
+          </span>
+        </span>
+        <span class="temp">
+          {{ p.porcentaje }} %
+          <button type="button" class="btn" data-api="/api/finance/presupuestos/borrar"
+                  data-id="{{ p.id }}">quitar</button>
+        </span>
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay presupuestos este mes</strong>
+      Fijá un límite para una categoría de gasto abajo y la página te dice cuánto
+      llevas gastado y cuánto te queda.
+    </div>
+  </div>
+{% endif %}
+
+{% if datos.categorias|selectattr('tipo', 'equalto', 'gasto')|list %}
+  <form class="card formulario" data-api="/api/finance/presupuestos">
+    <div class="dos">
+      <label>Categoría
+        <select name="categoria_id" required>
+          {% for c in datos.categorias if c.tipo == 'gasto' %}
+            <option value="{{ c.id }}">{{ c.nombre }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Periodo
+        <input name="periodo" type="month" value="{{ datos.periodo }}" required>
+      </label>
+    </div>
+
+    <div class="dos">
+      <label>Importe
+        <input name="importe" required placeholder="300" inputmode="decimal">
+      </label>
+      <label>Moneda
+        <input name="moneda" value="EUR" maxlength="3">
+      </label>
+    </div>
+
+    <div class="acciones">
+      <button type="submit" class="btn primary">Fijar presupuesto</button>
+      <span class="meta" role="status"></span>
+    </div>
+  </form>
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Para fijar un presupuesto hace falta una categoría de gasto</strong>
+      Creá una en «Categorías» y volvé a este formulario: un presupuesto de
+      ingresos no mide nada, porque esa categoría no tiene gasto.
+    </div>
+  </div>
+{% endif %}
+
 <h2>Deudas</h2>
 <p class="sub">
   Una deuda personal es un préstamo, no un gasto compartido: pagaste por otra

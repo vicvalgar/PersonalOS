@@ -387,6 +387,9 @@ def _datos_finance(conn) -> dict:
             if deuda.saldada_at is not None
         ],
         "por_cobrar": fin.total_por_cobrar(conn),
+        # Presupuesto del mes: el límite de cada categoría contra lo gastado en
+        # su misma moneda. El servicio ya lo deriva y lo ordena; acá no se suma.
+        "presupuestos": fin.estado_presupuestos(conn, periodo),
     }
 
 
@@ -535,6 +538,44 @@ def api_finance_liquidacion(cuerpo: dict = Body(...)):
             _campo(cuerpo, "importe"),
             _campo(cuerpo, "nota"),
         )
+        return {"id": ident}
+
+    return _accion_finance(accion)
+
+
+@app.post("/api/finance/presupuestos")
+def api_finance_presupuesto(cuerpo: dict = Body(...)):
+    """Fija el presupuesto de una categoría de gasto para un mes.
+
+    El periodo vacío significa el mes en curso: el formulario lo trae puesto y el
+    usuario no tiene que escribir `AAAA-MM` para lo de siempre.
+    """
+    if _modulo_finance() is None:
+        return {"ok": False, "error": "módulo no disponible"}
+
+    def accion(conn):
+        ident = fin.crear_presupuesto(
+            conn,
+            _campo(cuerpo, "categoria_id"),
+            _campo(cuerpo, "periodo") or date.today().strftime("%Y-%m"),
+            _campo(cuerpo, "importe"),
+            _campo(cuerpo, "moneda", "EUR") or "EUR",
+        )
+        return {"id": ident}
+
+    return _accion_finance(accion)
+
+
+@app.post("/api/finance/presupuestos/borrar")
+def api_finance_presupuesto_borrar(cuerpo: dict = Body(...)):
+    """Quita el presupuesto. Es un borrado suave: la fila queda marcada."""
+    if _modulo_finance() is None:
+        return {"ok": False, "error": "módulo no disponible"}
+
+    def accion(conn):
+        ident = _campo(cuerpo, "id")
+        if not fin.borrar_presupuesto(conn, ident):
+            raise fin.ErrorFinanzas("ese presupuesto no existe o ya estaba quitado")
         return {"id": ident}
 
     return _accion_finance(accion)

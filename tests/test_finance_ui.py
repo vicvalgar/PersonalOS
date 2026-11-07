@@ -26,6 +26,7 @@ from modules import registry  # noqa: E402
 from modules.finance import service as fin  # noqa: E402
 
 HOY = date.today().isoformat()
+MES = date.today().strftime("%Y-%m")
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -63,6 +64,13 @@ def _resumen(html: str) -> str:
     """El trozo de HTML del resumen del mes, sin la sección siguiente."""
     encontrado = re.search(r"<h2>Resumen del mes.*?(?=<h2>Compartido)", html, re.S)
     assert encontrado, "la página no tiene el resumen del mes"
+    return encontrado.group(0)
+
+
+def _seccion_presupuesto(html: str) -> str:
+    """El trozo de HTML de la sección de presupuesto, sin la sección siguiente."""
+    encontrado = re.search(r"<h2>Presupuesto.*?(?=<h2>Deudas)", html, re.S)
+    assert encontrado, "la página no tiene la sección de presupuesto"
     return encontrado.group(0)
 
 
@@ -215,6 +223,162 @@ def test_el_resumen_del_mes_muestra_una_linea_por_moneda(cliente):
     assert "50,00 USD" in resumen, "el gasto en dólares va en la suya"
     assert "950,00" not in resumen, "las dos monedas no se restan entre sí"
     assert "1050,00" not in resumen, "las dos monedas no se suman entre sí"
+
+
+# --- Presupuesto por categoría ----------------------------------------------
+#
+# Un presupuesto es de una categoría y de una moneda: mide el gasto de esa
+# categoría en esa divisa. El porcentaje se muestra entero y la barra se corta
+# en 100 para el ancho, pero el número real se lee al lado: pasarse tiene que
+# verse, no esconderse.
+
+
+def _categoria_gasto(cliente, nombre: str = "Comida") -> str:
+    r = cliente.post("/api/finance/categorias", json={"nombre": nombre, "tipo": "gasto"})
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
+
+
+def _gastar(cliente, importe: str, categoria_id: str, moneda: str = "EUR") -> None:
+    cuenta = cliente.post(
+        "/api/finance/cuentas", json={"nombre": f"Cuenta {moneda}", "moneda": moneda}
+    ).json()["id"]
+    r = cliente.post(
+        "/api/finance/movimientos",
+        json={
+            "cuenta_id": cuenta,
+            "fecha": HOY,
+            "tipo": "gasto",
+            "importe": importe,
+            "categoria_id": categoria_id,
+        },
+    )
+    assert r.status_code == 200, r.text
+
+
+def _fijar_presupuesto(cliente, categoria_id: str, importe: str, periodo: str = MES):
+    return cliente.post(
+        "/api/finance/presupuestos",
+        json={"categoria_id": categoria_id, "periodo": periodo, "importe": importe},
+    )
+
+
+def test_la_seccion_de_presupuesto_tiene_su_estado_vacio(cliente):
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+
+    assert "Todavía no hay presupuestos este mes" in seccion
+
+
+def test_sin_categorias_de_gasto_la_seccion_explica_que_falta(cliente):
+    cliente.post("/api/finance/categorias", json={"nombre": "Nómina", "tipo": "ingreso"})
+
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+
+    assert "hace falta una categoría de gasto" in seccion
+    assert 'data-api="/api/finance/presupuestos"' not in seccion
+
+
+def test_el_formulario_de_presupuesto_solo_ofrece_categorias_de_gasto(cliente):
+    _categoria_gasto(cliente, "Comida")
+    cliente.post("/api/finance/categorias", json={"nombre": "Nómina", "tipo": "ingreso"})
+
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+    desplegable = re.search(
+        r'<select name="categoria_id"[^>]*>(.*?)</select>', seccion, re.S
+    ).group(1)
+
+    assert "Comida" in desplegable
+    assert "Nómina" not in desplegable, "un presupuesto sólo mide gasto"
+
+
+def test_el_periodo_del_formulario_viene_el_mes_actual(cliente):
+    _categoria_gasto(cliente)
+
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+
+    assert f'value="{MES}"' in seccion
+
+
+def test_un_presupuesto_creado_muestra_limite_gastado_y_restante(cliente):
+    categoria = _categoria_gasto(cliente)
+    _gastar(cliente, "120", categoria)
+
+    r = _fijar_presupuesto(cliente, categoria, "300")
+
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is True
+
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+    assert "Comida" in seccion
+    assert "300,00 €" in seccion, "el límite"
+    assert "120,00 €" in seccion, "lo gastado"
+    assert "180,00 €" in seccion, "lo que queda"
+    assert "40 %" in seccion, "el porcentaje va entero"
+    assert "Todavía no hay presupuestos este mes" not in seccion
+
+
+def test_pasarse_del_limite_muestra_el_porcentaje_real_y_la_barra_llena(cliente):
+    categoria = _categoria_gasto(cliente)
+    _gastar(cliente, "150", categoria)
+    _fijar_presupuesto(cliente, categoria, "100")
+
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+
+    assert "150 %" in seccion, "el número real de un exceso se lee, no se recorta"
+    assert "te pasaste por 50,00 €" in seccion
+    assert "width: 100%" in seccion, "la barra se corta en 100 para el ancho"
+
+
+def test_el_presupuesto_no_cuenta_el_gasto_de_otra_moneda(cliente):
+    categoria = _categoria_gasto(cliente)
+    _gastar(cliente, "50", categoria, moneda="USD")
+    _fijar_presupuesto(cliente, categoria, "100")
+
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+
+    assert "0,00 €" in seccion, "50 USD no es gasto en euros"
+    assert "100,00 €" in seccion, "el límite y el restante no se mueven"
+    assert "50,00 USD" not in seccion
+
+
+def test_quitar_un_presupuesto_lo_hace_desaparecer(cliente):
+    categoria = _categoria_gasto(cliente)
+    ident = _fijar_presupuesto(cliente, categoria, "300").json()["id"]
+
+    r = cliente.post("/api/finance/presupuestos/borrar", json={"id": ident})
+
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is True
+
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+    assert "Todavía no hay presupuestos este mes" in seccion
+    assert ident not in seccion
+
+
+def test_un_presupuesto_repetido_devuelve_400_y_no_cambia_nada(cliente):
+    categoria = _categoria_gasto(cliente)
+    _fijar_presupuesto(cliente, categoria, "300")
+    antes = cliente.get("/modulo/finance").text
+
+    repetido = _fijar_presupuesto(cliente, categoria, "500")
+
+    assert repetido.status_code == 400
+    assert repetido.json()["ok"] is False
+    assert "ya hay un presupuesto" in repetido.json()["error"]
+    assert cliente.get("/modulo/finance").text == antes
+
+
+def test_un_presupuesto_para_una_categoria_de_ingreso_devuelve_400(cliente):
+    nomina = cliente.post(
+        "/api/finance/categorias", json={"nombre": "Nómina", "tipo": "ingreso"}
+    ).json()["id"]
+
+    r = _fijar_presupuesto(cliente, nomina, "300")
+
+    assert r.status_code == 400
+    assert r.json()["ok"] is False
+    assert "ingreso" in r.json()["error"]
+    assert "Traceback" not in cliente.get("/modulo/finance").text
 
 
 # --- Compartido: el caso de aceptación del módulo (S10) ----------------------

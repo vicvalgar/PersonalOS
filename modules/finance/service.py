@@ -54,7 +54,8 @@ __all__ = [
     "registrar",
     "transacciones",
     "saldo",
-    "total_por_categoria",
+    "GastoCategoria",
+    "gasto_por_categoria",
     "total_mes",
     "borrar_transaccion",
     "Grupo",
@@ -83,6 +84,12 @@ __all__ = [
     "total_por_cobrar",
     "saldar_deuda",
     "borrar_deuda",
+    "Presupuesto",
+    "EstadoPresupuesto",
+    "crear_presupuesto",
+    "presupuestos",
+    "borrar_presupuesto",
+    "estado_presupuestos",
 ]
 
 ESTADOS = ("borrador", "cerrado")
@@ -94,6 +101,7 @@ TIPOS_CUENTA = ("corriente", "ahorro", "efectivo", "tarjeta")
 # a `.match()` sobre una cadena.
 _MONEDA_RE = re.compile(r"^[A-Z]{3}$")
 _FECHA_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_PERIODO_RE = re.compile(r"^\d{4}-\d{2}$")
 
 _MONEDA = "CHECK (moneda GLOB '[A-Z][A-Z][A-Z]')"
 _FECHA = "CHECK (fecha GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')"
@@ -331,6 +339,15 @@ def _fecha(valor: object) -> str:
         date.fromisoformat(valor)
     except ValueError:
         raise ErrorFinanzas(f"fecha no válida: {valor!r}. Ese día no existe") from None
+    return valor
+
+
+def _periodo(valor: object) -> str:
+    """Periodo mensual `AAAA-MM`. Es la forma en la que se guarda y se compara."""
+    if not isinstance(valor, str) or not _PERIODO_RE.match(valor):
+        raise ErrorFinanzas(f"periodo no válido: {valor!r}. Se espera AAAA-MM")
+    if not 1 <= int(valor[5:7]) <= 12:
+        raise ErrorFinanzas(f"periodo no válido: {valor!r}. Ese mes no existe")
     return valor
 
 
@@ -606,16 +623,44 @@ def saldo(conn, cuenta_id: str) -> int:
     return fila["saldo"]
 
 
-def total_por_categoria(conn, periodo: str) -> dict[str, int]:
-    """Gasto del mes por categoría. La clave vacía es «sin categoría»."""
+@dataclass(frozen=True)
+class GastoCategoria:
+    """Gasto de un mes, una entrada por moneda y categoría.
+
+    Lleva la moneda porque las monedas no se suman: 100 EUR de comida y 100 USD
+    de comida son dos gastos distintos, no 200 de nada. `categoria_id` vacío es
+    «sin categoría».
+    """
+
+    moneda: str
+    categoria_id: str
+    total: int
+
+
+def gasto_por_categoria(conn, periodo: str) -> list[GastoCategoria]:
+    """Gasto del mes agrupado por moneda y categoría.
+
+    Sustituye a `total_por_categoria`, que sumaba todas las divisas en un solo
+    número: sumar euros con dólares no da dinero de ninguna de las dos, y este
+    módulo no convierte (las tasas viven en Markets y ADR 003 prohíbe el import
+    cruzado). El orden es moneda y categoría para que la lista sea reproducible.
+    """
+    periodo = _periodo(periodo)
     filas = conn.execute(
-        """SELECT COALESCE(categoria_id, '') AS categoria, SUM(importe) AS total
+        """SELECT moneda, COALESCE(categoria_id, '') AS categoria_id,
+                  SUM(importe) AS total
            FROM finance_transaccion
            WHERE tipo='gasto' AND deleted_at IS NULL AND substr(fecha, 1, 7) = ?
-           GROUP BY categoria""",
+           GROUP BY moneda, COALESCE(categoria_id, '')
+           ORDER BY moneda, categoria_id""",
         (periodo,),
     ).fetchall()
-    return {fila["categoria"]: fila["total"] for fila in filas}
+    return [
+        GastoCategoria(
+            moneda=fila["moneda"], categoria_id=fila["categoria_id"], total=fila["total"]
+        )
+        for fila in filas
+    ]
 
 
 def total_mes(conn, periodo: str) -> dict[str, dict[str, int]]:
@@ -1250,3 +1295,177 @@ def borrar_deuda(conn, deuda_id: str) -> bool:
     )
     conn.commit()
     return cursor.rowcount > 0
+
+
+# --- Presupuesto por categoría -----------------------------------------------
+#
+# Un presupuesto es cuánto te permites gastar en una categoría durante un mes.
+# Es de **una** moneda, así que sólo mide el gasto de esa categoría en esa misma
+# divisa: comparar un límite en euros contra gasto en euros y dólares juntos
+# sería comparar contra un número que no es dinero. El gasto sale de
+# `gasto_por_categoria`, que ya viene separado por moneda.
+#
+# El porcentaje es un entero (`gastado * 100 // limite`). El dinero de este
+# módulo no lleva floats y un porcentaje con decimales no vale la excepción.
+
+@dataclass(frozen=True)
+class Presupuesto:
+    id: str
+    categoria_id: str
+    periodo: str
+    importe: int
+    moneda: str
+
+
+@dataclass(frozen=True)
+class EstadoPresupuesto:
+    """Un presupuesto contra lo gastado. Todo derivado, nada guardado.
+
+    `id` es el del presupuesto: la página lo necesita para poder quitarlo.
+    `restante` es negativo cuando te pasaste, y `porcentaje` puede pasar de 100.
+    """
+
+    id: str
+    categoria_id: str
+    categoria: str
+    moneda: str
+    limite: int
+    gastado: int
+    restante: int
+    porcentaje: int
+
+
+def crear_presupuesto(
+    conn, categoria_id: str, periodo: str, importe: object, moneda: str = "EUR"
+) -> str:
+    """Fija cuánto te permites gastar en una categoría durante un mes.
+
+    Sólo vale una categoría de tipo `gasto`: un presupuesto de ingresos no mide
+    nada, porque el gasto de esa categoría no existe. El periodo es `AAAA-MM` y
+    el importe, positivo.
+
+    Un presupuesto quitado sigue ocupando la `UNIQUE (categoria_id, periodo)`,
+    así que volver a fijarlo lo revive en vez de chocar contra la base: quitarlo
+    por error no puede dejar esa categoría sin presupuesto para siempre. Un
+    segundo presupuesto **vivo** para la misma categoría y mes sí es un error.
+    """
+    categoria_id = _texto(categoria_id, "la categoría")
+    periodo = _periodo(periodo)
+    centimos = _importe(importe)
+    moneda = _moneda(moneda)
+
+    fila = conn.execute(
+        "SELECT nombre, tipo FROM finance_categoria WHERE id=? AND deleted_at IS NULL",
+        (categoria_id,),
+    ).fetchone()
+    if not fila:
+        raise ErrorFinanzas(f"la categoría no existe: {categoria_id}")
+    if fila["tipo"] != "gasto":
+        raise ErrorFinanzas(
+            f"«{fila['nombre']}» es una categoría de ingreso: "
+            "un presupuesto sólo mide gasto"
+        )
+
+    borrado = conn.execute(
+        """SELECT id FROM finance_presupuesto
+           WHERE categoria_id=? AND periodo=? AND deleted_at IS NOT NULL""",
+        (categoria_id, periodo),
+    ).fetchone()
+    if borrado:
+        conn.execute(
+            """UPDATE finance_presupuesto
+               SET importe=?, moneda=?, deleted_at=NULL, rev=rev+1
+               WHERE id=?""",
+            (centimos, moneda, borrado["id"]),
+        )
+        conn.commit()
+        return borrado["id"]
+
+    ident = ids.uuid7()
+    _insertar(
+        conn,
+        """INSERT INTO finance_presupuesto (id, categoria_id, periodo, importe, moneda)
+           VALUES (?, ?, ?, ?, ?)""",
+        (ident, categoria_id, periodo, centimos, moneda),
+        duplicado=(
+            f"ya hay un presupuesto para «{fila['nombre']}» en {periodo}: "
+            "quitalo antes de fijar otro"
+        ),
+    )
+    return ident
+
+
+def presupuestos(conn, periodo: str) -> list[Presupuesto]:
+    """Los presupuestos vivos de un mes, del más alto al más bajo."""
+    periodo = _periodo(periodo)
+    return [
+        Presupuesto(
+            id=fila["id"],
+            categoria_id=fila["categoria_id"],
+            periodo=fila["periodo"],
+            importe=fila["importe"],
+            moneda=fila["moneda"],
+        )
+        for fila in conn.execute(
+            """SELECT id, categoria_id, periodo, importe, moneda
+               FROM finance_presupuesto
+               WHERE periodo=? AND deleted_at IS NULL
+               ORDER BY importe DESC, id""",
+            (periodo,),
+        ).fetchall()
+    ]
+
+
+def borrar_presupuesto(conn, presupuesto_id: str) -> bool:
+    """Quita el presupuesto. Devuelve False si ya estaba quitado.
+
+    Borrado suave, como todo lo editable (S7): la fila queda con `deleted_at` y
+    `rev` subido, pero sale de la lista y deja de medir gasto.
+    """
+    cursor = conn.execute(
+        """UPDATE finance_presupuesto SET deleted_at=?, rev=rev+1
+           WHERE id=? AND deleted_at IS NULL""",
+        (_ahora(), presupuesto_id),
+    )
+    conn.commit()
+    return cursor.rowcount > 0
+
+
+def estado_presupuestos(conn, periodo: str) -> list[EstadoPresupuesto]:
+    """Cada presupuesto del mes contra lo gastado en su categoría y su moneda.
+
+    El gasto se toma de `gasto_por_categoria`, así que un presupuesto en euros no
+    se consume con gasto en dólares. Sin gasto, `gastado` es 0 y `porcentaje` 0.
+
+    `restante = limite - gastado` y es negativo cuando te pasaste: recortarlo a
+    cero escondería justo lo que hay que ver. `porcentaje` es entero y trunca.
+
+    El orden es por porcentaje descendente: lo que está a punto de reventar va
+    arriba. Los empates se rompen por nombre para que la lista sea estable.
+    """
+    periodo = _periodo(periodo)
+    gastado = {
+        (gasto.moneda, gasto.categoria_id): gasto.total
+        for gasto in gasto_por_categoria(conn, periodo)
+    }
+    nombres = {
+        fila["id"]: fila["nombre"]
+        for fila in conn.execute("SELECT id, nombre FROM finance_categoria").fetchall()
+    }
+
+    estados = []
+    for presupuesto in presupuestos(conn, periodo):
+        gasto = gastado.get((presupuesto.moneda, presupuesto.categoria_id), 0)
+        estados.append(
+            EstadoPresupuesto(
+                id=presupuesto.id,
+                categoria_id=presupuesto.categoria_id,
+                categoria=nombres.get(presupuesto.categoria_id, "categoría borrada"),
+                moneda=presupuesto.moneda,
+                limite=presupuesto.importe,
+                gastado=gasto,
+                restante=presupuesto.importe - gasto,
+                porcentaje=gasto * 100 // presupuesto.importe,
+            )
+        )
+    return sorted(estados, key=lambda estado: (-estado.porcentaje, estado.categoria))

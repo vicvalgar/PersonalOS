@@ -169,7 +169,7 @@ def test_las_transacciones_se_filtran_por_cuenta(conn):
     assert s.saldo(conn, otra) == -20000
 
 
-def test_el_total_por_categoria_agrupa_el_mes(conn, cuenta):
+def test_el_gasto_por_categoria_agrupa_el_mes(conn, cuenta):
     comida = s.crear_categoria(conn, "Comida", "gasto")
     ocio = s.crear_categoria(conn, "Ocio", "gasto")
     s.registrar(conn, cuenta, "2026-11-02", "gasto", "10", categoria_id=comida)
@@ -177,14 +177,32 @@ def test_el_total_por_categoria_agrupa_el_mes(conn, cuenta):
     s.registrar(conn, cuenta, "2026-11-10", "gasto", "20", categoria_id=ocio)
     s.registrar(conn, cuenta, "2026-10-10", "gasto", "99", categoria_id=ocio)
 
-    totales = s.total_por_categoria(conn, "2026-11")
-    assert totales[comida] == 1550
-    assert totales[ocio] == 2000
+    totales = {(g.moneda, g.categoria_id): g.total for g in s.gasto_por_categoria(conn, "2026-11")}
+    assert totales[("EUR", comida)] == 1550
+    assert totales[("EUR", ocio)] == 2000
 
 
-def test_el_total_por_categoria_junta_lo_que_no_tiene_categoria(conn, cuenta):
+def test_el_gasto_por_categoria_junta_lo_que_no_tiene_categoria(conn, cuenta):
     s.registrar(conn, cuenta, "2026-11-02", "gasto", "7")
-    assert s.total_por_categoria(conn, "2026-11")[""] == 700
+    (total,) = s.gasto_por_categoria(conn, "2026-11")
+    assert total.categoria_id == "", "la clave vacía es «sin categoría»"
+    assert total.total == 700
+
+
+def test_el_gasto_por_categoria_no_junta_monedas_distintas(conn):
+    """Sumar 100 EUR con 100 USD daría un número que no es dinero de ninguna."""
+    euros = s.crear_cuenta(conn, "Nómina", moneda="EUR")
+    dolares = s.crear_cuenta(conn, "Viaje", moneda="USD")
+    comida = s.crear_categoria(conn, "Comida", "gasto")
+    s.registrar(conn, euros, "2026-11-02", "gasto", "100", categoria_id=comida)
+    s.registrar(conn, dolares, "2026-11-03", "gasto", "100", categoria_id=comida)
+
+    totales = s.gasto_por_categoria(conn, "2026-11")
+
+    assert [(g.moneda, g.categoria_id, g.total) for g in totales] == [
+        ("EUR", comida, 10000),
+        ("USD", comida, 10000),
+    ]
 
 
 def test_el_total_del_mes_separa_gastos_e_ingresos(conn, cuenta):
