@@ -160,3 +160,84 @@ def test_el_modulo_escribe_en_el_vault_general(vault):
     r = m.capturar("/libro Dune")
     assert r.ok
     assert r.ruta == vault / "Bandeja" / "libros.md"
+
+
+# --- Enlaces: compartir desde el móvil sin escribir nada ---------------------
+
+def test_una_url_pelada_se_captura_sin_comando(vault):
+    r = service.capturar(vault, "https://x.com/alguien/status/123")
+    assert r.ok
+    assert r.tipo == "enlace"
+    assert r.ruta.name == "para-leer.md"
+
+
+def test_una_url_con_descripcion_guarda_las_dos(vault):
+    r = service.capturar(vault, "/enlace https://ejemplo.com/articulo · sobre RAG")
+    assert r.ok and r.tipo == "enlace"
+    texto = r.ruta.read_text(encoding="utf-8")
+    assert "https://ejemplo.com/articulo" in texto
+    assert "sobre RAG" in texto
+
+
+def test_un_enlace_repetido_no_duplica(vault):
+    texto = "https://ejemplo.com/articulo"
+    service.capturar(vault, texto)
+    r = service.capturar(vault, texto)
+    assert r.duplicado
+
+
+def test_un_texto_que_no_es_url_ni_comando_no_se_captura(vault):
+    assert not service.es_comando("hola qué tal")
+
+
+# --- Notas: un archivo por nota ----------------------------------------------
+
+def test_una_nota_crea_un_archivo_con_frontmatter(vault):
+    r = service.capturar(vault, "/nota Idea para el TFM\nUsar series temporales para predecir demanda.")
+    assert r.ok and r.tipo == "nota"
+    texto = r.ruta.read_text(encoding="utf-8")
+    assert texto.startswith("---\n")
+    assert "tipo: nota" in texto
+    assert "clasificacion: internal" in texto
+    assert "fuente: telegram" in texto
+    assert "Usar series temporales" in texto
+
+
+def test_la_nota_va_a_la_carpeta_de_notas(vault):
+    r = service.capturar(vault, "/nota Una idea")
+    assert r.ruta.parent.name == "notas"
+    assert r.ruta.parent.parent.name == "Bandeja"
+
+
+def test_una_nota_repetida_no_pisa_el_archivo(vault):
+    r1 = service.capturar(vault, "/nota Misma idea\nprimera versión")
+    r2 = service.capturar(vault, "/nota Misma idea\nsegunda versión")
+    assert r2.duplicado
+    assert "primera versión" in r1.ruta.read_text(encoding="utf-8")
+
+
+def test_el_nombre_del_archivo_sale_del_titulo(vault):
+    r = service.capturar(vault, "/nota Comprar filtro de café")
+    assert r.ruta.name == "comprar-filtro-de-cafe.md"
+
+
+# --- Detección de tipo -------------------------------------------------------
+
+@pytest.mark.parametrize("texto,tipo", [
+    ("/libro Dune", "libro"),
+    ("/leer Dune", "libro"),
+    ("/enlace https://x.com/a", "enlace"),
+    ("/ver https://x.com/a", "enlace"),
+    ("https://x.com/a", "enlace"),
+    ("/nota algo", "nota"),
+    ("hola", None),
+    ("/libros algo", None),
+])
+def test_detectar_tipo(texto, tipo):
+    assert service.detectar_tipo(texto) == tipo
+
+
+def test_una_nota_no_toca_las_listas(vault):
+    service.capturar(vault, "/nota Solo una nota")
+    assert not (vault / "Bandeja" / "libros.md").exists()
+    assert not (vault / "Bandeja" / "para-leer.md").exists()

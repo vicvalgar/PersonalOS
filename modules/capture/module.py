@@ -22,7 +22,7 @@ TABLAS: list[str] = []  # la captura escribe en el vault, no en SQLite
 
 
 class Captura(ModuloBase):
-    def __init__(self, vaults: tuple, relativo: str = "Bandeja/libros.md") -> None:
+    def __init__(self, vaults: tuple) -> None:
         super().__init__(
             nombre="captura",
             titulo="Captura",
@@ -32,7 +32,6 @@ class Captura(ModuloBase):
             prefijo_tablas="",
         )
         self._vaults = vaults
-        self._relativo = relativo
 
     def _vault(self):
         """El vault general es el destino de las capturas personales."""
@@ -52,16 +51,18 @@ class Captura(ModuloBase):
         return {
             "destino": self.destino,
             "es_comando": service.es_comando,
+            "detectar_tipo": service.detectar_tipo,
         }
 
     def destino(self) -> Path | None:
+        """Carpeta de bandeja del vault general."""
         vault = self._vault()
         if vault is None or not vault.presente:
             return None
-        return service.destino(vault.ruta, self._relativo)
+        return vault.ruta / "Bandeja"
 
     def capturar(self, texto: str) -> service.Resultado:
         vault = self._vault()
         if vault is None:
             return service.Resultado(ok=False, error="no hay vaults configurados")
-        return service.capturar(vault.ruta, texto, relativo=self._relativo)
+        return service.capturar(vault.ruta, texto)
