@@ -14,6 +14,7 @@ from core.module import Modulo, validar
 
 from .capture.module import Captura
 from .designer.module import Designer
+from .finance.module import Finance
 from .markets.module import Cartera
 from .weather.module import Clima
 
@@ -25,6 +26,7 @@ def construir(conn_provider: Callable[[], object], config=None) -> list[Modulo]:
         Captura(config.vaults if config else ()),
         Designer(config.vaults if config else ()),
         Cartera(conn_provider),
+        Finance(conn_provider),
     ]
 
     activos: list[Modulo] = []
