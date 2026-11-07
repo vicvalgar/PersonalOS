@@ -57,6 +57,7 @@ S11. Dinero e idempotencia se prueban por tabla y por propiedades. ADR 004:
 | T4 | Grupos, miembros, gasto compartido, splits y liquidaciones; el caso 120/30/90 como test de aceptación | S2, S3, S4, S10 | worker | e548a39 |
 | T5 | UI web `/modulo/finance`: alta de gasto, saldos y pendientes | S3, S8 | worker | 4e75e99 |
 | T5b | Traducir `IntegrityError` a `ErrorFinanzas` en el servicio | S11 | inline | 2668348 |
+| T5c | Alta de categorías desde la página y resumen del mes por moneda | S1, S3, S11 | worker | d957dca |
 | T6 | Telegram `/gasto` con confirmación mínima, sin saldos ni historiales | S8 | inline | — |
 | T7 | Presupuesto por categoría | S5 | inline | — |
 
@@ -82,6 +83,15 @@ L6. Hallazgo de T5, 2026-11-07. El arranque de `app.py` hacía
     sobre la base toda su vida, y en Windows eso impide borrar el archivo. Se
     cambió a `conexion()`, que sí cierra. Lo encontró el worker porque el test no
     podía limpiar su base temporal.
+
+L8. Cierre de los huecos de L7, 2026-11-07. Alta de categorías desde la página
+    (formulario + `POST /api/finance/categorias`, y el desplegable de movimientos
+    lleno desde `categorias(conn)`) y `total_mes` agrupado por moneda, que ahora
+    devuelve `dict[moneda -> {ingresos, gastos, neto}]`. Motivo del cambio de
+    contrato: sumar 100 EUR con 100 USD no da dinero de ninguna de las dos, y este
+    módulo no convierte porque las tasas viven en Markets y ADR 003 prohíbe el
+    import cruzado. `total_por_categoria` tiene el mismo defecto y queda como deuda
+    declarada: la página no lo usa, así que hoy no miente.
 
 L7. Deuda declarada, 2026-11-07. La página no permite crear categorías, así que
     el desplegable de categoría sólo ofrece «Sin categoría» hasta que exista ese
