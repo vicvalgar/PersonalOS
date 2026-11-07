@@ -58,3 +58,6 @@ desktop.ini
 *.swp
 *~
 data/
+
+# Capturas de pantalla para revisar la UI a mano
+capturas/

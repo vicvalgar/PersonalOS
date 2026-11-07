@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "chosen": "01-tarjetas-calidas.html",
+  "handoffs": {
+    "01-tarjetas-calidas.html": {
+      "status": "sent",
+      "queued": false,
+      "sentAt": "2026-11-07T15:15:09.220Z",
+      "startedAt": null,
+      "implementedAt": null
+    }
+  }
+}

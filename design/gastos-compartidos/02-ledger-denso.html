@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piso · gastos compartidos — Ledger denso</title>
+<style>
+  /* Tokens de design/system.md (ui/static/tokens.css), sin cambios de valor.
+     Este tablero no propone ningún token nuevo. */
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+
+    --text-xs: 12px;  --text-sm: 13px;  --text-base: 15px; --text-md: 17px;
+    --text-lg: 22px;  --text-xl: 28px;  --text-2xl: 34px;
+
+    --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+    --space-6: 24px; --space-8: 32px; --space-12: 48px;
+
+    --radius-control: 8px; --radius-card: 12px; --radius-sheet: 20px;
+
+    --accent: #007AFF;
+    --color-danger: #FF3B30;
+    --color-warning: #FF9500;
+    --color-success: #34C759;
+
+    --bg-base: #FFFFFF;
+    --bg-raised: #F2F2F7;
+    --text-primary: rgba(0,0,0,0.88);
+    --text-secondary: rgba(0,0,0,0.55);
+    --text-tertiary: rgba(0,0,0,0.34);
+    --separator: rgba(0,0,0,0.10);
+
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.08);
+
+    --dur-fast: 200ms; --dur-base: 300ms;
+    --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+
+    /* Rejilla del libro: la misma para la fila de alta y para la tabla. */
+    --col-pago: 120px;
+    --col-parte: 300px;
+    --col-importe: 120px;
+    --col-cada: 110px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: var(--space-8);
+    background: var(--bg-base);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, select, textarea { font: inherit; }
+
+  .barra, main, .nota { max-width: 1280px; margin-left: auto; margin-right: auto; }
+
+  .kicker {
+    margin: 0; font-size: var(--text-xs); font-weight: 600;
+    letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary);
+  }
+
+  /* ---------- Barra del grupo ---------- */
+  .barra {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: var(--space-8); padding-bottom: var(--space-4);
+    border-bottom: 1px solid var(--separator);
+  }
+  .barra h1 { margin: var(--space-1) 0 0; font-size: var(--text-xl); font-weight: 700; letter-spacing: -0.02em; }
+  .barra .meta { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+
+  .cifras { display: flex; align-items: flex-end; gap: var(--space-8); }
+  .cifras > div { text-align: right; }
+  .cifra {
+    margin: 0; font-family: var(--font-mono); font-size: var(--text-xl); font-weight: 700;
+    font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+  }
+  .cifra-sm {
+    margin: 0; font-family: var(--font-mono); font-size: var(--text-md); font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Libro ---------- */
+  .libro { margin-top: var(--space-6); }
+  .libro-cab { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-2); }
+  .libro-cab h2 { margin: 0; font-size: var(--text-md); font-weight: 600; letter-spacing: -0.01em; }
+  .libro-cab .pista { font-size: var(--text-xs); color: var(--text-secondary); }
+
+  .alta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--col-pago) var(--col-parte) var(--col-importe) var(--col-cada);
+    align-items: center;
+    background: var(--bg-raised);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    border-bottom: 1px solid var(--separator);
+  }
+  .alta > * { padding: var(--space-2) var(--space-3); }
+
+  .alta input[type="text"], .alta select {
+    width: 100%; min-height: 36px;
+    font-family: var(--font-sans); font-size: var(--text-base); color: var(--text-primary);
+    background: var(--bg-base); border: 1px solid var(--text-secondary);
+    border-radius: var(--radius-control); padding: 0 var(--space-2);
+  }
+  .alta input[type="text"]::placeholder { color: var(--text-secondary); opacity: 1; }
+  .alta input.num { font-family: var(--font-mono); font-size: var(--text-sm); text-align: right; font-variant-numeric: tabular-nums; }
+  .alta select { font-size: var(--text-sm); }
+
+  .parte-chips { display: flex; gap: var(--space-1); }
+  .chip-toggle { position: relative; display: inline-flex; }
+  .chip-toggle input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .chip-toggle .caja {
+    display: inline-flex; align-items: center; gap: var(--space-1);
+    min-height: 36px; padding: 0 var(--space-2);
+    font-size: var(--text-xs); font-weight: 500;
+    background: var(--bg-base); color: var(--text-primary);
+    border: 1px solid var(--text-secondary); border-radius: var(--radius-control);
+    white-space: nowrap;
+    transition: border-color var(--dur-fast) var(--ease-spring);
+  }
+  .chip-toggle input:checked + .caja { border: 2px solid var(--accent); padding: 0 calc(var(--space-2) - 1px); font-weight: 600; }
+  .chip-toggle .marca { width: 12px; height: 12px; opacity: 0; color: var(--accent); }
+  .chip-toggle input:checked + .caja .marca { opacity: 1; }
+  .chip-toggle:focus-within .caja { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .boton {
+    width: 100%; min-height: 36px;
+    font-family: var(--font-sans); font-size: var(--text-sm); font-weight: 600;
+    color: var(--bg-base); background: var(--text-primary);
+    border: 0; border-radius: var(--radius-control); cursor: pointer;
+    transition: opacity var(--dur-fast) var(--ease-spring);
+  }
+  .boton:hover { opacity: 0.86; }
+
+  .reparto-linea {
+    margin: 0; padding: var(--space-2) var(--space-3) 0;
+    font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary);
+    text-align: right; font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Tabla de asientos ---------- */
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  caption { text-align: left; }
+
+  .asientos { margin-top: var(--space-2); }
+  .asientos th, .asientos td { padding: var(--space-2) var(--space-3); text-align: left; border-bottom: 1px solid var(--separator); }
+  .asientos thead th {
+    font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+    background: var(--bg-raised); border-bottom: 1px solid var(--separator);
+  }
+  .asientos thead th:first-child { border-radius: var(--radius-control) 0 0 0; }
+  .asientos thead th:last-child { border-radius: 0 var(--radius-control) 0 0; }
+  .asientos tbody th { font-weight: 600; font-size: var(--text-base); }
+  .asientos tbody tr:hover { background: var(--bg-raised); }
+  .asientos .num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .asientos .importe { font-size: var(--text-base); font-weight: 600; }
+  .asientos .cada { font-size: var(--text-sm); color: var(--text-secondary); }
+  .asientos .quien { font-size: var(--text-sm); }
+  .asientos .quien .rol { color: var(--text-secondary); }
+  .asientos .partes { font-size: var(--text-sm); color: var(--text-secondary); }
+  .asientos tfoot td, .asientos tfoot th {
+    border-bottom: 0; border-top: 2px solid var(--separator);
+    font-size: var(--text-sm); font-weight: 600;
+  }
+  .asientos tfoot .num { font-size: var(--text-base); }
+
+  .nota-pie {
+    margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--text-secondary);
+    max-width: 96ch;
+  }
+  .nota-pie code { font-family: var(--font-mono); }
+
+  /* ---------- Paneles inferiores ---------- */
+  .paneles { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: var(--space-8); margin-top: var(--space-8); }
+  .panel h2 { margin: 0; font-size: var(--text-md); font-weight: 600; letter-spacing: -0.01em; }
+  .panel .sub { margin: var(--space-1) 0 var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); }
+
+  .saldos th, .saldos td { padding: var(--space-2) var(--space-3); text-align: left; border-bottom: 1px solid var(--separator); }
+  .saldos thead th {
+    font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+    background: var(--bg-raised);
+  }
+  .saldos tbody th { font-weight: 600; }
+  .saldos .num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .saldos .sec { color: var(--text-secondary); font-size: var(--text-sm); }
+  .saldos td.saldo { text-align: right; white-space: nowrap; }
+  .saldos td.saldo .cifra-saldo {
+    display: inline-block; padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-control);
+    font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .saldos td.saldo .etiqueta-saldo { font-size: var(--text-xs); color: var(--text-secondary); margin-right: var(--space-2); }
+  .saldos td.saldo.debe .cifra-saldo { background: color-mix(in srgb, var(--color-danger) 14%, var(--bg-base)); }
+  .saldos td.saldo.favor .cifra-saldo { background: color-mix(in srgb, var(--color-success) 18%, var(--bg-base)); }
+
+  .liquidacion { list-style: none; margin: 0; padding: 0; }
+  .liquidacion li {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline; gap: var(--space-3);
+    padding: var(--space-3) 0; border-bottom: 1px solid var(--separator);
+  }
+  .liquidacion li:first-child { border-top: 1px solid var(--separator); }
+  .liquidacion .texto { font-size: var(--text-sm); color: var(--text-secondary); }
+  .liquidacion .texto strong { color: var(--text-primary); font-weight: 600; }
+  .liquidacion .importe { font-family: var(--font-mono); font-size: var(--text-base); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .liquidacion .flecha { color: var(--text-secondary); }
+
+  .nota {
+    margin: var(--space-8) auto 0; padding-top: var(--space-3);
+    border-top: 1px solid var(--separator);
+    font-size: var(--text-xs); color: var(--text-secondary);
+  }
+  .nota code { font-family: var(--font-mono); }
+
+  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="barra">
+    <div>
+      <p class="kicker">Grupo compartido</p>
+      <h1>Piso</h1>
+      <p class="meta">Ana · Luis · Marta · Abraham</p>
+    </div>
+    <div class="cifras">
+      <div>
+        <p class="kicker">Total del grupo</p>
+        <p class="cifra">173,00 €</p>
+      </div>
+      <div>
+        <p class="kicker">Gastos</p>
+        <p class="cifra-sm">4</p>
+      </div>
+      <div>
+        <p class="kicker">Personas</p>
+        <p class="cifra-sm">4</p>
+      </div>
+    </div>
+  </header>
+
+  <main>
+
+    <section class="libro" aria-labelledby="t-libro">
+      <div class="libro-cab">
+        <h2 id="t-libro">Nuevo asiento</h2>
+        <span class="pista">Concepto, importe, quién pagó y quiénes participan</span>
+      </div>
+
+      <form class="alta" novalidate>
+        <div>
+          <label for="concepto" class="kicker" style="display:block; margin-bottom:2px">Concepto</label>
+          <input type="text" id="concepto" name="concepto" value="Compra Mercadona" autocomplete="off">
+        </div>
+        <div>
+          <label for="pago" class="kicker" style="display:block; margin-bottom:2px">Pagó</label>
+          <select id="pago" name="pago">
+            <option selected>Ana</option>
+            <option>Luis</option>
+            <option>Marta</option>
+            <option>Abraham</option>
+          </select>
+        </div>
+        <div>
+          <span class="kicker" id="l-parte" style="display:block; margin-bottom:2px">Participan</span>
+          <div class="parte-chips" role="group" aria-labelledby="l-parte">
+            <label class="chip-toggle">
+              <input type="checkbox" name="parte" value="Ana" checked>
+              <span class="caja">Ana<svg class="marca" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            </label>
+            <label class="chip-toggle">
+              <input type="checkbox" name="parte" value="Luis" checked>
+              <span class="caja">Luis<svg class="marca" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            </label>
+            <label class="chip-toggle">
+              <input type="checkbox" name="parte" value="Marta" checked>
+              <span class="caja">Marta<svg class="marca" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            </label>
+            <label class="chip-toggle">
+              <input type="checkbox" name="parte" value="Abraham" checked>
+              <span class="caja">Abraham<svg class="marca" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            </label>
+          </div>
+        </div>
+        <div>
+          <label for="importe" class="kicker" style="display:block; margin-bottom:2px">Importe (€)</label>
+          <input type="text" id="importe" name="importe" class="num" value="47,20" inputmode="decimal" autocomplete="off">
+        </div>
+        <div>
+          <span class="kicker" style="display:block; margin-bottom:2px" aria-hidden="true">&nbsp;</span>
+          <button type="submit" class="boton">Añadir</button>
+        </div>
+      </form>
+
+      <p class="reparto-linea" id="reparto">47,20 € ÷ 4 = 11,80 € por persona</p>
+
+      <table class="asientos">
+        <caption class="kicker" style="padding: var(--space-2) var(--space-3)">Asientos · 4 gastos · 173,00 €</caption>
+        <colgroup>
+          <col>
+          <col style="width: var(--col-pago)">
+          <col style="width: var(--col-parte)">
+          <col style="width: var(--col-importe)">
+          <col style="width: var(--col-cada)">
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col">Concepto</th>
+            <th scope="col">Pagó</th>
+            <th scope="col">Participan</th>
+            <th scope="col" class="num">Importe</th>
+            <th scope="col" class="num">Por persona</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Compra Mercadona</th>
+            <td class="quien">Ana</td>
+            <td class="partes">Ana · Luis · Marta · Abraham</td>
+            <td class="num importe">47,20 €</td>
+            <td class="num cada">11,80 €</td>
+          </tr>
+          <tr>
+            <th scope="row">Cena Tabanco</th>
+            <td class="quien">Luis</td>
+            <td class="partes">Ana · Luis · Abraham</td>
+            <td class="num importe">60,00 €</td>
+            <td class="num cada">20,00 €</td>
+          </tr>
+          <tr>
+            <th scope="row">Luz noviembre</th>
+            <td class="quien">Marta</td>
+            <td class="partes">Ana · Luis · Marta · Abraham</td>
+            <td class="num importe">58,30 €</td>
+            <td class="num cada">14,58 €</td>
+          </tr>
+          <tr>
+            <th scope="row">Café con Ana</th>
+            <td class="quien">Abraham</td>
+            <td class="partes">Abraham · Ana</td>
+            <td class="num importe">7,50 €</td>
+            <td class="num cada">3,75 €</td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row" colspan="3">Total</th>
+            <td class="num">173,00 €</td>
+            <td class="num cada"></td>
+          </tr>
+        </tfoot>
+      </table>
+
+      <p class="nota-pie">
+        Luz noviembre no parte en céntimos iguales: 58,30 € entre cuatro son 14,58 € para Ana y Luis
+        y 14,57 € para Marta y Abraham. El céntimo que sobra lo asume quien pagó.
+      </p>
+    </section>
+
+    <div class="paneles">
+
+      <section class="panel" aria-labelledby="t-saldos">
+        <h2 id="t-saldos">Saldos por persona</h2>
+        <p class="sub">Lo pagado menos lo que le toca a cada uno.</p>
+        <table class="saldos">
+          <caption class="kicker" style="text-align:left; padding-bottom: var(--space-1)">Cuatro personas</caption>
+          <colgroup>
+            <col>
+            <col style="width: 130px">
+            <col style="width: 130px">
+            <col style="width: 230px">
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">Persona</th>
+              <th scope="col" class="num">Pagó</th>
+              <th scope="col" class="num">Le toca</th>
+              <th scope="col" class="num">Saldo</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Ana</th>
+              <td class="num">47,20 €</td>
+              <td class="num sec">50,13 €</td>
+              <td class="saldo debe"><span class="etiqueta-saldo">debe</span><span class="cifra-saldo">2,93 €</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Luis</th>
+              <td class="num">60,00 €</td>
+              <td class="num sec">46,38 €</td>
+              <td class="saldo favor"><span class="etiqueta-saldo">le deben</span><span class="cifra-saldo">13,62 €</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Marta</th>
+              <td class="num">58,30 €</td>
+              <td class="num sec">26,37 €</td>
+              <td class="saldo favor"><span class="etiqueta-saldo">le deben</span><span class="cifra-saldo">31,93 €</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Abraham</th>
+              <td class="num">7,50 €</td>
+              <td class="num sec">50,12 €</td>
+              <td class="saldo debe"><span class="etiqueta-saldo">debe</span><span class="cifra-saldo">42,62 €</span></td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">Total</th>
+              <td class="num">173,00 €</td>
+              <td class="num sec">173,00 €</td>
+              <td class="num sec">0,00 €</td>
+            </tr>
+          </tfoot>
+        </table>
+      </section>
+
+      <section class="panel" aria-labelledby="t-liquidacion">
+        <h2 id="t-liquidacion">Quién debe a quién</h2>
+        <p class="sub">Tres transferencias, el mínimo posible. El grupo queda a cero.</p>
+        <ul class="liquidacion">
+          <li>
+            <span class="texto"><strong>Abraham</strong> <span class="flecha" aria-hidden="true">→</span> <strong>Marta</strong></span>
+            <span class="importe">31,93 €</span>
+          </li>
+          <li>
+            <span class="texto"><strong>Abraham</strong> <span class="flecha" aria-hidden="true">→</span> <strong>Luis</strong></span>
+            <span class="importe">10,69 €</span>
+          </li>
+          <li>
+            <span class="texto"><strong>Ana</strong> <span class="flecha" aria-hidden="true">→</span> <strong>Luis</strong></span>
+            <span class="importe">2,93 €</span>
+          </li>
+        </ul>
+      </section>
+
+    </div>
+  </main>
+
+<footer class="nota">
+  <strong>Sin tokens nuevos.</strong> Este tablero usa sólo los tokens de <code>design/system.md</code>:
+  el color aparece únicamente en el saldo (lo que debes, lo que te deben) y en el foco.
+  Las personas se distinguen por su nombre, no por un color. Tablero en modo claro.
+</footer>
+
+<script>
+  (function () {
+    var form = document.querySelector('.alta');
+    var importe = document.getElementById('importe');
+    var partes = Array.prototype.slice.call(form.querySelectorAll('input[name="parte"]'));
+    var reparto = document.getElementById('reparto');
+    var fmt = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    function aNumero(v) {
+      var n = parseFloat(String(v).replace(/\./g, '').replace(',', '.'));
+      return isFinite(n) ? n : 0;
+    }
+
+    function pinta() {
+      var total = aNumero(importe.value);
+      var n = partes.filter(function (p) { return p.checked; }).length;
+      reparto.textContent = n
+        ? fmt.format(total) + ' € ÷ ' + n + ' = ' + fmt.format(total / n) + ' € por persona'
+        : 'Elige al menos una persona que participe.';
+    }
+
+    importe.addEventListener('input', pinta);
+    partes.forEach(function (p) { p.addEventListener('change', pinta); });
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var n = partes.filter(function (p) { return p.checked; }).length;
+      reparto.textContent = n
+        ? 'Demostración: el asiento no se guarda. Se repartiría entre ' + n + ' personas.'
+        : 'Elige al menos una persona que participe.';
+    });
+
+    pinta();
+  })();
+</script>
+</body>
+</html>

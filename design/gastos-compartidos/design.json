@@ -1,0 +1,28 @@
+{
+  "title": "Gastos compartidos",
+  "brief": "Pantalla de gastos compartidos de VictorIA, estilo Tricount: el grupo Piso con cuatro personas y cuatro gastos, el bloque de añadir gasto con quién pagó y quiénes participan, la lista de gastos y quién debe a quién resuelto en el mínimo de transferencias.",
+  "artboards": [
+    {
+      "file": "01-tarjetas-calidas.html",
+      "title": "Tarjetas cálidas",
+      "tradeoff": "Cálido y legible en grupo: un color por persona en el avatar y en el borde de su gasto hace que se vea de quién es cada cosa. A cambio ocupa mucho alto, y ese color por persona no existe en el sistema: hay que aceptar cuatro tokens nuevos.",
+      "width": 1440,
+      "height": 1280
+    },
+    {
+      "file": "02-ledger-denso.html",
+      "title": "Ledger denso",
+      "tradeoff": "Todo cabe sin scroll y las cifras se comparan de un vistazo: importes monoespaciados, columnas alineadas y color sólo en el saldo. A cambio es frío, las personas se distinguen sólo por su nombre y quien no quiera cuentas tendrá que leer más.",
+      "width": 1440,
+      "height": 1120
+    },
+    {
+      "file": "03-movil-centrado.html",
+      "title": "Móvil centrado",
+      "tradeoff": "Hecho para el móvil en la mesa del restaurante: columna de 420 px, objetivos de 48 px y la acción de añadir a la vista con 56 px de alto. A cambio el formulario ocupa media pantalla, en escritorio deja el ancho vacío y el color se queda en el acento.",
+      "width": 1440,
+      "height": 1600
+    }
+  ],
+  "feature": "odd/tasks/gastos-compartidos.md"
+}

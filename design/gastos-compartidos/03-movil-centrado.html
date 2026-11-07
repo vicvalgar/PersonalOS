@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piso · gastos compartidos — Móvil centrado</title>
+<style>
+  /* Tokens de design/system.md (ui/static/tokens.css), sin cambios de valor.
+     Este tablero no propone ningún token nuevo. */
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+
+    --text-xs: 12px;  --text-sm: 13px;  --text-base: 15px; --text-md: 17px;
+    --text-lg: 22px;  --text-xl: 28px;  --text-2xl: 34px;
+
+    --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+    --space-6: 24px; --space-8: 32px; --space-12: 48px;
+
+    --radius-control: 8px; --radius-card: 12px; --radius-sheet: 20px;
+
+    --accent: #007AFF;
+    --color-danger: #FF3B30;
+    --color-warning: #FF9500;
+    --color-success: #34C759;
+
+    --bg-base: #FFFFFF;
+    --bg-raised: #F2F2F7;
+    --text-primary: rgba(0,0,0,0.88);
+    --text-secondary: rgba(0,0,0,0.55);
+    --text-tertiary: rgba(0,0,0,0.34);
+    --separator: rgba(0,0,0,0.10);
+
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.08);
+
+    --dur-fast: 200ms; --dur-base: 300ms;
+    --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg-raised);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, select, textarea { font: inherit; }
+
+  .lienzo { display: flex; justify-content: center; padding: var(--space-12) var(--space-6); }
+
+  .movil {
+    width: 420px;
+    background: var(--bg-base);
+    border-radius: var(--radius-sheet);
+    box-shadow: var(--shadow-md);
+    padding: var(--space-4) var(--space-4) var(--space-6);
+  }
+
+  .kicker {
+    margin: 0; font-size: var(--text-xs); font-weight: 600;
+    letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary);
+  }
+
+  /* ---------- Cabecera ---------- */
+  .cab { display: flex; align-items: center; gap: var(--space-2); }
+  .atras {
+    width: 44px; height: 44px; flex: 0 0 auto;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: none; border: 0; border-radius: var(--radius-control);
+    color: var(--text-primary); cursor: pointer;
+  }
+  .atras svg { width: 22px; height: 22px; }
+  .cab h1 { margin: 0; font-size: var(--text-lg); font-weight: 700; letter-spacing: -0.01em; }
+  .cab .sub { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+
+  .total { margin-top: var(--space-3); padding-bottom: var(--space-4); border-bottom: 1px solid var(--separator); }
+  .total .cifra {
+    margin: var(--space-1) 0 0; font-size: var(--text-2xl); font-weight: 700;
+    letter-spacing: -0.02em; color: var(--accent); font-variant-numeric: tabular-nums;
+  }
+  .total .detalle { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+
+  /* ---------- Añadir gasto ---------- */
+  .alta {
+    margin-top: var(--space-4);
+    background: var(--bg-raised);
+    border-radius: var(--radius-card);
+    padding: var(--space-4);
+  }
+  .alta h2 { margin: 0; font-size: var(--text-md); font-weight: 600; letter-spacing: -0.01em; }
+  .alta .ayuda { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+
+  .nuevo { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+  .campos { display: grid; grid-template-columns: minmax(0, 1fr) 128px; gap: var(--space-3); }
+  .campo { display: grid; gap: var(--space-2); }
+  .campo > span {
+    font-size: var(--text-xs); font-weight: 600;
+    letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary);
+  }
+  .campo input {
+    width: 100%; min-height: 48px;
+    font-family: var(--font-sans); font-size: var(--text-md); color: var(--text-primary);
+    background: var(--bg-base);
+    border: 1px solid var(--text-secondary);
+    border-radius: var(--radius-control);
+    padding: 0 var(--space-3);
+  }
+  .campo input::placeholder { color: var(--text-secondary); opacity: 1; }
+  .campo.importe input {
+    font-size: var(--text-lg); font-weight: 600; text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .bloque-cab { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
+  .todos {
+    min-height: 44px; padding: 0 var(--space-2);
+    font-family: var(--font-sans); font-size: var(--text-sm); font-weight: 600;
+    color: var(--text-primary); background: none; border: 0; border-radius: var(--radius-control);
+    text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+  }
+
+  .opciones { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+  .persona { position: relative; display: block; }
+  .persona input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .cuerpo {
+    display: flex; align-items: center; gap: var(--space-1);
+    min-height: 48px; padding: 0 var(--space-2);
+    border: 1px solid var(--text-secondary); border-radius: var(--radius-control);
+    background: var(--bg-base); font-size: var(--text-base); white-space: nowrap;
+    transition: border-color var(--dur-fast) var(--ease-spring);
+  }
+  .persona input:checked + .cuerpo {
+    border: 2px solid var(--accent);
+    padding: 0 calc(var(--space-2) - 1px);
+    font-weight: 600;
+  }
+  .persona:focus-within .cuerpo { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .marca { width: 14px; height: 14px; flex: 0 0 auto; opacity: 0; color: var(--accent); }
+  .persona input:checked + .cuerpo .marca { opacity: 1; }
+
+  .reparto { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+  .reparto strong { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .cta {
+    width: 100%; min-height: 56px;
+    font-family: var(--font-sans); font-size: var(--text-lg); font-weight: 700;
+    color: var(--bg-base); background: var(--accent);
+    border: 0; border-radius: var(--radius-control); cursor: pointer;
+    transition: opacity var(--dur-fast) var(--ease-spring);
+  }
+  .cta:hover { opacity: 0.9; }
+
+  .estado { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); min-height: 1.45em; }
+
+  /* ---------- Gastos ---------- */
+  section { margin-top: var(--space-6); }
+  .titulo { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--space-2); }
+  .titulo h2 { margin: 0; font-size: var(--text-md); font-weight: 600; letter-spacing: -0.01em; }
+  .titulo .cuenta { font-size: var(--text-sm); color: var(--text-secondary); }
+
+  .lista { list-style: none; margin: 0; padding: 0; }
+  .gasto {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center; gap: var(--space-3);
+    min-height: 56px; padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--separator);
+  }
+  .gasto:first-child { border-top: 1px solid var(--separator); }
+
+  .avatar {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 36px; height: 36px; border-radius: 50%;
+    background: var(--bg-raised); color: var(--text-primary);
+    font-size: var(--text-sm); font-weight: 600; flex: 0 0 auto;
+  }
+
+  .concepto { margin: 0; font-size: var(--text-md); font-weight: 600; letter-spacing: -0.01em; }
+  .partes { margin: 2px 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+  .importe {
+    margin: 0; font-size: var(--text-md); font-weight: 600;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+
+  /* ---------- Quién debe a quién ---------- */
+  .traspasos { list-style: none; margin: 0; padding: 0; }
+  .traspaso {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center; gap: var(--space-3);
+    min-height: 56px; padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--separator);
+  }
+  .traspaso:first-child { border-top: 1px solid var(--separator); }
+  .traspaso .texto { font-size: var(--text-base); }
+  .traspaso .texto strong { font-weight: 600; }
+  .traspaso .flecha { color: var(--text-secondary); }
+  .traspaso .importe-sm {
+    font-size: var(--text-md); font-weight: 600;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .cierre { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+
+  .nota {
+    margin-top: var(--space-6); padding-top: var(--space-4);
+    border-top: 1px solid var(--separator);
+    font-size: var(--text-xs); color: var(--text-secondary); line-height: 1.6;
+  }
+  .nota p { margin: 0; }
+  .nota code { font-family: var(--font-mono); }
+
+  a:focus-visible, button:focus-visible, input:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="lienzo">
+  <div class="movil">
+
+    <header class="cab">
+      <button type="button" class="atras" aria-label="Volver a los grupos">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div>
+        <h1>Piso</h1>
+        <p class="sub">Ana · Luis · Marta · Abraham</p>
+      </div>
+    </header>
+
+    <div class="total">
+      <p class="kicker">Total del grupo</p>
+      <p class="cifra">173,00 €</p>
+      <p class="detalle">4 gastos entre 4 personas</p>
+    </div>
+
+    <main>
+
+      <section class="alta" aria-labelledby="t-alta">
+        <h2 id="t-alta">Añadir un gasto</h2>
+        <p class="ayuda">Marca quién pagó y entre quiénes se reparte.</p>
+
+        <form class="nuevo" novalidate>
+          <div class="campos">
+            <label class="campo">
+              <span>Concepto</span>
+              <input type="text" name="concepto" value="Compra Mercadona" autocomplete="off">
+            </label>
+            <label class="campo importe">
+              <span>Importe (€)</span>
+              <input type="text" name="importe" value="47,20" inputmode="decimal" autocomplete="off">
+            </label>
+          </div>
+
+          <div role="radiogroup" aria-labelledby="l-pago">
+            <div class="bloque-cab"><span class="kicker" id="l-pago">¿Quién pagó?</span></div>
+            <div class="opciones">
+              <label class="persona">
+                <input type="radio" name="pago" value="Ana" checked>
+                <span class="cuerpo">Ana<svg class="marca" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              </label>
+              <label class="persona">
+                <input type="radio" name="pago" value="Luis">
+                <span class="cuerpo">Luis<svg class="marca" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              </label>
+              <label class="persona">
+                <input type="radio" name="pago" value="Marta">
+                <span class="cuerpo">Marta<svg class="marca" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              </label>
+              <label class="persona">
+                <input type="radio" name="pago" value="Abraham">
+                <span class="cuerpo">Abraham<svg class="marca" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              </label>
+            </div>
+          </div>
+
+          <div role="group" aria-labelledby="l-parte">
+            <div class="bloque-cab">
+              <span class="kicker" id="l-parte">¿Quiénes participan?</span>
+              <button type="button" class="todos" id="todos">Todos</button>
+            </div>
+            <div class="opciones">
+              <label class="persona">
+                <input type="checkbox" name="parte" value="Ana" checked>
+                <span class="cuerpo">Ana<svg class="marca" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              </label>
+              <label class="persona">
+                <input type="checkbox" name="parte" value="Luis" checked>
+                <span class="cuerpo">Luis<svg class="marca" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              </label>
+              <label class="persona">
+                <input type="checkbox" name="parte" value="Marta" checked>
+                <span class="cuerpo">Marta<svg class="marca" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              </label>
+              <label class="persona">
+                <input type="checkbox" name="parte" value="Abraham" checked>
+                <span class="cuerpo">Abraham<svg class="marca" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              </label>
+            </div>
+          </div>
+
+          <p class="reparto" id="reparto"><span id="r-total">47,20 €</span> entre <span id="r-n">4</span> → <strong id="r-cada">11,80 €</strong> por persona</p>
+
+          <button type="submit" class="cta">Añadir gasto</button>
+          <p class="estado" id="estado" role="status"></p>
+        </form>
+      </section>
+
+      <section aria-labelledby="t-gastos">
+        <div class="titulo">
+          <h2 id="t-gastos">Gastos</h2>
+          <span class="cuenta">4 movimientos</span>
+        </div>
+        <ul class="lista">
+          <li class="gasto">
+            <span class="avatar" aria-hidden="true">A</span>
+            <div>
+              <h3 class="concepto">Compra Mercadona</h3>
+              <p class="partes">Pagó Ana · los cuatro · 11,80 € cada uno</p>
+            </div>
+            <p class="importe">47,20 €</p>
+          </li>
+          <li class="gasto">
+            <span class="avatar" aria-hidden="true">L</span>
+            <div>
+              <h3 class="concepto">Cena Tabanco</h3>
+              <p class="partes">Pagó Luis · Ana, Luis y Abraham · 20,00 € cada uno</p>
+            </div>
+            <p class="importe">60,00 €</p>
+          </li>
+          <li class="gasto">
+            <span class="avatar" aria-hidden="true">M</span>
+            <div>
+              <h3 class="concepto">Luz noviembre</h3>
+              <p class="partes">Pagó Marta · los cuatro · 14,58 € cada uno</p>
+            </div>
+            <p class="importe">58,30 €</p>
+          </li>
+          <li class="gasto">
+            <span class="avatar" aria-hidden="true">A</span>
+            <div>
+              <h3 class="concepto">Café con Ana</h3>
+              <p class="partes">Pagó Abraham · Abraham y Ana · 3,75 € cada uno</p>
+            </div>
+            <p class="importe">7,50 €</p>
+          </li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="t-deudas">
+        <div class="titulo">
+          <h2 id="t-deudas">Quién debe a quién</h2>
+          <span class="cuenta">3 transferencias</span>
+        </div>
+        <ul class="traspasos">
+          <li class="traspaso">
+            <span class="texto"><strong>Abraham</strong> <span class="flecha" aria-hidden="true">→</span> <strong>Marta</strong></span>
+            <span class="importe-sm">31,93 €</span>
+          </li>
+          <li class="traspaso">
+            <span class="texto"><strong>Abraham</strong> <span class="flecha" aria-hidden="true">→</span> <strong>Luis</strong></span>
+            <span class="importe-sm">10,69 €</span>
+          </li>
+          <li class="traspaso">
+            <span class="texto"><strong>Ana</strong> <span class="flecha" aria-hidden="true">→</span> <strong>Luis</strong></span>
+            <span class="importe-sm">2,93 €</span>
+          </li>
+        </ul>
+        <p class="cierre">Abraham y Ana deben; Marta y Luis cobran. Con estas tres, el grupo queda a cero.</p>
+      </section>
+
+    </main>
+
+    <p class="nota">
+      <strong>Sin tokens nuevos.</strong> Este tablero usa sólo los tokens de <code>design/system.md</code>:
+      el acento para el total y la acción de añadir, y nada más. Las personas se distinguen por su nombre.
+      Tablero en modo claro.
+    </p>
+
+  </div>
+</div>
+
+<script>
+  (function () {
+    var form = document.querySelector('.nuevo');
+    var importe = form.querySelector('input[name="importe"]');
+    var partes = Array.prototype.slice.call(form.querySelectorAll('input[name="parte"]'));
+    var rTotal = document.getElementById('r-total');
+    var rN = document.getElementById('r-n');
+    var rCada = document.getElementById('r-cada');
+    var estado = document.getElementById('estado');
+    var todos = document.getElementById('todos');
+    var fmt = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    function aNumero(v) {
+      var n = parseFloat(String(v).replace(/\./g, '').replace(',', '.'));
+      return isFinite(n) ? n : 0;
+    }
+
+    function pinta() {
+      var total = aNumero(importe.value);
+      var n = partes.filter(function (p) { return p.checked; }).length;
+      rTotal.textContent = fmt.format(total) + ' €';
+      rN.textContent = String(n);
+      rCada.textContent = n ? fmt.format(total / n) + ' €' : '—';
+    }
+
+    importe.addEventListener('input', pinta);
+    partes.forEach(function (p) { p.addEventListener('change', pinta); });
+
+    todos.addEventListener('click', function () {
+      partes.forEach(function (p) { p.checked = true; });
+      pinta();
+    });
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var n = partes.filter(function (p) { return p.checked; }).length;
+      estado.textContent = n
+        ? 'Demostración: el gasto no se guarda. Se repartiría entre ' + n + ' personas.'
+        : 'Elige al menos una persona que participe.';
+    });
+
+    pinta();
+  })();
+</script>
+</body>
+</html>
