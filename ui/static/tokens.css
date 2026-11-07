@@ -176,3 +176,13 @@ a:focus-visible, button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+.cuenta {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--text-tertiary);
+  margin-left: var(--space-2);
+}
+.fila .dia a { color: var(--accent); text-decoration: none; word-break: break-all; }
+.fila .dia a:hover { text-decoration: underline; }

@@ -52,6 +52,7 @@ class Captura(ModuloBase):
             "destino": self.destino,
             "es_comando": service.es_comando,
             "detectar_tipo": service.detectar_tipo,
+            "bandeja": self.bandeja,
         }
 
     def destino(self) -> Path | None:
@@ -60,6 +61,13 @@ class Captura(ModuloBase):
         if vault is None or not vault.presente:
             return None
         return vault.ruta / "Bandeja"
+
+    def bandeja(self) -> dict:
+        """Lo pendiente en la bandeja, o vacío si el vault no está."""
+        vault = self._vault()
+        if vault is None or not vault.presente:
+            return {"libros": [], "enlaces": [], "notas": [], "total": 0}
+        return service.listar_bandeja(vault.ruta)
 
     def capturar(self, texto: str) -> service.Resultado:
         vault = self._vault()

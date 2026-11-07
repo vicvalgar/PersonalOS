@@ -73,8 +73,15 @@ def inicio(request: Request):
         return plantillas.TemplateResponse(
             request, "vacio.html", _contexto(request, activo="")
         )
+    # La bandeja primero: es lo que cambia y lo que el usuario viene a ver.
+    primero = next((m for m in modulos if m.nombre == "captura"), modulos[0])
+    if primero.nombre == "captura":
+        return plantillas.TemplateResponse(
+            request, "bandeja.html",
+            _contexto(request, activo="captura", datos=primero.queries()["bandeja"]()),
+        )
     return plantillas.TemplateResponse(
-        request, "clima.html", _contexto(request, activo=modulos[0].nombre)
+        request, "clima.html", _contexto(request, activo=primero.nombre)
     )
 
 
@@ -90,6 +97,27 @@ def vista_clima(request: Request):
     return plantillas.TemplateResponse(
         request, "clima.html", _contexto(request, activo="clima", datos=resultado)
     )
+
+
+@app.get("/modulo/captura", response_class=HTMLResponse)
+def vista_bandeja(request: Request):
+    captura = next((m for m in modulos if m.nombre == "captura"), None)
+    if captura is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+    return plantillas.TemplateResponse(
+        request, "bandeja.html",
+        _contexto(request, activo="captura", datos=captura.queries()["bandeja"]()),
+    )
+
+
+@app.get("/api/bandeja")
+def api_bandeja():
+    captura = next((m for m in modulos if m.nombre == "captura"), None)
+    if captura is None:
+        return {"error": "módulo no disponible"}
+    return captura.queries()["bandeja"]()
 
 
 @app.get("/api/clima")

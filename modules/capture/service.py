@@ -303,3 +303,37 @@ def _capturar_nota(raiz_vault: Path, entrada: Entrada, cuando: date | None) -> R
     ruta.parent.mkdir(parents=True, exist_ok=True)
     ruta.write_text(nota_markdown(entrada, cuando), encoding="utf-8", newline="\n")
     return Resultado(ok=True, tipo="nota", ruta=ruta, entrada=entrada)
+
+
+# --- Lectura de la bandeja ---------------------------------------------------
+
+def _entradas_de_lista(ruta: Path) -> list[str]:
+    """Devuelve las líneas de una lista, sin la cabecera."""
+    if not ruta.is_file():
+        return []
+    return [
+        l.lstrip()[2:].strip()
+        for l in ruta.read_text(encoding="utf-8", errors="replace").splitlines()
+        if l.lstrip().startswith("- ")
+    ]
+
+
+def listar_bandeja(raiz_vault: Path) -> dict:
+    """Lo que hay pendiente en la bandeja, para mostrarlo en el dashboard."""
+    libros = _entradas_de_lista(destino_lista(raiz_vault, "libro"))
+    enlaces = _entradas_de_lista(destino_lista(raiz_vault, "enlace"))
+
+    notas = []
+    carpeta = raiz_vault / CARPETA_NOTAS
+    if carpeta.is_dir():
+        for f in sorted(carpeta.glob("*.md")):
+            texto = f.read_text(encoding="utf-8", errors="replace")
+            titulo = f.stem
+            for linea in texto.splitlines():
+                if linea.startswith("# "):
+                    titulo = linea[2:].strip()
+                    break
+            notas.append({"titulo": titulo, "archivo": f.name})
+
+    return {"libros": libros, "enlaces": enlaces, "notas": notas,
+            "total": len(libros) + len(enlaces) + len(notas)}

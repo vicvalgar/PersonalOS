@@ -30,6 +30,13 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
+
+# Ejecutado como script, sys.path[0] es `scripts/`, no la raíz del proyecto.
+# Sin esto, `from core import ...` falla y la captura no funciona nunca.
+RAIZ_PROYECTO = Path(__file__).resolve().parent.parent
+if str(RAIZ_PROYECTO) not in sys.path:
+    sys.path.insert(0, str(RAIZ_PROYECTO))
 
 API = "https://api.telegram.org/bot{token}/{method}"
 
