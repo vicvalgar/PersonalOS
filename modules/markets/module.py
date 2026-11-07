@@ -15,6 +15,7 @@ from typing import Callable
 
 from core.module import ModuloBase
 
+from . import fondos as gestora
 from . import precios as fuente
 from . import service
 
@@ -47,6 +48,7 @@ class Cartera(ModuloBase):
             "precios": self.precios,
             "mapeos": self.mapeos,
             "historial": self.historial,
+            "participaciones": self.participaciones,
         }
 
     def commands(self):
@@ -55,6 +57,8 @@ class Cartera(ModuloBase):
             "guardar_precio": self.guardar_precio,
             "mapear": self.mapear,
             "actualizar": self.actualizar,
+            "sembrar_fondo": self.sembrar_fondo,
+            "actualizar_fondos": self.actualizar_fondos,
         }
 
     def cartera(self) -> dict:
@@ -117,6 +121,62 @@ class Cartera(ModuloBase):
         except service.ErrorMonetario as exc:
             return {"ok": False, "error": str(exc)}
         return {"ok": True, "nueva": nuevo, "clave": op.clave()}
+
+    def participaciones(self) -> dict:
+        return self._con(lambda conn: {k: str(v) for k, v in service.participaciones_de(conn).items()})
+
+    def sembrar_fondo(self, isin: str, valor: str, transporte=None) -> dict:
+        """Fija las participaciones a partir de un valor declarado y el NAV de hoy.
+
+        Se hace una sola vez por fondo. Después el valor se recalcula solo.
+        """
+        try:
+            importe = service.a_decimal(valor)
+            nav = gestora.obtener(isin, transporte=transporte)
+        except (service.ErrorMonetario, gestora.ErrorDeFondo) as exc:
+            return {"ok": False, "error": str(exc)}
+
+        partes = gestora.participaciones(importe, nav.valor)
+        self._con(lambda conn: service.guardar_participaciones(conn, isin, partes))
+        return {
+            "ok": True, "isin": isin, "nav": str(nav.valor), "fecha": nav.fecha,
+            "participaciones": str(partes),
+            "valor_comprobado": str(gestora.valor_de(partes, nav.valor)),
+        }
+
+    def actualizar_fondos(self, transporte=None) -> dict:
+        """Pide el NAV de cada fondo sembrado y actualiza su valor."""
+        def _hacer(conn):
+            partes = service.participaciones_de(conn)
+            if not partes:
+                return {"ok": False, "error": "ningún fondo tiene participaciones fijadas"}
+
+            actualizados, fallos = [], []
+            for isin, n in partes.items():
+                try:
+                    nav = gestora.obtener(isin, transporte=transporte)
+                except gestora.ErrorDeFondo as exc:
+                    fallos.append(str(exc))
+                    continue
+                valor = gestora.valor_de(n, nav.valor)
+                service.guardar_precio(conn, isin, nav.valor, "EUR")
+                actualizados.append({
+                    "isin": isin, "nav": str(nav.valor), "fecha": nav.fecha,
+                    "valor": str(valor),
+                })
+
+            cartera_ = service.cartera(conn)
+            pr = service.precios(conn)
+            tipos = fuente.tipos_ecb(transporte=transporte)
+            total = cartera_.valor_total(pr, tipos)
+            if total is not None:
+                coste = cartera_.coste_total_eur(tipos) or Decimal("0")
+                service.guardar_valoracion(conn, fuente.hoy(), total, coste)
+
+            return {"ok": bool(actualizados), "actualizados": actualizados,
+                    "fallos": fallos, "valor": str(total) if total is not None else ""}
+
+        return self._con(_hacer)
 
     def mapeos(self) -> dict:
         return self._con(lambda conn: service.mapeos(conn))

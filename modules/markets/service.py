@@ -444,3 +444,34 @@ def valor_por_fecha(conn: sqlite3.Connection, fecha: str,
             return None
         total += en_eur
     return a_centimos(total)
+
+
+# --- Fondos: participaciones derivadas del valor declarado -------------------
+
+TABLAS_FONDOS = [
+    """
+    CREATE TABLE IF NOT EXISTS markets_fondo (
+        isin           TEXT PRIMARY KEY,
+        participaciones TEXT NOT NULL,
+        sembrado_en    TEXT NOT NULL
+    );
+    """,
+]
+TABLAS.extend(TABLAS_FONDOS)
+
+
+def guardar_participaciones(conn: sqlite3.Connection, isin: str,
+                            participaciones: Decimal) -> None:
+    conn.execute(
+        "INSERT INTO markets_fondo (isin, participaciones, sembrado_en) "
+        "VALUES (?,?, datetime('now')) ON CONFLICT(isin) DO UPDATE SET "
+        "participaciones=excluded.participaciones, sembrado_en=excluded.sembrado_en",
+        (isin, str(participaciones)),
+    )
+
+
+def participaciones_de(conn: sqlite3.Connection) -> dict[str, Decimal]:
+    return {
+        f["isin"]: Decimal(f["participaciones"])
+        for f in conn.execute("SELECT isin, participaciones FROM markets_fondo")
+    }
