@@ -161,6 +161,51 @@ def store(conn: sqlite3.Connection, row: dict, raw: dict) -> bool:
         return False
 
 
+def _descargar(token: str, file_id: str, timeout: float = 120.0) -> bytes:
+    """Baja un archivo del bot. El enlace caduca en 1 h: se baja al momento."""
+    info = call(token, "getFile", file_id=file_id)
+    ruta = info.get("file_path")
+    if not ruta:
+        raise RuntimeError("getFile no devolvió file_path")
+    url = f"https://api.telegram.org/file/bot{token}/{ruta}"
+    with urllib.request.urlopen(url, timeout=timeout) as r:
+        return r.read()
+
+
+def _capturar_adjunto(token: str, fila: dict) -> str:
+    """Guarda un documento en el vault. No lo procesa: cuarentena."""
+    from core import config as cfg
+    from modules.capture import service as cap
+
+    tam = fila.get("file_size") or 0
+    limite = cap.LIMITE_TELEGRAM_MB * 1024 * 1024
+    if tam > limite:
+        return (
+            f"no se puede bajar: {tam / 1048576:.1f} MB y el límite del bot es "
+            f"{cap.LIMITE_TELEGRAM_MB} MB"
+        )
+
+    try:
+        contenido = _descargar(token, fila["file_id"])
+    except Exception as exc:  # noqa: BLE001 - un adjunto no debe tumbar el bot
+        return f"descarga falló: {type(exc).__name__}: {exc}"
+
+    vault = next((v for v in cfg.cargar().vaults if v.nombre == "general"), None)
+    if vault is None or not vault.presente:
+        return "el vault general no está en este equipo"
+
+    # Nombre y MIME vienen del mensaje: getFile no los conserva.
+    r = cap.guardar_adjunto(
+        vault.ruta,
+        fila.get("file_name") or "documento",
+        contenido,
+        mime=fila.get("mime_type") or "",
+    )
+    if not r.ok:
+        return f"no se guardó: {r.error}"
+    return f"guardado: {r.nombre} ({r.bytes_ / 1024:,.0f} KB) -> Bandeja/adjuntos/"
+
+
 def _capturar(texto: str) -> str:
     """Pasa un mensaje al módulo de captura. Devuelve la respuesta para el log.
 
@@ -232,6 +277,11 @@ def poll(token: str, conn: sqlite3.Connection, whitelist: set[int], dbpath: str)
                 aviso = _capturar(row_d["text"])
                 if aviso:
                     print(f"         {aviso}")
+
+            # Un documento se baja y se guarda. No se procesa todavía.
+            if is_new and row_d["kind"] == "document" and row_d["file_id"]:
+                aviso = _capturar_adjunto(token, row_d)
+                print(f"         {aviso}")
 
             # Guardar ocurrió antes. Sólo ahora se confirma.
             offset = uid + 1

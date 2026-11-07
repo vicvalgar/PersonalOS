@@ -241,3 +241,62 @@ def test_una_nota_no_toca_las_listas(vault):
     service.capturar(vault, "/nota Solo una nota")
     assert not (vault / "Bandeja" / "libros.md").exists()
     assert not (vault / "Bandeja" / "para-leer.md").exists()
+
+
+# --- Adjuntos: el PDF que llega por Telegram ---------------------------------
+
+def test_guarda_el_adjunto_en_su_carpeta(vault):
+    r = service.guardar_adjunto(vault, "Tema 3.pdf", b"%PDF-1.4 contenido", mime="application/pdf")
+    assert r.ok
+    assert r.ruta.parent.name == "adjuntos"
+    assert r.ruta.read_bytes() == b"%PDF-1.4 contenido"
+
+
+def test_el_adjunto_queda_registrado_en_la_lista(vault):
+    service.guardar_adjunto(vault, "Tema 3.pdf", b"x" * 2048, mime="application/pdf")
+    lista = (vault / service.LISTA_DOCUMENTOS).read_text(encoding="utf-8")
+    assert "Tema 3.pdf" in lista
+    assert "application/pdf" in lista
+
+
+def test_el_nombre_conserva_los_acentos(vault):
+    r = service.guardar_adjunto(vault, "Minería de Datos.pdf", b"x")
+    assert "Minería" in r.nombre
+
+
+def test_un_nombre_con_rutas_no_escapa_de_la_carpeta(vault):
+    r = service.guardar_adjunto(vault, "../../etc/passwd", b"x")
+    assert r.ruta.parent.name == "adjuntos"
+    assert ".." not in r.ruta.name
+
+
+def test_dos_adjuntos_con_el_mismo_nombre_no_se_pisan(vault):
+    r1 = service.guardar_adjunto(vault, "nota.pdf", b"primero")
+    r2 = service.guardar_adjunto(vault, "nota.pdf", b"segundo")
+    assert r1.ruta != r2.ruta
+    assert r1.ruta.read_bytes() == b"primero"
+    assert r2.ruta.read_bytes() == b"segundo"
+
+
+def test_sin_vault_el_adjunto_falla_con_motivo(tmp_path):
+    r = service.guardar_adjunto(tmp_path / "no-existe", "x.pdf", b"x")
+    assert not r.ok
+    assert "vault no está" in r.error
+
+
+def test_el_limite_de_telegram_esta_declarado():
+    assert service.LIMITE_TELEGRAM_MB == 20, "verificado en la documentación oficial"
+
+
+def test_listar_adjuntos_devuelve_lo_guardado(vault):
+    service.guardar_adjunto(vault, "a.pdf", b"x" * 100)
+    service.guardar_adjunto(vault, "b.pdf", b"y" * 200)
+    adjuntos = service.listar_adjuntos(vault)
+    assert len(adjuntos) == 2
+    assert {a["nombre"] for a in adjuntos} == {"a.pdf", "b.pdf"}
+
+
+def test_un_adjunto_no_toca_las_listas_de_captura(vault):
+    service.guardar_adjunto(vault, "x.pdf", b"x")
+    assert not (vault / "Bandeja" / "libros.md").exists()
+    assert not (vault / "Bandeja" / "para-leer.md").exists()

@@ -337,3 +337,91 @@ def listar_bandeja(raiz_vault: Path) -> dict:
 
     return {"libros": libros, "enlaces": enlaces, "notas": notas,
             "total": len(libros) + len(enlaces) + len(notas)}
+
+
+# --- Adjuntos ----------------------------------------------------------------
+
+CARPETA_ADJUNTOS = "Bandeja/adjuntos"
+LISTA_DOCUMENTOS = "Bandeja/documentos.md"
+LIMITE_TELEGRAM_MB = 20  # límite de descarga del bot (verificado en la doc oficial)
+
+CABECERA_DOCUMENTOS = """# Documentos recibidos
+
+Archivos que llegaron por Telegram y esperan revisión. Los ficheros viven en
+`Bandeja/adjuntos/`. El bot los guarda; no los procesa ni los indexa todavía.
+
+"""
+
+
+@dataclass(frozen=True)
+class Adjunto:
+    ok: bool
+    ruta: Path | None = None
+    error: str = ""
+    nombre: str = ""
+    bytes_: int = 0
+
+
+def _nombre_seguro(nombre: str, respaldo: str = "documento") -> str:
+    """Sin rutas ni caracteres peligrosos, pero conservando los acentos.
+
+    `Path(...).name` corta cualquier `../`, y el resto quita lo que rompe el
+    sistema de archivos sin destrozar el nombre que el usuario reconoce.
+    """
+    base = Path(nombre or respaldo).name
+    limpio = re.sub(r"[^\w.\- ]+", "", base, flags=re.UNICODE)
+    limpio = re.sub(r"\s+", " ", limpio).strip(" .-")
+    return limpio[:80] or respaldo
+
+
+def guardar_adjunto(
+    raiz_vault: Path,
+    nombre: str,
+    contenido: bytes,
+    *,
+    cuando: date | None = None,
+    mime: str = "",
+) -> Adjunto:
+    """Guarda un archivo recibido. No lo procesa: cuarentena, no ingestión.
+
+    El nombre y el tipo vienen del **mensaje**, no de `getFile`, que no los
+    conserva (verificado en la documentación de Telegram).
+    """
+    cuando = cuando or date.today()
+    if not raiz_vault.is_dir():
+        return Adjunto(ok=False, error=f"el vault no está en este equipo: {raiz_vault}")
+
+    nombre_limpio = _nombre_seguro(nombre)
+    carpeta = raiz_vault / CARPETA_ADJUNTOS
+    carpeta.mkdir(parents=True, exist_ok=True)
+
+    destino = carpeta / nombre_limpio
+    if destino.exists():
+        destino = carpeta / f"{cuando.isoformat()}-{nombre_limpio}"
+
+    destino.write_bytes(contenido)
+
+    lista = raiz_vault / LISTA_DOCUMENTOS
+    nuevo = not lista.is_file()
+    with lista.open("a", encoding="utf-8", newline="\n") as fh:
+        if nuevo:
+            fh.write(CABECERA_DOCUMENTOS)
+        kb = len(contenido) / 1024
+        extra = f" · {mime}" if mime else ""
+        fh.write(
+            f"- **{nombre_limpio}** · {cuando.isoformat()} · "
+            f"{kb:,.0f} KB{extra} · `{CARPETA_ADJUNTOS}/{destino.name}`\n"
+        )
+
+    return Adjunto(ok=True, ruta=destino, nombre=nombre_limpio, bytes_=len(contenido))
+
+
+def listar_adjuntos(raiz_vault: Path) -> list[dict]:
+    carpeta = raiz_vault / CARPETA_ADJUNTOS
+    if not carpeta.is_dir():
+        return []
+    return [
+        {"nombre": f.name, "bytes": f.stat().st_size}
+        for f in sorted(carpeta.iterdir(), reverse=True)
+        if f.is_file()
+    ]
