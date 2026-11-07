@@ -16,11 +16,19 @@ Prioriza lo que da valor diario (máster) y lo que enseña (diseñar proyectos):
 | --- | --- | --- |
 | **F0** · 1–2 sem | Repo, ADR 001, entorno, experimentos T1, T2 (en segundo plano), L1, M1, P1, S1, UI1, D1 | Informe de experimentos y decisiones cerradas |
 | **F1** · 3–5 sem | Core, **sistema de tokens de UI**, **router de proveedores**, Telegram + captura, backups + simulacro | Auditoría, hito de salida de la Fase 1 de la auditoría |
-| **F2** · 3–4 sem | **Knowledge + Study** sobre el vault del máster | Pregunta a una asignatura con citas literales verificables |
+| **F2** · 1 sem | **Clima** de Espartinas (Sevilla): previsión a 7 días, lluvia, viento | El dashboard abre con el tiempo de hoy y la semana |
 | **F3** · 2–3 sem | **Project Designer** (piloto: búsqueda de prácticas) | Idea → diagrama renderizado → paquete de proyecto |
 | **F4** · 3–4 sem | **Finance** personal + **Markets: dashboard** | Posiciones visibles y gastos registrados |
 | **F5** · 2 sem | **TradingAgents** aislado | Un informe generado con coste medido |
 | **F6+** | Reader + TTS, Fitness, resto | — |
+
+### Diferido sin fecha
+
+| Módulo | Motivo |
+| --- | --- |
+| **Knowledge + Study** | NotebookLM ofrece hoy mejor calidad de estudio de la que alcanzaríamos en semanas. Queda como implementación futura posible. El set de evaluación de 20 casos y las plantillas quedan en el repo para cuando se retome |
+| **Noticias** | Apartado de noticias interesantes. Depende de que Reader funcione |
+| **U1 · Understand-Anything** | Grafo de conocimiento sobre el vault y sobre repos. No es el motor de Study (adenda D). Experimento de 0,5 d, pendiente |
 
 El MVP de la auditoría (Core + Telegram + captura + Finance) sigue siendo válido; la Opción B solo adelanta Study y Designer y retrasa Finance.
 

@@ -37,7 +37,10 @@ Cada entrada tiene una **propuesta por defecto**. Mientras el usuario no decida,
 | **D9** | Inferencia remota en la LAN: el portátil usa la GPU del PC cuando está en la red de casa, con clave de API, lista blanca de redes y fallback al modelo local. `private` pasa a significar «no sale de los dispositivos del usuario» | 2026-11-06 | `docs/adr/007-inferencia-remota-lan.md` |
 | **Q12** | Se mantiene `-c 262144`. M1b lo validó: carga en 8 s, `n_ctx_slot = 262144` real, sin errores. Margen de VRAM ~1 GiB | 2026-11-06 | `docs/experimentos/M1b-contexto-grande-y-mistral.md` |
 | **Q14** | Vault del máster a `internal`; `TFM/` en `private`. La clasificación pasa a declararse por carpeta, con herencia para notas sin frontmatter y fallo cerrado en carpetas no declaradas | 2026-11-06 | `vaults.yaml`, `docs/adr/005-registro-de-vaults.md` (enmienda) |
-| **Q5** | Study se construye como **módulo nativo (S-A)** sobre el RAG de Knowledge. Open Notebook descartado: exige Docker y SurrealDB, no cabe en la VRAM medida y sus citas citan el documento, no el pasaje | 2026-11-06 | `docs/experimentos/S1-open-notebook.md` |
+| **Q5** | **Study y Knowledge diferidos sin fecha.** NotebookLM cubre hoy el estudio con mejor calidad de la que alcanzaríamos en semanas. Queda como implementación futura posible. El set de evaluación y las plantillas se conservan | 2026-11-06 | `docs/experimentos/S1-open-notebook.md` |
+| **D10** | **F2 pasa a ser el módulo de Clima** de Espartinas (Sevilla): previsión a 7 días, lluvia y viento. Reemplaza a Study como módulo de valor diario | 2026-11-06 | `06_ROADMAP_Y_BACKLOG.md` |
+| **D11** | **Reader** (TTS de artículos y noticias) y **Reader IA** (comprensión de papers con Understand-Anything) son dos cosas distintas. El primero es F6+; el segundo es el experimento U1, 0,5 d | 2026-11-06 | `06_ROADMAP_Y_BACKLOG.md` |
+| **D12** | **Noticias** queda como apartado futuro, dependiente de que Reader funcione | 2026-11-06 | `06_ROADMAP_Y_BACKLOG.md` |
 
 ## Supuestos en vigor
 
