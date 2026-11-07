@@ -12,13 +12,15 @@ from typing import Callable
 
 from core.module import Modulo, validar
 
+from .capture.module import Captura
 from .weather.module import Clima
 
 
-def construir(conn_provider: Callable[[], object]) -> list[Modulo]:
+def construir(conn_provider: Callable[[], object], config=None) -> list[Modulo]:
     """Devuelve los módulos activos, ya validados."""
     candidatos: list[Modulo] = [
         Clima(conn_provider),
+        Captura(config.vaults if config else ()),
     ]
 
     activos: list[Modulo] = []

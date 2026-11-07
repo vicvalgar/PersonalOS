@@ -33,7 +33,7 @@ def abrir_conexion():
     return db.conectar(RUTA_DB)
 
 
-modulos = registry.construir(abrir_conexion)
+modulos = registry.construir(abrir_conexion, config)
 
 # Las tablas del router son de un servicio del core, no de un módulo: el log de
 # llamadas externas tiene que existir aunque no haya ningún módulo que lo use.

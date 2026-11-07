@@ -154,6 +154,28 @@ def store(conn: sqlite3.Connection, row: dict, raw: dict) -> bool:
         return False
 
 
+def _capturar(texto: str) -> str:
+    """Pasa un mensaje al módulo de captura. Devuelve la respuesta para el log.
+
+    Sin LLM: reconocer `/libro` y escribir una línea no necesita modelo.
+    """
+    try:
+        from core import config as cfg
+        from modules.capture.module import Captura
+
+        modulo = Captura(cfg.cargar().vaults)
+        if not modulo.queries()["es_comando"](texto):
+            return ""
+        r = modulo.capturar(texto)
+        if not r.ok:
+            return f"captura falló: {r.error}"
+        if r.duplicado:
+            return f"ya estaba: {r.entrada.titulo}"
+        return f"capturado: {r.entrada.titulo} -> {r.ruta.name}"
+    except Exception as exc:  # noqa: BLE001 - una captura no debe tumbar el bot
+        return f"captura error: {type(exc).__name__}: {exc}"
+
+
 def poll(token: str, conn: sqlite3.Connection, whitelist: set[int], dbpath: str) -> None:
     offset = None
     # Reanudar desde el último update_id guardado: así el reinicio no reprocesa.
@@ -197,6 +219,12 @@ def poll(token: str, conn: sqlite3.Connection, whitelist: set[int], dbpath: str)
             tag = "nuevo" if is_new else "DUPLICADO (ignorado)"
             print(f"  [{uid}] {tag} {row_d['kind']} de user={sender} "
                   f"file={row_d['file_name']} size={row_d['file_size']}")
+
+            # Si es un comando de captura, va al vault además de a la base.
+            if is_new and row_d["kind"] == "text" and row_d["text"]:
+                aviso = _capturar(row_d["text"])
+                if aviso:
+                    print(f"         {aviso}")
 
             # Guardar ocurrió antes. Sólo ahora se confirma.
             offset = uid + 1
