@@ -154,24 +154,68 @@
   </div>
 {% endif %}
 
+<h2>Categorías</h2>
+{% if not datos.categorias %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay categorías</strong>
+      Mientras no crees una, el desplegable de movimientos sólo ofrece «Sin categoría».
+    </div>
+  </div>
+{% endif %}
+
+<form class="card formulario" data-api="/api/finance/categorias">
+  <div class="dos">
+    <label>Nombre
+      <input name="nombre" required placeholder="Comida">
+    </label>
+    <label>Tipo
+      <select name="tipo">
+        <option value="gasto">Gasto</option>
+        <option value="ingreso">Ingreso</option>
+      </select>
+    </label>
+  </div>
+  <div class="acciones">
+    <button type="submit" class="btn primary">Crear categoría</button>
+    <span class="meta" role="status"></span>
+  </div>
+</form>
+
 <h2>Resumen del mes <span class="cuenta">{{ datos.periodo }}</span></h2>
-<div class="card">
-  <div class="fila">
-    <span class="dia">Ingresos</span>
-    <span class="desc">lo que entró este mes</span>
-    <span class="temp">{{ datos.totales.ingresos|dinero }}</span>
+{% if datos.totales %}
+  {% for moneda, total in datos.totales.items() %}
+    <div class="card">
+      <div class="fila cabecera">
+        <span class="dia">Resumen</span>
+        <span class="desc">no se suma con otras monedas</span>
+        <span class="temp">{{ moneda }}</span>
+      </div>
+      <div class="fila">
+        <span class="dia">Ingresos</span>
+        <span class="desc">lo que entró este mes</span>
+        <span class="temp">{{ total.ingresos|dinero(moneda) }}</span>
+      </div>
+      <div class="fila">
+        <span class="dia">Gastos</span>
+        <span class="desc">lo que salió este mes</span>
+        <span class="temp">{{ total.gastos|dinero(moneda) }}</span>
+      </div>
+      <div class="fila total">
+        <span class="dia">Neto</span>
+        <span class="desc">ingresos menos gastos</span>
+        <span class="temp">{{ total.neto|dinero(moneda) }}</span>
+      </div>
+    </div>
+  {% endfor %}
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay nada que sumar este mes</strong>
+      Registrá un movimiento arriba y el resumen aparece separado por moneda.
+    </div>
   </div>
-  <div class="fila">
-    <span class="dia">Gastos</span>
-    <span class="desc">lo que salió este mes</span>
-    <span class="temp">{{ datos.totales.gastos|dinero }}</span>
-  </div>
-  <div class="fila total">
-    <span class="dia">Neto</span>
-    <span class="desc">ingresos menos gastos</span>
-    <span class="temp">{{ datos.totales.neto|dinero }}</span>
-  </div>
-</div>
+{% endif %}
 
 <h2>Compartido</h2>
 <p class="sub">

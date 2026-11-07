@@ -52,6 +52,20 @@ def cliente(tmp_path, monkeypatch):
         yield c
 
 
+def _desplegable_categorias(html: str) -> str:
+    """El trozo de HTML del desplegable de categoría del formulario de movimientos."""
+    encontrado = re.search(r'<select name="categoria_id">(.*?)</select>', html, re.S)
+    assert encontrado, "la página no tiene el desplegable de categoría"
+    return encontrado.group(1)
+
+
+def _resumen(html: str) -> str:
+    """El trozo de HTML del resumen del mes, sin la sección siguiente."""
+    encontrado = re.search(r"<h2>Resumen del mes.*?(?=<h2>Compartido)", html, re.S)
+    assert encontrado, "la página no tiene el resumen del mes"
+    return encontrado.group(0)
+
+
 def _pendiente(html: str, nombre: str) -> str:
     """El pendiente que la página muestra para un miembro del grupo."""
     encontrado = re.search(
@@ -137,6 +151,70 @@ def test_un_error_de_dominio_devuelve_400_y_no_cambia_nada(cliente):
     despues = cliente.get("/modulo/finance").text
     assert despues == antes, "un error de dominio no puede dejar rastro en la página"
     assert "Traceback" not in despues
+
+
+# --- Categorías --------------------------------------------------------------
+
+
+def test_crear_una_categoria_la_deja_en_el_desplegable(cliente):
+    # El desplegable vive en el formulario de movimientos, que pide una cuenta.
+    cliente.post("/api/finance/cuentas", json={"nombre": "Nómina"})
+
+    antes = cliente.get("/modulo/finance").text
+    assert "Todavía no hay categorías" in antes
+    assert "Comida" not in _desplegable_categorias(antes)
+
+    r = cliente.post("/api/finance/categorias", json={"nombre": "Comida", "tipo": "gasto"})
+
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is True
+
+    html = cliente.get("/modulo/finance").text
+    desplegable = _desplegable_categorias(html)
+    assert f'value="{r.json()["id"]}">Comida</option>' in desplegable
+    assert "Todavía no hay categorías" not in html
+
+
+def test_una_categoria_sin_nombre_devuelve_400_y_no_cambia_nada(cliente):
+    antes = cliente.get("/modulo/finance").text
+
+    r = cliente.post("/api/finance/categorias", json={"nombre": "   ", "tipo": "gasto"})
+
+    assert r.status_code == 400
+    assert r.json()["ok"] is False
+    assert "nombre" in r.json()["error"]
+
+    despues = cliente.get("/modulo/finance").text
+    assert despues == antes, "un error de dominio no puede dejar rastro en la página"
+    assert "Todavía no hay categorías" in despues
+    assert "Traceback" not in despues
+
+
+# --- Resumen del mes ---------------------------------------------------------
+
+
+def test_el_resumen_del_mes_muestra_una_linea_por_moneda(cliente):
+    euros = cliente.post(
+        "/api/finance/cuentas", json={"nombre": "Nómina", "moneda": "EUR"}
+    ).json()["id"]
+    dolares = cliente.post(
+        "/api/finance/cuentas", json={"nombre": "Viaje", "moneda": "USD"}
+    ).json()["id"]
+    cliente.post(
+        "/api/finance/movimientos",
+        json={"cuenta_id": euros, "fecha": HOY, "tipo": "ingreso", "importe": "1000"},
+    )
+    cliente.post(
+        "/api/finance/movimientos",
+        json={"cuenta_id": dolares, "fecha": HOY, "tipo": "gasto", "importe": "50"},
+    )
+
+    resumen = _resumen(cliente.get("/modulo/finance").text)
+
+    assert "1000,00 €" in resumen, "el ingreso en euros va en su línea"
+    assert "50,00 USD" in resumen, "el gasto en dólares va en la suya"
+    assert "950,00" not in resumen, "las dos monedas no se restan entre sí"
+    assert "1050,00" not in resumen, "las dos monedas no se suman entre sí"
 
 
 # --- Compartido: el caso de aceptación del módulo (S10) ----------------------

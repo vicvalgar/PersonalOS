@@ -582,16 +582,36 @@ def total_por_categoria(conn, periodo: str) -> dict[str, int]:
     return {fila["categoria"]: fila["total"] for fila in filas}
 
 
-def total_mes(conn, periodo: str) -> dict[str, int]:
-    fila = conn.execute(
-        """SELECT COALESCE(SUM(CASE tipo WHEN 'ingreso' THEN importe ELSE 0 END), 0) AS ingresos,
+def total_mes(conn, periodo: str) -> dict[str, dict[str, int]]:
+    """Ingresos, gastos y neto del mes, una entrada por moneda.
+
+    Las monedas **no se suman**. Este módulo no convierte: las tasas de cambio
+    viven en Markets y ADR 003 prohíbe los imports cruzados, así que sumar 100
+    EUR con 100 USD daría un número que no es dinero de ninguna de las dos. Cada
+    divisa vuelve en su propia entrada, con las mismas claves de siempre, y quien
+    muestre el total decide si las enseña por separado o no las enseña.
+
+    Un mes sin movimientos devuelve un diccionario vacío: no hay ninguna moneda
+    de la que decir nada.
+    """
+    filas = conn.execute(
+        """SELECT moneda,
+                  COALESCE(SUM(CASE tipo WHEN 'ingreso' THEN importe ELSE 0 END), 0) AS ingresos,
                   COALESCE(SUM(CASE tipo WHEN 'gasto'   THEN importe ELSE 0 END), 0) AS gastos
            FROM finance_transaccion
-           WHERE deleted_at IS NULL AND substr(fecha, 1, 7) = ?""",
+           WHERE deleted_at IS NULL AND substr(fecha, 1, 7) = ?
+           GROUP BY moneda
+           ORDER BY moneda""",
         (periodo,),
-    ).fetchone()
-    ingresos, gastos = fila["ingresos"], fila["gastos"]
-    return {"ingresos": ingresos, "gastos": gastos, "neto": ingresos - gastos}
+    ).fetchall()
+    return {
+        fila["moneda"]: {
+            "ingresos": fila["ingresos"],
+            "gastos": fila["gastos"],
+            "neto": fila["ingresos"] - fila["gastos"],
+        }
+        for fila in filas
+    }
 
 
 def borrar_transaccion(conn, transaccion_id: str) -> bool:

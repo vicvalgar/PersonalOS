@@ -396,6 +396,21 @@ def api_finance_cuenta(cuerpo: dict = Body(...)):
     return _accion_finance(accion)
 
 
+@app.post("/api/finance/categorias")
+def api_finance_categoria(cuerpo: dict = Body(...)):
+    """Alta de categoría: sin ella el desplegable de movimientos sólo ofrece «sin categoría»."""
+    if _modulo_finance() is None:
+        return {"ok": False, "error": "módulo no disponible"}
+
+    def accion(conn):
+        ident = fin.crear_categoria(
+            conn, _campo(cuerpo, "nombre"), _campo(cuerpo, "tipo", "gasto")
+        )
+        return {"id": ident}
+
+    return _accion_finance(accion)
+
+
 @app.post("/api/finance/movimientos")
 def api_finance_movimiento(cuerpo: dict = Body(...)):
     if _modulo_finance() is None:

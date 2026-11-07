@@ -191,10 +191,26 @@ def test_el_total_del_mes_separa_gastos_e_ingresos(conn, cuenta):
     s.registrar(conn, cuenta, "2026-11-01", "ingreso", "2000")
     s.registrar(conn, cuenta, "2026-11-02", "gasto", "500")
 
-    total = s.total_mes(conn, "2026-11")
-    assert total["ingresos"] == 200000
-    assert total["gastos"] == 50000
-    assert total["neto"] == 150000
+    totales = s.total_mes(conn, "2026-11")
+    assert set(totales) == {"EUR"}, "un mes de una sola moneda devuelve una sola entrada"
+    assert totales["EUR"]["ingresos"] == 200000
+    assert totales["EUR"]["gastos"] == 50000
+    assert totales["EUR"]["neto"] == 150000
+
+
+def test_el_total_del_mes_no_junta_monedas_distintas(conn):
+    """Dos divisas son dos líneas: sumarlas daría un número que no es dinero."""
+    euros = s.crear_cuenta(conn, "Nómina", moneda="EUR")
+    dolares = s.crear_cuenta(conn, "Viaje", moneda="USD")
+    s.registrar(conn, euros, "2026-11-01", "ingreso", "1000")
+    s.registrar(conn, euros, "2026-11-02", "gasto", "200")
+    s.registrar(conn, dolares, "2026-11-03", "gasto", "50")
+
+    totales = s.total_mes(conn, "2026-11")
+
+    assert set(totales) == {"EUR", "USD"}
+    assert totales["EUR"] == {"ingresos": 100000, "gastos": 20000, "neto": 80000}
+    assert totales["USD"] == {"ingresos": 0, "gastos": 5000, "neto": -5000}
 
 
 # --- Borrado -----------------------------------------------------------------
