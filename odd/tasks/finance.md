@@ -58,7 +58,7 @@ S11. Dinero e idempotencia se prueban por tabla y por propiedades. ADR 004:
 | T5 | UI web `/modulo/finance`: alta de gasto, saldos y pendientes | S3, S8 | worker | 4e75e99 |
 | T5b | Traducir `IntegrityError` a `ErrorFinanzas` en el servicio | S11 | inline | 2668348 |
 | T5c | Alta de categorías desde la página y resumen del mes por moneda | S1, S3, S11 | worker | d957dca |
-| T6 | Telegram `/gasto` con confirmación mínima, sin saldos ni historiales | S8 | inline | — |
+| T6 | Telegram `/gasto` con confirmación mínima, sin saldos ni historiales | S8 | worker | 05ddb0f |
 | T7 | Presupuesto por categoría | S5 | inline | — |
 
 ## Log
@@ -83,6 +83,23 @@ L6. Hallazgo de T5, 2026-11-07. El arranque de `app.py` hacía
     sobre la base toda su vida, y en Windows eso impide borrar el archivo. Se
     cambió a `conexion()`, que sí cierra. Lo encontró el worker porque el test no
     podía limpiar su base temporal.
+
+L9. Decisión de arquitectura para T6, 2026-11-07. El bot es de Captura y
+    `/gasto` escribe en Finance, así que había que elegir por dónde cruzar sin
+    violar ADR 003. La costura es `scripts/t1_telegram.py`: es un **punto de
+    composición**, no un módulo, y ya importa `modules.capture.module.Captura`
+    directamente. Finance expone el handler en `commands()` bajo `"gasto"`, así
+    que el cableado pasa por el contrato `Modulo` y ningún módulo conoce al otro.
+    `_destino_de` es una función pura que decide el despacho, y es lo que se
+    prueba sin red.
+
+L10. Consecuencia de privacidad de T6, 2026-11-07. Registrar gastos por Telegram
+    significa que **los importes viajan a los servidores de Telegram**. La
+    auditoría §8 lo autoriza expresamente y limita la respuesta a confirmaciones
+    mínimas, pero conviene tenerlo escrito: la clasificación `private` de Finance
+    vale para los proveedores de IA, no para el transporte del bot. Si algún día
+    molesta, la salida es la que la propia auditoría nombra: Finance se queda en
+    la web y el bot sólo manda avisos.
 
 L8. Cierre de los huecos de L7, 2026-11-07. Alta de categorías desde la página
     (formulario + `POST /api/finance/categorias`, y el desplegable de movimientos
