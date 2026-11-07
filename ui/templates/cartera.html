@@ -82,6 +82,14 @@
   {% set sin_ticker = datos.posiciones | rejectattr('instrumento', 'in', datos.mapeos) | list %}
   {% if sin_ticker %}
     <h2>Asignar ticker</h2>
+    <p class="sub">
+      El ticker es el código con el que Yahoo conoce ese instrumento. Lleva el
+      sufijo del mercado donde cotiza: <code>IWDA.AS</code> cotiza en Ámsterdam,
+      <code>VWCE.DE</code> en Xetra, <code>BTC-USD</code> es bitcoin en dólares.
+      Si no lo sabes, búscalo en Yahoo Finance y copia el símbolo tal cual. Si el
+      que escribes no existe, el aviso de arriba te sugiere los parecidos que ya
+      funcionan en tu cartera.
+    </p>
     <div class="card formulario">
       {% for p in sin_ticker %}
         <div class="dos">
