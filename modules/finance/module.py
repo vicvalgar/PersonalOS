@@ -43,12 +43,16 @@ class Finance(ModuloBase):
     def commands(self):
         """Escrituras idempotentes, por el contrato del ADR 003.
 
-        `gasto` es el `/gasto` de Telegram (S8): registra un gasto y devuelve la
-        confirmación mínima. El adaptador no conoce ni HTTP ni tokens, así que
-        el bot lo llama por aquí y no por una función privada.
+        `gasto` es el `/gasto` de Telegram (S8) y `debe` el `/debe` (S12): los dos
+        registran y devuelven la confirmación mínima. El adaptador no conoce ni
+        HTTP ni tokens, así que el bot los llama por aquí y no por una función
+        privada.
         """
 
         def gasto(texto: str, update_id: int | None = None) -> str | None:
             return telegram.manejar(self._conn_provider(), texto, update_id=update_id)
 
-        return {"gasto": gasto}
+        def debe(texto: str, update_id: int | None = None) -> str | None:
+            return telegram.manejar_debe(self._conn_provider(), texto, update_id=update_id)
+
+        return {"gasto": gasto, "debe": debe}

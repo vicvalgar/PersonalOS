@@ -236,3 +236,90 @@ def test_el_modulo_expone_el_comando_bajo_la_clave_gasto(conn, cuenta):
     gasto = modulo.commands()["gasto"]
     assert gasto("/gasto 12,34", update_id=20) == "registrado: 12,34 €"
     assert len(s.transacciones(conn)) == 1
+
+
+# --- /debe: deudas personales (S12) ------------------------------------------
+#
+# Una deuda personal es un préstamo, no un gasto compartido: no hay grupo ni
+# reparto y no hace falta ninguna cuenta. El adaptador sólo apunta y confirma.
+
+def test_el_debe_sin_concepto_confirma_solo_el_importe(conn):
+    respuesta = tg.manejar_debe(conn, "/debe Abraham 7,5", update_id=21)
+
+    assert respuesta == "apuntado: Abraham te debe 7,50 €"
+    (deuda,) = s.deudas(conn)
+    assert deuda.concepto == ""
+
+
+def test_el_concepto_libre_conserva_las_palabras(conn):
+    tg.manejar_debe(conn, "/debe Abraham 7,5 cena del sábado", update_id=22)
+
+    assert s.deudas(conn)[0].concepto == "cena del sábado"
+
+
+def test_dos_update_id_distintos_son_dos_deudas(conn):
+    tg.manejar_debe(conn, "/debe Abraham 7,5 Tabanco", update_id=23)
+    tg.manejar_debe(conn, "/debe Abraham 7,5 Tabanco", update_id=24)
+
+    assert len(s.deudas(conn)) == 2
+
+
+def test_un_importe_invalido_no_apunta_nada_y_responde_el_error(conn):
+    respuesta = tg.manejar_debe(conn, "/debe Abraham siete", update_id=25)
+
+    assert respuesta == "importe no válido: 'siete'. Se espera algo como '12,34' o 1234"
+    assert s.deudas(conn) == []
+
+
+def test_un_importe_negativo_no_se_apunta(conn):
+    respuesta = tg.manejar_debe(conn, "/debe Abraham -5", update_id=26)
+
+    assert respuesta == "el importe tiene que ser mayor que cero, no -500"
+    assert s.deudas(conn) == []
+
+
+def test_un_debe_sin_importe_explica_el_uso(conn):
+    respuesta = tg.manejar_debe(conn, "/debe Abraham", update_id=27)
+
+    assert respuesta == tg.USO_DEBE
+    assert s.deudas(conn) == []
+
+
+def test_el_debe_no_lo_atiende_el_manejador_de_gasto(conn):
+    assert tg.es_gasto("/debe Abraham 7,5") is False
+    assert tg.manejar(conn, "/debe Abraham 7,5", update_id=28) is None
+    assert s.deudas(conn) == []
+    assert s.transacciones(conn) == []
+
+
+def test_un_mensaje_que_no_es_debe_no_lo_atiende_el_debe(conn):
+    assert tg.manejar_debe(conn, "/gasto 12,34", update_id=29) is None
+    assert tg.manejar_debe(conn, "hola", update_id=30) is None
+    assert s.deudas(conn) == []
+
+
+def test_el_comando_debe_no_choca_con_los_de_captura():
+    from modules.capture import service as cap
+
+    assert cap.es_comando("/debe Abraham 7,5") is False
+    assert tg.es_debe("/debe Abraham 7,5") is True
+    assert tg.es_debe("/debes Abraham 7,5") is False
+
+
+def test_el_envio_manda_los_debe_a_finance():
+    assert t1_telegram._destino_de("/debe Abraham 7,5 Tabanco") == "finance"
+    assert t1_telegram._destino_de("/gasto 12,34") == "finance"
+    assert t1_telegram._destino_de("/libro Rayuela") == "captura"
+    assert t1_telegram._destino_de("hola") == "captura"
+
+
+def test_el_modulo_expone_el_comando_bajo_la_clave_debe(conn):
+    from modules.finance.module import Finance
+
+    modulo = Finance(lambda: conn)
+
+    debe = modulo.commands()["debe"]
+    assert debe("/debe Abraham 7,5 Tabanco", update_id=31) == (
+        "apuntado: Abraham te debe 7,50 € — Tabanco"
+    )
+    assert len(s.deudas(conn)) == 1

@@ -217,6 +217,109 @@
   </div>
 {% endif %}
 
+<h2>Deudas</h2>
+<p class="sub">
+  Una deuda personal es un préstamo, no un gasto compartido: pagaste por otra
+  persona y te debe el importe entero. No hay grupo, no hay reparto y no toca los
+  saldos de «Compartido».
+</p>
+
+<form class="card formulario" data-api="/api/finance/deudas">
+  <div class="dos">
+    <label>Persona
+      <input name="persona" required placeholder="Abraham">
+    </label>
+    <label>Importe
+      <input name="importe" required placeholder="7,50" inputmode="decimal">
+    </label>
+  </div>
+
+  <div class="dos">
+    <label>Concepto
+      <input name="concepto" placeholder="Tabanco">
+    </label>
+    <label>Fecha
+      <input name="fecha" type="date" required>
+    </label>
+  </div>
+
+  <div class="acciones">
+    <button type="submit" class="btn primary">Apuntar deuda</button>
+    <span class="meta" role="status"></span>
+  </div>
+</form>
+
+{% if datos.por_cobrar %}
+  <div class="card">
+    <div class="fila cabecera">
+      <span class="dia">Por cobrar</span>
+      <span class="desc">no se suma con otras monedas</span>
+      <span class="temp">Total</span>
+    </div>
+    {% for moneda, total in datos.por_cobrar.items() %}
+      <div class="fila">
+        <span class="dia">{{ moneda }}</span>
+        <span class="desc">pendiente de cobro</span>
+        <span class="temp">{{ total|dinero(moneda) }}</span>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+{% if datos.deudas_por_persona %}
+  {% for grupo in datos.deudas_por_persona %}
+    <div class="card" data-persona="{{ grupo.deudor.persona }}">
+      <div class="fila cabecera">
+        <span class="dia">{{ grupo.deudor.persona }}</span>
+        <span class="desc">
+          {{ grupo.deudor.cuantas }} deuda(s) sin cobrar · {{ grupo.deudor.moneda }}
+        </span>
+        <span class="temp">Subtotal {{ grupo.deudor.total|dinero(grupo.deudor.moneda) }}</span>
+      </div>
+      {% for d in grupo.deudas %}
+        <div class="fila" data-deuda="{{ d.id }}">
+          <span class="dia">{{ d.fecha }}</span>
+          <span class="desc">{{ d.concepto or 'sin concepto' }}</span>
+          <span class="temp">
+            {{ d.importe|dinero(d.moneda) }}
+            <button type="button" class="btn" data-api="/api/finance/deudas/saldar"
+                    data-id="{{ d.id }}">saldar</button>
+            <button type="button" class="btn" data-api="/api/finance/deudas/borrar"
+                    data-id="{{ d.id }}">quitar</button>
+          </span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>No hay deudas pendientes</strong>
+      Cuando pagues por otra persona, apuntala arriba: te debe el importe entero y
+      no hay nada que repartir.
+    </div>
+  </div>
+{% endif %}
+
+{% if datos.saldadas %}
+  <div class="card">
+    <div class="fila cabecera">
+      <span class="dia">Saldadas</span>
+      <span class="desc">ya cobradas: no cuentan en lo que te deben</span>
+      <span class="temp">Importe</span>
+    </div>
+    {% for d in datos.saldadas %}
+      <div class="fila" data-deuda-saldada="{{ d.id }}">
+        <span class="dia">{{ d.fecha }}</span>
+        <span class="desc">
+          {{ d.persona }}{% if d.concepto %} · {{ d.concepto }}{% endif %} · saldada
+        </span>
+        <span class="temp">{{ d.importe|dinero(d.moneda) }}</span>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+
 <h2>Compartido</h2>
 <p class="sub">
   El reparto es a partes iguales y los céntimos que sobran van por mayor resto.
@@ -443,6 +546,27 @@ document.querySelectorAll('form[data-api]').forEach(form => {
       setTimeout(() => location.reload(), 400);
     } catch (err) {
       estado.textContent = 'error de red';
+    }
+  });
+});
+
+// Botones de una fila (saldar y quitar una deuda): no hay formulario que enviar,
+// así que el cuerpo es sólo el id de la fila.
+document.querySelectorAll('button[data-api]').forEach(boton => {
+  boton.addEventListener('click', async () => {
+    boton.disabled = true;
+    try {
+      const r = await fetch(boton.dataset.api, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: boton.dataset.id }),
+      });
+      const j = await r.json();
+      if (!r.ok || !j.ok) { alert(j.error || 'no se pudo guardar'); boton.disabled = false; return; }
+      location.reload();
+    } catch (err) {
+      alert('error de red');
+      boton.disabled = false;
     }
   });
 });

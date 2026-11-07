@@ -295,3 +295,157 @@ def test_el_caso_de_120_30_90_de_la_auditoria_se_ve_en_la_pagina(cliente):
     html = cliente.get("/modulo/finance").text
     assert _pendiente(html, "Ana") == "0,00 €"
     assert _pendiente(html, "Luis") == "0,00 €"
+
+
+# --- Deudas personales (S12, S13) --------------------------------------------
+#
+# Una deuda personal es un préstamo, no un gasto compartido: el formulario no
+# pide grupo ni miembros, y la tabla agrupa por persona con su subtotal.
+# Saldar y quitar son acciones distintas: la saldada sigue visible, la quitada
+# desaparece porque se cargó mal.
+
+def _seccion_deudas(html: str) -> str:
+    """El trozo de HTML de la sección de deudas, sin la sección siguiente."""
+    encontrado = re.search(r"<h2>Deudas.*?(?=<h2>Compartido)", html, re.S)
+    assert encontrado, "la página no tiene la sección de deudas"
+    return encontrado.group(0)
+
+
+def _subtotal_deudas(html: str, persona: str) -> str:
+    """El subtotal que la página muestra para una persona deudora."""
+    encontrado = re.search(
+        r'data-persona="' + re.escape(persona) + r'">.*?Subtotal ([^<]+)</span>',
+        html,
+        re.S,
+    )
+    assert encontrado, f"la página no muestra el subtotal de {persona}"
+    return encontrado.group(1).strip()
+
+
+def _apuntar_deuda(cliente, persona="Abraham", importe="7,5", concepto="Tabanco", **extra):
+    return cliente.post(
+        "/api/finance/deudas",
+        json={"persona": persona, "importe": importe, "concepto": concepto, "fecha": HOY, **extra},
+    )
+
+
+def test_la_seccion_de_deudas_tiene_su_formulario_y_su_estado_vacio(cliente):
+    seccion = _seccion_deudas(cliente.get("/modulo/finance").text)
+
+    assert "No hay deudas pendientes" in seccion
+    assert 'data-api="/api/finance/deudas"' in seccion
+    for campo in ("persona", "importe", "concepto", "fecha"):
+        assert f'name="{campo}"' in seccion, f"el formulario de deudas no pide {campo}"
+
+
+def test_una_deuda_apuntada_aparece_con_su_persona_y_su_importe(cliente):
+    r = _apuntar_deuda(cliente)
+
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is True
+
+    seccion = _seccion_deudas(cliente.get("/modulo/finance").text)
+    assert "Abraham" in seccion
+    assert "Tabanco" in seccion
+    assert "7,50 €" in seccion
+    assert "No hay deudas pendientes" not in seccion
+
+
+def test_dos_deudas_de_la_misma_persona_se_agrupan_con_su_subtotal(cliente):
+    _apuntar_deuda(cliente, importe="7,5", concepto="Tabanco")
+    _apuntar_deuda(cliente, importe="12", concepto="Cena")
+
+    html = cliente.get("/modulo/finance").text
+    seccion = _seccion_deudas(html)
+
+    assert _subtotal_deudas(html, "Abraham") == "19,50 €"
+    assert seccion.count('data-deuda="') == 2, "una fila por deuda, no por persona"
+
+
+def test_saldar_la_deuda_la_saca_de_pendientes_y_la_deja_en_saldadas(cliente):
+    ident = _apuntar_deuda(cliente).json()["id"]
+
+    r = cliente.post("/api/finance/deudas/saldar", json={"id": ident})
+
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is True
+
+    html = cliente.get("/modulo/finance").text
+    assert "No hay deudas pendientes" in _seccion_deudas(html)
+    assert f'data-deuda-saldada="{ident}"' in html, "una deuda saldada no desaparece"
+    assert "7,50 €" in html
+
+
+def test_quitar_la_deuda_la_hace_desaparecer(cliente):
+    ident = _apuntar_deuda(cliente).json()["id"]
+
+    r = cliente.post("/api/finance/deudas/borrar", json={"id": ident})
+
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is True
+
+    html = cliente.get("/modulo/finance").text
+    assert ident not in html
+    assert "No hay deudas pendientes" in _seccion_deudas(html)
+
+
+def test_saldar_dos_veces_devuelve_400_y_no_cambia_nada(cliente):
+    ident = _apuntar_deuda(cliente).json()["id"]
+    assert cliente.post("/api/finance/deudas/saldar", json={"id": ident}).status_code == 200
+    antes = cliente.get("/modulo/finance").text
+
+    repetido = cliente.post("/api/finance/deudas/saldar", json={"id": ident})
+
+    assert repetido.status_code == 400
+    assert repetido.json()["ok"] is False
+    assert "saldada" in repetido.json()["error"]
+    assert cliente.get("/modulo/finance").text == antes
+
+
+def test_quitar_dos_veces_devuelve_400_y_no_cambia_nada(cliente):
+    ident = _apuntar_deuda(cliente).json()["id"]
+    assert cliente.post("/api/finance/deudas/borrar", json={"id": ident}).status_code == 200
+    antes = cliente.get("/modulo/finance").text
+
+    repetido = cliente.post("/api/finance/deudas/borrar", json={"id": ident})
+
+    assert repetido.status_code == 400
+    assert repetido.json()["ok"] is False
+    assert "quitada" in repetido.json()["error"]
+    assert cliente.get("/modulo/finance").text == antes
+
+
+def test_una_deuda_sin_persona_devuelve_400_y_no_cambia_nada(cliente):
+    antes = cliente.get("/modulo/finance").text
+
+    r = cliente.post("/api/finance/deudas", json={"persona": "   ", "importe": "7,5"})
+
+    assert r.status_code == 400
+    assert r.json()["ok"] is False
+    assert "persona" in r.json()["error"]
+
+    despues = cliente.get("/modulo/finance").text
+    assert despues == antes, "un error de dominio no puede dejar rastro en la página"
+    assert "Traceback" not in despues
+
+
+def test_el_por_cobrar_muestra_una_linea_por_moneda(cliente):
+    _apuntar_deuda(cliente, importe="7,5", concepto="Tabanco")
+    _apuntar_deuda(cliente, persona="Marta", importe="10", concepto="Taxi", moneda="USD")
+
+    seccion = _seccion_deudas(cliente.get("/modulo/finance").text)
+
+    assert "7,50 €" in seccion
+    assert "10,00 USD" in seccion
+    assert "17,50" not in seccion, "las dos monedas no se suman entre sí"
+
+
+def test_cada_deuda_pendiente_tiene_los_botones_de_saldar_y_quitar(cliente):
+    _apuntar_deuda(cliente)
+
+    seccion = _seccion_deudas(cliente.get("/modulo/finance").text)
+
+    assert 'data-api="/api/finance/deudas/saldar"' in seccion
+    assert 'data-api="/api/finance/deudas/borrar"' in seccion
+    assert ">saldar</button>" in seccion
+    assert ">quitar</button>" in seccion

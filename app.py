@@ -352,6 +352,22 @@ def _datos_finance(conn) -> dict:
             }
         )
 
+    # Deudas personales (S12): pendientes agrupadas por deudor y moneda, más las
+    # ya saldadas, que no desaparecen (S13). Los subtotales los calcula el
+    # servicio: acá sólo se agrupan filas, no se suman importes.
+    pendientes = fin.deudas(conn)
+    deudas_por_persona = [
+        {
+            "deudor": deudor,
+            "deudas": [
+                deuda
+                for deuda in pendientes
+                if deuda.persona == deudor.persona and deuda.moneda == deudor.moneda
+            ],
+        }
+        for deudor in fin.deudores(conn)
+    ]
+
     return {
         "periodo": periodo,
         "cuentas": cuentas,
@@ -363,6 +379,14 @@ def _datos_finance(conn) -> dict:
         "nombres_categoria": {c.id: c.nombre for c in categorias},
         "totales": fin.total_mes(conn, periodo),
         "grupos": grupos,
+        "deudas": pendientes,
+        "deudas_por_persona": deudas_por_persona,
+        "saldadas": [
+            deuda
+            for deuda in fin.deudas(conn, incluir_saldadas=True)
+            if deuda.saldada_at is not None
+        ],
+        "por_cobrar": fin.total_por_cobrar(conn),
     }
 
 
@@ -511,6 +535,62 @@ def api_finance_liquidacion(cuerpo: dict = Body(...)):
             _campo(cuerpo, "importe"),
             _campo(cuerpo, "nota"),
         )
+        return {"id": ident}
+
+    return _accion_finance(accion)
+
+
+@app.post("/api/finance/deudas")
+def api_finance_deuda(cuerpo: dict = Body(...)):
+    """Apunta una deuda personal: un préstamo, no un gasto compartido (S12).
+
+    No pide grupo ni reparto, y no escribe en las tablas del gasto compartido
+    (S14). La fecha vacía significa hoy.
+    """
+    if _modulo_finance() is None:
+        return {"ok": False, "error": "módulo no disponible"}
+
+    def accion(conn):
+        ident = fin.crear_deuda(
+            conn,
+            _campo(cuerpo, "persona"),
+            _campo(cuerpo, "concepto"),
+            _campo(cuerpo, "importe"),
+            fecha=_campo(cuerpo, "fecha") or None,
+            moneda=_campo(cuerpo, "moneda", "EUR") or "EUR",
+        )
+        if ident is None:
+            raise fin.ErrorFinanzas("esa deuda ya estaba apuntada")
+        return {"id": ident}
+
+    return _accion_finance(accion)
+
+
+@app.post("/api/finance/deudas/saldar")
+def api_finance_deuda_saldar(cuerpo: dict = Body(...)):
+    """Marca la deuda como cobrada. La fila no se borra (S13)."""
+    if _modulo_finance() is None:
+        return {"ok": False, "error": "módulo no disponible"}
+
+    def accion(conn):
+        ident = _campo(cuerpo, "id")
+        if not fin.saldar_deuda(conn, ident):
+            raise fin.ErrorFinanzas("esa deuda no existe, ya estaba saldada o se quitó")
+        return {"id": ident}
+
+    return _accion_finance(accion)
+
+
+@app.post("/api/finance/deudas/borrar")
+def api_finance_deuda_borrar(cuerpo: dict = Body(...)):
+    """Quita la deuda porque se cargó mal. Es un borrado suave (S13)."""
+    if _modulo_finance() is None:
+        return {"ok": False, "error": "módulo no disponible"}
+
+    def accion(conn):
+        ident = _campo(cuerpo, "id")
+        if not fin.borrar_deuda(conn, ident):
+            raise fin.ErrorFinanzas("esa deuda no existe o ya estaba quitada")
         return {"id": ident}
 
     return _accion_finance(accion)

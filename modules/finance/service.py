@@ -1,7 +1,11 @@
-"""Esquema de Finance: nueve tablas y la invariante del reparto.
+"""Esquema de Finance: nueve tablas, la invariante del reparto y las deudas.
 
 Auditoría §3.6: «**Finance:** `account`, `category`, `transaction`, `budget`,
 `group`, `member`, `shared_expense`, `split`, `settlement`.»
+
+La décima tabla, `finance_deuda`, es un desvío declarado (S12): una deuda
+personal es un préstamo, no un gasto compartido. Forzarla al modelo de grupos
+exigiría un grupo por persona y una parte que no existe.
 
 **Por qué la invariante es un trigger y no un `CHECK`.** La auditoría pide
 «`CHECK` en repartos», pero `sum(split) = amount` suma varias filas y un `CHECK`
@@ -70,6 +74,15 @@ __all__ = [
     "liquidar",
     "liquidaciones",
     "saldos",
+    "Deuda",
+    "Deudor",
+    "crear_deuda",
+    "deudas",
+    "deudas_de",
+    "deudores",
+    "total_por_cobrar",
+    "saldar_deuda",
+    "borrar_deuda",
 ]
 
 ESTADOS = ("borrador", "cerrado")
@@ -203,6 +216,28 @@ CREATE TABLE IF NOT EXISTS finance_presupuesto (
 );
 """
 
+# --- Deuda personal: un préstamo, no un gasto compartido (S12) ---------------
+#
+# No tiene grupo, ni reparto, ni liquidación: yo pagué por otra persona y ella me
+# debe el importe entero. Por eso vive en su propia tabla y no toca el reparto
+# (S14).
+
+_DEUDA = f"""
+CREATE TABLE IF NOT EXISTS finance_deuda (
+    id         TEXT PRIMARY KEY,
+    persona    TEXT NOT NULL,
+    concepto   TEXT NOT NULL DEFAULT '',
+    importe    INTEGER NOT NULL CHECK (importe > 0),
+    moneda     TEXT NOT NULL DEFAULT 'EUR' {_MONEDA},
+    fecha      TEXT NOT NULL {_FECHA},
+    saldada_at TEXT,
+    clave      TEXT UNIQUE,
+    rev        INTEGER NOT NULL DEFAULT 1,
+    deleted_at TEXT
+);
+"""
+
+
 # --- Triggers: la invariante sum(reparto) = importe --------------------------
 
 _REPARTO_CONGELADO = """
@@ -264,6 +299,7 @@ TABLAS: list[str] = [
     _REPARTO,
     _LIQUIDACION,
     _PRESUPUESTO,
+    _DEUDA,
     *_TRIGGERS,
 ]
 
@@ -1019,3 +1055,198 @@ def saldos(conn, grupo_id: str) -> dict[str, Saldo]:
         )
     return resultado
 
+
+
+# --- Deudas personales -------------------------------------------------------
+#
+# S12: «Una deuda personal es un préstamo, no un gasto compartido». Yo pagué por
+# otra persona y ella me debe el importe entero: no hay grupo, no hay reparto y
+# yo no tengo parte. Por eso no se crea `shared_expense`, ni `split`, ni
+# liquidación, y los saldos de los grupos no se mueven (S14).
+#
+# S13: quitar y saldar son acciones distintas y ninguna borra la fila. «Quitar»
+# marca `deleted_at` (la deuda se cargó mal); «saldar» marca `saldada_at` (la
+# deuda existió y se cobró). Una deuda saldada no cuenta en lo que le deben a
+# uno, pero sigue visible en su sección.
+
+@dataclass(frozen=True)
+class Deuda:
+    id: str
+    persona: str
+    concepto: str
+    importe: int
+    moneda: str
+    fecha: str
+    saldada_at: str | None = None
+
+
+_COLUMNAS_DEUDA = "id, persona, concepto, importe, moneda, fecha, saldada_at"
+
+
+@dataclass(frozen=True)
+class Deudor:
+    """Lo que una persona debe, agregado.
+
+    Lleva la moneda porque las monedas no se suman: quien deba en euros y en
+    dólares aparece una vez por divisa. La alternativa —una sola cifra— sería un
+    número que no es dinero de ninguna de las dos.
+    """
+
+    persona: str
+    moneda: str
+    total: int
+    cuantas: int
+
+
+def _deuda_de_fila(fila) -> Deuda:
+    return Deuda(
+        id=fila["id"],
+        persona=fila["persona"],
+        concepto=fila["concepto"],
+        importe=fila["importe"],
+        moneda=fila["moneda"],
+        fecha=fila["fecha"],
+        saldada_at=fila["saldada_at"],
+    )
+
+
+def crear_deuda(
+    conn,
+    persona: str,
+    concepto: str,
+    importe: object,
+    fecha: str | None = None,
+    moneda: str = "EUR",
+    clave: str | None = None,
+) -> str | None:
+    """Apunta que `persona` te debe `importe`. Devuelve None si la clave ya estaba.
+
+    La persona es texto libre, no un miembro de ningún grupo: la deuda no cruza
+    con el reparto (S14). El concepto puede estar vacío; la persona y el importe,
+    no.
+
+    La idempotencia va por `clave`, igual que en `registrar`: el mismo mensaje de
+    Telegram entregado dos veces apunta una sola deuda. Sin clave, dos deudas
+    iguales son dos deudas, porque dos cafés de 1,50 son dos cafés.
+    """
+    persona = _texto(persona, "la persona")
+    if concepto is None:
+        concepto = ""
+    elif not isinstance(concepto, str):
+        raise ErrorFinanzas(f"el concepto tiene que ser texto, no {concepto!r}")
+    concepto = concepto.strip()
+    centimos = _importe(importe)
+    fecha = _fecha(fecha) if fecha is not None else date.today().isoformat()
+    moneda = _moneda(moneda)
+
+    ident = ids.uuid7()
+    cursor = conn.execute(
+        """INSERT INTO finance_deuda (id, persona, concepto, importe, moneda, fecha, clave)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(clave) DO NOTHING""",
+        (ident, persona, concepto, centimos, moneda, fecha, clave),
+    )
+    conn.commit()
+    return ident if cursor.rowcount > 0 else None
+
+
+def deudas(conn, incluir_saldadas: bool = False) -> list[Deuda]:
+    """Las deudas pendientes, por persona y fecha.
+
+    Con `incluir_saldadas` vuelven también las cobradas: una deuda saldada no se
+    borra, sigue en su sección (S13). Las quitadas no vuelven nunca: se cargaron
+    mal y no existieron.
+    """
+    sql = f"SELECT {_COLUMNAS_DEUDA} FROM finance_deuda WHERE deleted_at IS NULL"
+    if not incluir_saldadas:
+        sql += " AND saldada_at IS NULL"
+    sql += " ORDER BY persona, fecha, id"
+    return [_deuda_de_fila(fila) for fila in conn.execute(sql).fetchall()]
+
+
+def deudas_de(conn, persona: str) -> list[Deuda]:
+    """Las deudas pendientes de una persona."""
+    persona = _texto(persona, "la persona")
+    return [
+        _deuda_de_fila(fila)
+        for fila in conn.execute(
+            f"""SELECT {_COLUMNAS_DEUDA} FROM finance_deuda
+                WHERE persona=? AND saldada_at IS NULL AND deleted_at IS NULL
+                ORDER BY fecha, id""",
+            (persona,),
+        ).fetchall()
+    ]
+
+
+def deudores(conn) -> list[Deudor]:
+    """Quién te debe y cuánto, de mayor a menor, una entrada por persona y moneda.
+
+    Sólo cuentan las pendientes: una deuda saldada ya se cobró y una quitada no
+    existió. Las monedas no se suman entre sí (misma regla que `total_mes`): un
+    deudor con deudas en dos divisas aparece en dos líneas.
+    """
+    return [
+        Deudor(
+            persona=fila["persona"],
+            moneda=fila["moneda"],
+            total=fila["total"],
+            cuantas=fila["cuantas"],
+        )
+        for fila in conn.execute(
+            """SELECT persona, moneda, SUM(importe) AS total, COUNT(*) AS cuantas
+               FROM finance_deuda
+               WHERE saldada_at IS NULL AND deleted_at IS NULL
+               GROUP BY persona, moneda
+               ORDER BY total DESC, persona, moneda"""
+        ).fetchall()
+    ]
+
+
+def total_por_cobrar(conn) -> dict[str, int]:
+    """Lo que te deben, una entrada por moneda.
+
+    Las monedas **no se suman**, por la misma razón que en `total_mes`: este
+    módulo no convierte, las tasas viven en Markets y ADR 003 prohíbe los
+    imports cruzados. Sumar 7,50 EUR con 10 USD daría un número que no es dinero
+    de ninguna de las dos. Sin deudas pendientes devuelve un diccionario vacío:
+    no hay ninguna moneda de la que decir nada.
+    """
+    return {
+        fila["moneda"]: fila["total"]
+        for fila in conn.execute(
+            """SELECT moneda, SUM(importe) AS total FROM finance_deuda
+               WHERE saldada_at IS NULL AND deleted_at IS NULL
+               GROUP BY moneda
+               ORDER BY moneda"""
+        ).fetchall()
+    }
+
+
+def saldar_deuda(conn, deuda_id: str) -> bool:
+    """Marca la deuda como cobrada. Devuelve False si ya estaba saldada o quitada.
+
+    Saldar no borra: la deuda existió y se cobró, así que deja de contar en lo
+    que te deben pero sigue visible (S13).
+    """
+    cursor = conn.execute(
+        """UPDATE finance_deuda SET saldada_at=?, rev=rev+1
+           WHERE id=? AND saldada_at IS NULL AND deleted_at IS NULL""",
+        (_ahora(), deuda_id),
+    )
+    conn.commit()
+    return cursor.rowcount > 0
+
+
+def borrar_deuda(conn, deuda_id: str) -> bool:
+    """Quita la deuda porque se cargó mal. Devuelve False si ya estaba quitada.
+
+    Es un borrado suave: la fila queda con `deleted_at` y `rev` subido, pero sale
+    de las listas y de los totales. Quitar no es saldar (S13).
+    """
+    cursor = conn.execute(
+        """UPDATE finance_deuda SET deleted_at=?, rev=rev+1
+           WHERE id=? AND deleted_at IS NULL""",
+        (_ahora(), deuda_id),
+    )
+    conn.commit()
+    return cursor.rowcount > 0

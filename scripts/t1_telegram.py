@@ -14,8 +14,9 @@ Sólo librería estándar. La base es SQLite y se crea sola.
 
 Dos destinos para los mensajes de texto:
 
-  - `/gasto <importe> [categoría] [nota]` lo registra Finance y contesta una
-    línea (S8). Nada de saldos, historiales ni listas de cuentas por el bot.
+  - `/gasto <importe> [categoría] [nota]` y `/debe <persona> <importe>
+    [concepto]` los registra Finance y contestan una línea (S8). Nada de saldos,
+    historiales, totales ni listas de cuentas por el bot.
   - Todo lo demás sigue el camino de captura, sin cambios.
 
 Este script es punto de composición, no módulo: importa los módulos y les da su
@@ -216,16 +217,29 @@ def _capturar_adjunto(token: str, fila: dict) -> str:
     return f"guardado: {r.nombre} ({r.bytes_ / 1024:,.0f} KB) -> Bandeja/adjuntos/"
 
 
-def _destino_de(texto: str) -> str:
-    """A quién va un mensaje de texto: `finance` o `captura`.
+def _comando_finance(texto: str) -> str | None:
+    """Qué comando de Finance atiende el mensaje: `gasto`, `debe` o None.
 
     Puro a propósito: decidir el destino no necesita red ni base, así que se
-    prueba con un string. `/gasto` va a Finance (S8) y todo lo demás sigue el
-    camino de captura, sin cambios.
+    prueba con un string. `/debe` se mira antes de caer a captura, igual que
+    `/gasto`.
     """
     from modules.finance import telegram as fin_tg
 
-    return "finance" if fin_tg.es_gasto(texto) else "captura"
+    if fin_tg.es_gasto(texto):
+        return "gasto"
+    if fin_tg.es_debe(texto):
+        return "debe"
+    return None
+
+
+def _destino_de(texto: str) -> str:
+    """A quién va un mensaje de texto: `finance` o `captura`.
+
+    `/gasto` y `/debe` van a Finance (S8, S12) y todo lo demás sigue el camino de
+    captura, sin cambios.
+    """
+    return "finance" if _comando_finance(texto) is not None else "captura"
 
 
 def _finanzas():
@@ -245,19 +259,25 @@ def _finanzas():
     return modulo, conn
 
 
-def _registrar_gasto(modulo, texto: str, update_id: int) -> str:
-    """Registra el gasto por el contrato del módulo. Devuelve la respuesta.
+def _registrar_finanzas(modulo, texto: str, update_id: int) -> str:
+    """Registra el gasto o la deuda por el contrato del módulo.
 
-    Un gasto no debe tumbar el bot: cualquier fallo se cuenta en el log y el
-    bucle sigue. La respuesta es siempre una línea, nunca un traceback.
+    El comando lo decide `_comando_finance`, así que `/gasto` y `/debe` entran por
+    la misma puerta y ninguno de los dos cae a captura.
+
+    Un registro de dinero no debe tumbar el bot: cualquier fallo se cuenta en el
+    log y el bucle sigue. La respuesta es siempre una línea, nunca un traceback.
     """
     if modulo is None:
         return "Finance no está disponible: no se registró nada"
+    comando = _comando_finance(texto)
+    if comando is None:
+        return ""
     try:
-        gasto = modulo.commands()["gasto"]
-        return gasto(texto, update_id=update_id) or ""
-    except Exception as exc:  # noqa: BLE001 - un gasto no debe tumbar el bot
-        return f"gasto error: {type(exc).__name__}: {exc}"
+        registrar = modulo.commands()[comando]
+        return registrar(texto, update_id=update_id) or ""
+    except Exception as exc:  # noqa: BLE001 - un registro no debe tumbar el bot
+        return f"{comando} error: {type(exc).__name__}: {exc}"
 
 
 def _capturar(texto: str) -> str:
@@ -332,10 +352,10 @@ def poll(
             print(f"  [{uid}] {tag} {row_d['kind']} de user={sender} "
                   f"file={row_d['file_name']} size={row_d['file_size']}")
 
-            # Un `/gasto` lo registra Finance; lo demás va a captura como siempre.
+            # `/gasto` y `/debe` los registra Finance; lo demás va a captura.
             if is_new and row_d["kind"] == "text" and row_d["text"]:
                 if _destino_de(row_d["text"]) == "finance":
-                    aviso = _registrar_gasto(finanzas, row_d["text"], uid)
+                    aviso = _registrar_finanzas(finanzas, row_d["text"], uid)
                 else:
                     aviso = _capturar(row_d["text"])
                 if aviso:
@@ -447,7 +467,7 @@ def main() -> int:
         finanzas, conn_fin = _finanzas()
     except Exception as exc:  # noqa: BLE001 - el bot no debe morir por Finance
         print(f"aviso: Finance no está disponible ({type(exc).__name__}: {exc}); "
-              "/gasto no va a funcionar.", file=sys.stderr)
+              "/gasto y /debe no van a funcionar.", file=sys.stderr)
         finanzas, conn_fin = None, None
 
     conn = db(args.db)

@@ -1,14 +1,20 @@
-"""`/gasto` por Telegram: registrar y confirmar, nada más (S8).
+"""`/gasto` y `/debe` por Telegram: registrar y confirmar, nada más (S8).
 
 S8: «Para Finance: registrar gastos por Telegram, con respuestas limitadas a
 confirmaciones mínimas. Saldos, historiales y detalles se quedan en la web hasta
 que se apruebe expresamente su exposición por el bot.»
 
-Este archivo es el adaptador del módulo, no el módulo: sabe leer
-`/gasto <importe> [categoría] [nota]` y llamar a `service.py`. No conoce HTTP, ni
-tokens, ni la API de Telegram, así que se prueba con una conexión en memoria y un
-string. El enganche con el bot vive en `scripts/t1_telegram.py`, que es punto de
-composición (ADR 003: nada de imports cruzados entre módulos).
+Dos comandos, los dos de escritura:
+
+  - `/gasto <importe> [categoría] [nota]` registra un gasto en una cuenta.
+  - `/debe <persona> <importe> [concepto]` apunta que alguien te debe dinero
+    (S12: una deuda personal es un préstamo, no un gasto compartido).
+
+Este archivo es el adaptador del módulo, no el módulo: sabe leer esos dos
+mensajes y llamar a `service.py`. No conoce HTTP, ni tokens, ni la API de
+Telegram, así que se prueba con una conexión en memoria y un string. El enganche
+con el bot vive en `scripts/t1_telegram.py`, que es punto de composición (ADR
+003: nada de imports cruzados entre módulos).
 
 Sin LLM: separar un importe de una categoría es un `split` (regla dura 7).
 
@@ -39,15 +45,23 @@ from .service import ErrorFinanzas
 __all__ = [
     "COMANDO",
     "USO",
+    "COMANDO_DEBE",
+    "USO_DEBE",
     "VARIABLE_CUENTA",
     "Orden",
+    "Debe",
     "es_gasto",
+    "es_debe",
     "parsear",
+    "parsear_debe",
     "manejar",
+    "manejar_debe",
 ]
 
 COMANDO = "/gasto"
 USO = "uso: /gasto <importe> [categoría] [nota]"
+COMANDO_DEBE = "/debe"
+USO_DEBE = "uso: /debe <persona> <importe> [concepto]"
 VARIABLE_CUENTA = "VICTORIA_FINANCE_CUENTA"
 
 # Cuántas palabras puede ocupar como mucho el nombre de la categoría al partirlo
@@ -100,6 +114,44 @@ def parsear(texto: str) -> Orden:
     if not palabras:
         raise ErrorFinanzas(USO)
     return Orden(importe=palabras[0], resto=tuple(palabras[1:]))
+
+
+@dataclass(frozen=True)
+class Debe:
+    """Lo que dice un `/debe`, ya separado. `concepto` es texto libre."""
+
+    persona: str
+    importe: str
+    concepto: str = ""
+
+
+def es_debe(texto: str) -> bool:
+    """True si el mensaje abre con `/debe` y límite de palabra.
+
+    Misma regla que `es_gasto`: sin el límite, «/debes» se leería como una deuda
+    y el bot apuntaría un importe que nadie escribió para eso.
+    """
+    limpio = (texto or "").strip().lower()
+    return limpio == COMANDO_DEBE or limpio.startswith(COMANDO_DEBE + " ")
+
+
+def parsear_debe(texto: str) -> Debe:
+    """Lee `/debe <persona> <importe> [concepto libre...]`.
+
+    La persona es la primera palabra y el importe la segunda, tal como dice la
+    sintaxis. El resto es concepto y puede estar vacío. No consulta la base: la
+    conversión del importe la hace el servicio con `core.money.a_centimos`.
+    """
+    if not es_debe(texto):
+        raise ErrorFinanzas(USO_DEBE)
+    palabras = (texto or "").strip()[len(COMANDO_DEBE):].split()
+    if len(palabras) < 2:
+        raise ErrorFinanzas(USO_DEBE)
+    return Debe(
+        persona=palabras[0],
+        importe=palabras[1],
+        concepto=" ".join(palabras[2:]),
+    )
 
 
 def _cuenta(conn, entorno) -> service.Cuenta:
@@ -188,3 +240,38 @@ def manejar(
 
     confirmacion = f"registrado: {formatear(centimos, cuenta.moneda)}"
     return f"{confirmacion} — {categoria}" if categoria else confirmacion
+
+
+def manejar_debe(conn, texto: str, update_id: int | None = None) -> str | None:
+    """Apunta la deuda y devuelve la confirmación para el chat.
+
+    Devuelve `None` si el mensaje no es un `/debe`: el bot lo manda a captura.
+    Nunca devuelve un total, una lista de deudores ni ningún agregado (S8).
+
+    Una deuda personal no lleva cuenta ni moneda en el mensaje: es un préstamo
+    entre dos personas y se apunta en la moneda por defecto del servicio. La
+    idempotencia va por `clave`, igual que en `/gasto`: Telegram entrega *al
+    menos una vez* y el mismo update dos veces apunta una sola deuda.
+    """
+    if not es_debe(texto):
+        return None
+
+    try:
+        orden = parsear_debe(texto)
+        centimos = a_centimos(orden.importe)
+        apuntada = service.crear_deuda(
+            conn,
+            orden.persona,
+            orden.concepto,
+            orden.importe,
+            clave=None if update_id is None else f"tg:{update_id}",
+        )
+    except (ErrorFinanzas, ErrorDinero) as error:
+        # El mensaje de dominio ya está escrito para leerse: va tal cual.
+        return str(error)
+
+    if apuntada is None:
+        return "ya estaba apuntado"
+
+    confirmacion = f"apuntado: {orden.persona} te debe {formatear(centimos)}"
+    return f"{confirmacion} — {orden.concepto}" if orden.concepto else confirmacion
