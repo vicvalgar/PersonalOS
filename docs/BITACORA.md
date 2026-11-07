@@ -380,8 +380,14 @@ master: techo=internal
 
 **Pendiente**
 
-- Programar el backup diario (Programador de tareas de Windows).
 - Backup del vault por Git antes de operaciones masivas (`04` §7).
+
+**Cerrado el 2026-11-07**: la tarea **VictorIA Backup** quedó registrada (diaria a
+las 20:00) y ejecutada a mano una vez: copia nueva, verificada, rotación a 7.
+Se corrigieron dos ajustes que la volvían inútil en este equipo:
+`StartWhenAvailable` estaba apagado (si el PC está apagado a las 20:00, la copia
+se salta sin avisar) y la tarea se detenía al pasar a batería (cortar una copia
+a mitad deja un archivo a medias). Cómo recrearla: `docs/CONFIGURACION.md`.
 
 ---
 

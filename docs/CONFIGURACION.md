@@ -94,6 +94,34 @@ Los scripts del proyecto cargan el `.env` de la raíz por sí mismos, con dos re
 
 No hace falta `export` en la shell. El token va en `.env` y listo.
 
+## Backup diario
+
+`scripts/backup_diario.bat` crea, verifica y rota la copia de `data/victoria.db`.
+Lo lanza el Programador de tareas de Windows, no el servidor: una copia que
+depende de que la app esté corriendo no es una copia.
+
+Tarea registrada: **VictorIA Backup**, diaria a las 20:00, usuario interactivo.
+
+| Ajuste | Valor | Por qué |
+| --- | --- | --- |
+| Iniciar si se perdió el inicio | Sí | Si el PC estaba apagado a las 20:00, corre al encenderlo. Sin esto la copia se salta en silencio y nadie se entera. |
+| Iniciar con batería | Sí | El portátil trabaja con batería. |
+| Detener con batería | No | Cortar una copia a mitad deja un archivo a medias, que es justo lo que la verificación existe para evitar. |
+
+Recrear la tarea en otra máquina (PowerShell):
+
+```powershell
+$a = New-ScheduledTaskAction -Execute "<ruta>\scripts\backup_diario.bat"
+$t = New-ScheduledTaskTrigger -Daily -At 20:00
+$s = New-ScheduledTaskSettingsSet -StartWhenAvailable `
+     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName "VictorIA Backup" -Action $a -Trigger $t -Settings $s
+```
+
+Cada corrida deja su resultado en `data/backups/backup.log`, que termina en `OK`
+o en `FALLO`. Un `FALLO` significa que la copia se creó pero no pasó la
+verificación: no cuenta como copia.
+
 ## Notas de seguridad
 
 1. **Ninguna clave real en el repositorio.** `.gitignore` excluye `.env`,
