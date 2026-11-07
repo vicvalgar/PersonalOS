@@ -1,0 +1,159 @@
+# VictorIA · Sistema de diseño
+
+Fuente única: `03_UI_ESTILO_APPLE.md` §2. Todos los valores de este documento
+provienen de ese fichero; no se ha inventado ninguno. El experimento UI1
+(`docs/experimentos/UI1-tokens.md`) valida que el sistema cumple el criterio de
+aceptación de §9.
+
+## Principios
+
+Fuente: `03_UI_ESTILO_APPLE.md` §1.
+
+1. **Claridad** — jerarquía por tamaño y peso de letra, no por adornos.
+2. **Deferencia** — el contenido manda; los controles se retiran.
+3. **Profundidad sutil** — capas y sombras suaves; desenfoque sólo en barras y hojas.
+4. **Consistencia** — mismos componentes, mismos espacios, mismas reglas en todos los módulos.
+
+## Tipografía
+
+Fuente: `03_UI_ESTILO_APPLE.md` §2.
+
+| Token | Valor | Uso |
+| --- | --- | --- |
+| `--font-sans` | `-apple-system, "SF Pro Text", "Inter", system-ui, sans-serif` | Todo el texto de interfaz |
+| `--font-mono` | `"SF Mono", "JetBrains Mono", ui-monospace` | Código, rutas, citas de archivo |
+
+Escala, en píxeles: `12 · 13 · 15 · 17 · 22 · 28 · 34`.
+Cuerpo en **15**; título grande en **34**.
+
+| Token | Tamaño | Uso |
+| --- | --- | --- |
+| `--text-xs` | 12 | Metadatos, etiquetas |
+| `--text-sm` | 13 | Texto secundario |
+| `--text-base` | 15 | **Cuerpo** |
+| `--text-md` | 17 | Subtítulos, énfasis |
+| `--text-lg` | 22 | Título de sección |
+| `--text-xl` | 28 | Título de página |
+| `--text-2xl` | 34 | **Título grande** |
+
+## Espaciado
+
+Fuente: `03_UI_ESTILO_APPLE.md` §2. Rejilla de 4 px.
+
+`--space-1` 4 · `--space-2` 8 · `--space-3` 12 · `--space-4` 16 · `--space-6` 24 · `--space-8` 32 · `--space-12` 48
+
+## Radios
+
+Fuente: `03_UI_ESTILO_APPLE.md` §2.
+
+| Token | Valor | Uso |
+| --- | --- | --- |
+| `--radius-control` | 8 | Botones, campos, interruptores |
+| `--radius-card` | 12 | Tarjetas, listas agrupadas |
+| `--radius-sheet` | 20 | Hojas modales |
+
+Esquinas continuas cuando el motor lo permita.
+
+## Color
+
+Fuente: `03_UI_ESTILO_APPLE.md` §2.
+
+### Acento
+
+| Token | Claro | Oscuro |
+| --- | --- | --- |
+| `--accent` | `#007AFF` | `#0A84FF` |
+
+**Un solo acento.** Es la regla de §5 y la que el experimento UI1 pone a prueba.
+
+### Semánticos
+
+Rojo, naranja y verde del sistema. **Sólo para estado**, nunca decorativos.
+
+| Token | Uso |
+| --- | --- |
+| `--color-danger` | Error, destructivo |
+| `--color-warning` | Advertencia, degradado |
+| `--color-success` | Confirmación |
+
+### Fondos
+
+| Token | Claro | Oscuro | Uso |
+| --- | --- | --- | --- |
+| `--bg-base` | `#FFFFFF` | `#000000` | Lienzo |
+| `--bg-raised` | `#F2F2F7` | `#1C1C1E` | Capa elevada, listas |
+
+Las capas se distinguen por nivel, no por borde.
+
+### Texto
+
+Tres niveles por opacidad sobre el fondo: primario, secundario, terciario.
+Contraste mínimo **AA** en todos.
+
+## Separadores y sombras
+
+Fuente: `03_UI_ESTILO_APPLE.md` §2.
+
+- **Separadores**: línea de 0,5–1 px con baja opacidad. Nunca cajas con borde grueso.
+- **Sombras**: una sola escala, `--shadow-sm` y `--shadow-md`, muy suaves.
+
+## Movimiento
+
+Fuente: `03_UI_ESTILO_APPLE.md` §2.
+
+- Duración **200–300 ms**, curvas tipo *spring*.
+- `prefers-reduced-motion` se respeta siempre: sin movimiento, sin excepción.
+
+## Estructura
+
+Fuente: `03_UI_ESTILO_APPLE.md` §3.
+
+- **Escritorio**: barra lateral de módulos + área de contenido + inspector opcional a la derecha. Título grande que se contrae al hacer scroll.
+- **Móvil**: barra de pestañas inferior (máximo 5), hojas modales desde abajo.
+- Barras superior e inferior translúcidas con desenfoque; el resto, plano.
+
+## Componentes
+
+Fuente: `03_UI_ESTILO_APPLE.md` §4.
+
+Lista agrupada tipo «Ajustes», campo de búsqueda, control segmentado, interruptor, menú contextual, hoja modal, *toast* discreto.
+
+Base técnica sugerida **[R]**: componentes sin estilo (Radix o equivalente accesible) estilizados con estos tokens. Nunca un kit con su tema por defecto sin adaptar.
+
+Iconos de trazo fino, un solo conjunto, sin emojis en la interfaz.
+
+## Estados obligatorios
+
+Fuente: `03_UI_ESTILO_APPLE.md` §6.
+
+Cada pantalla define: **vacío**, **cargando**, **error** y **no disponible sin el PC**.
+
+Las respuestas de IA muestran la **cita original** junto al texto y la
+clasificación de datos usada.
+
+## Qué evitar
+
+Fuente: `03_UI_ESTILO_APPLE.md` §5. Lista anti-slop, literal:
+
+- Gradientes morados o azul-violeta, brillos y «glow».
+- Tarjetas idénticas en rejilla con icono arriba y tres líneas de relleno.
+- Exceso de *glassmorphism*, sombras fuertes, bordes de colores.
+- Encabezados con emojis, texto de ejemplo, lenguaje promocional.
+- Más de un color de acento.
+- Animaciones largas o que bloqueen.
+
+## Accesibilidad
+
+Fuente: `03_UI_ESTILO_APPLE.md` §7.
+
+Contraste AA, foco visible, navegación por teclado, tamaños dinámicos, modo claro
+y oscuro, reducción de movimiento.
+
+## Criterio de aceptación
+
+Fuente: `03_UI_ESTILO_APPLE.md` §9.
+
+> Cambiar el acento, la tipografía y el radio editando solo `tokens.css` y ver el
+> cambio en todas las pantallas.
+
+`design/system.html` lo demuestra con controles en vivo sobre las tres variables.

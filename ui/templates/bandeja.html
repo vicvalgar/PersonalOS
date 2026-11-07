@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block titulo %}Bandeja · VictorIA{% endblock %}
+
+{% block contenido %}
+<h1>Bandeja</h1>
+<p class="sub">
+  Lo que capturaste y todavía no organizaste. El bot sólo añade aquí; mover las
+  cosas a su sitio es tuyo.
+</p>
+
+{% if not datos or datos.total == 0 %}
+  <div class="card">
+    <div class="vacio">
+      <strong>La bandeja está vacía</strong>
+      Mandá al bot <code>/libro</code>, <code>/nota</code> o un enlace pelado.
+    </div>
+  </div>
+{% else %}
+
+  {% if datos.enlaces %}
+    <h2>Para leer después <span class="cuenta">{{ datos.enlaces|length }}</span></h2>
+    <div class="card">
+      {% for e in datos.enlaces %}
+        {% set url = e.split(' ')[0] %}
+        <div class="fila">
+          <span class="dia"><a href="{{ url }}" rel="noopener noreferrer">{{ url }}</a></span>
+          <span class="desc">{{ e[url|length:]|trim(' ·-') }}</span>
+          <span class="temp"></span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {% if datos.libros %}
+    <h2>Libros pendientes <span class="cuenta">{{ datos.libros|length }}</span></h2>
+    <div class="card">
+      {% for l in datos.libros %}
+        <div class="fila">
+          <span class="dia">{{ l }}</span>
+          <span class="desc"></span>
+          <span class="temp"></span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {% if datos.notas %}
+    <h2>Notas <span class="cuenta">{{ datos.notas|length }}</span></h2>
+    <div class="card">
+      {% for n in datos.notas %}
+        <div class="fila">
+          <span class="dia">{{ n.titulo }}</span>
+          <span class="desc">{{ n.archivo }}</span>
+          <span class="temp"></span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+{% endif %}
+
+<p class="meta">
+  Destino: <code>OBSIDIAN CEREBRO/Bandeja/</code> · sin modelo · nada sale del equipo
+</p>
+{% endblock %}

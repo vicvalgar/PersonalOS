@@ -1,0 +1,54 @@
+# VictorIA · Registro de vaults
+# Ver docs/adr/005-registro-de-vaults.md
+#
+# Las rutas se expanden desde variables de entorno para funcionar igual
+# en el PC y en el portátil. Nunca rutas absolutas literales.
+#
+# Un vault registrado que no está presente en este dispositivo se saltea
+# con aviso; no es un error.
+#
+# CLASIFICACIÓN (ADR 005, enmienda del 2026-11-06)
+#   - El vault declara un TECHO: ningún dato suyo puede clasificarse por encima.
+#   - Cada carpeta declara su clasificación. Una carpeta sólo puede BAJAR el
+#     techo, nunca subirlo.
+#   - Una carpeta no declarada NO se indexa: no puede salir a ningún proveedor.
+#   - Una nota sin frontmatter hereda la clasificación de su carpeta.
+#   - Una nota con frontmatter sólo puede bajar la de su carpeta.
+
+vaults:
+  - nombre: master
+    ruta: "${USERPROFILE}/Documents/OBSIDIAN PORTATIL"
+    descripcion: "Vault del máster. Origen del conocimiento de estudio."
+    perfil: knowledge-lite
+    clasificacion: internal          # techo. Permite Mistral con endpoint: eu.
+    bandeja: "Notas Sucias Generales"
+
+    clasificacion_por_carpeta:
+      Asignaturas: internal
+      Adjuntos: internal
+      Prácticas: internal            # OJO: contiene CV. Poner en private lo excluye.
+      Notas Sucias Generales: internal
+      TFM: private                   # única carpeta que no sale del equipo
+
+    incluir:
+      - Asignaturas
+      - TFM
+      - Prácticas
+      - Notas Sucias Generales
+      - Adjuntos
+    excluir:
+      - .obsidian
+      - .stfolder
+      - LocalLlmHub
+
+  - nombre: general
+    ruta: "${USERPROFILE}/Documents/OBSIDIAN CEREBRO"
+    descripcion: "Segundo cerebro. Vault permanente, en desarrollo."
+    perfil: full
+    clasificacion: internal
+    bandeja: ""
+    clasificacion_por_carpeta: {}
+    incluir: []
+    excluir:
+      - .obsidian
+      - .stfolder

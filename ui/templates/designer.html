@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block titulo %}Proyectos · VictorIA{% endblock %}
+
+{% block contenido %}
+<h1>Proyectos</h1>
+<p class="sub">
+  De una idea a un brief con diagrama. El brief es un formulario: lo que falta se
+  declara como pendiente, no se rellena.
+</p>
+
+{% if datos.lista %}
+  <h2>Ya creados <span class="cuenta">{{ datos.lista|length }}</span></h2>
+  <div class="card">
+    {% for p in datos.lista %}
+      <div class="fila">
+        <span class="dia">{{ p.titulo }}</span>
+        <span class="desc">Proyectos/{{ p.slug }}/brief.md</span>
+        <span class="temp"></span>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+<h2>Nuevo proyecto</h2>
+<form id="form" class="card formulario">
+  <label>Nombre
+    <input name="nombre" required placeholder="Búsqueda de prácticas">
+  </label>
+
+  <label>Problema
+    <textarea name="problema" rows="2" placeholder="Qué duele hoy. Sin solución todavía."></textarea>
+  </label>
+
+  <label>Resultado buscado
+    <textarea name="resultado" rows="2" placeholder="Qué es cierto al terminar que hoy no lo es."></textarea>
+  </label>
+
+  <div class="dos">
+    <label>Dentro (una por línea)
+      <textarea name="dentro" rows="3" placeholder="Las seis empresas&#10;Estado por empresa"></textarea>
+    </label>
+    <label>Fuera (una por línea)
+      <textarea name="fuera" rows="3" placeholder="Portales de empleo&#10;Envío automático"></textarea>
+    </label>
+  </div>
+
+  <label>Piezas (una por línea: nombre | qué hace | ia)
+    <textarea name="piezas" rows="3" placeholder="Lista de empresas | Alta y edición | no&#10;Borrador de correo | Redacta el primer correo | si"></textarea>
+  </label>
+
+  <label>Primer paso
+    <input name="primer_paso" placeholder="La acción más chica que produce algo observable.">
+  </label>
+
+  <div class="acciones">
+    <button type="submit" class="btn primary">Crear brief</button>
+    <span id="estado" class="meta"></span>
+  </div>
+</form>
+
+<p class="meta">
+  Destino: <code>OBSIDIAN CEREBRO/Proyectos/&lt;slug&gt;/brief.md</code> · sin modelo
+</p>
+
+<script>
+const form = document.getElementById('form');
+const estado = document.getElementById('estado');
+
+const lineas = (v) => v.split('\n').map(s => s.trim()).filter(Boolean);
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  estado.textContent = 'creando…';
+  const d = new FormData(form);
+
+  const piezas = lineas(d.get('piezas') || '').map(l => {
+    const [nombre, hace, ia] = l.split('|').map(s => (s || '').trim());
+    return { nombre, hace: hace || '', ia: /^s[ií]$/i.test(ia || '') };
+  });
+
+  const cuerpo = {
+    nombre: (d.get('nombre') || '').trim(),
+    problema: (d.get('problema') || '').trim(),
+    resultado: (d.get('resultado') || '').trim(),
+    dentro: lineas(d.get('dentro') || ''),
+    fuera: lineas(d.get('fuera') || ''),
+    piezas,
+    primer_paso: (d.get('primer_paso') || '').trim(),
+  };
+
+  try {
+    const r = await fetch('/api/designer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuerpo),
+    });
+    const j = await r.json();
+    if (!r.ok || !j.ok) {
+      estado.textContent = j.error || 'no se pudo crear';
+      return;
+    }
+    estado.textContent = j.existia ? 'ya existía' : 'creado';
+    setTimeout(() => location.reload(), 600);
+  } catch (err) {
+    estado.textContent = 'error de red';
+  }
+});
+</script>
+{% endblock %}

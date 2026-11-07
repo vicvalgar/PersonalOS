@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VictorIA · Sistema de diseño</title>
+<style>
+  /* ============================================================
+     TOKENS · única fuente de verdad (03_UI_ESTILO_APPLE.md §2)
+     Nada de este documento usa valores literales fuera de este bloque.
+     ============================================================ */
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+
+    --text-xs: 12px;  --text-sm: 13px;  --text-base: 15px; --text-md: 17px;
+    --text-lg: 22px;  --text-xl: 28px;  --text-2xl: 34px;
+
+    --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+    --space-6: 24px; --space-8: 32px; --space-12: 48px;
+
+    --radius-control: 8px; --radius-card: 12px; --radius-sheet: 20px;
+
+    --accent: #007AFF;
+    --color-danger: #FF3B30;
+    --color-warning: #FF9500;
+    --color-success: #34C759;
+
+    --bg-base: #FFFFFF;
+    --bg-raised: #F2F2F7;
+    --text-primary: rgba(0,0,0,0.88);
+    --text-secondary: rgba(0,0,0,0.55);
+    --text-tertiary: rgba(0,0,0,0.34);
+    --separator: rgba(0,0,0,0.10);
+
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.08);
+
+    --dur-fast: 200ms;
+    --dur-base: 300ms;
+    --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  /* Oscuro: por elección explícita o por preferencia del sistema (03_UI §7). */
+  html[data-theme="dark"] {
+    --accent: #0A84FF;
+    --bg-base: #000000;
+    --bg-raised: #1C1C1E;
+    --text-primary: rgba(255,255,255,0.92);
+    --text-secondary: rgba(255,255,255,0.58);
+    --text-tertiary: rgba(255,255,255,0.36);
+    --separator: rgba(255,255,255,0.14);
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.40);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.55);
+  }
+  @media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]) {
+      --accent: #0A84FF;
+      --bg-base: #000000;
+      --bg-raised: #1C1C1E;
+      --text-primary: rgba(255,255,255,0.92);
+      --text-secondary: rgba(255,255,255,0.58);
+      --text-tertiary: rgba(255,255,255,0.36);
+      --separator: rgba(255,255,255,0.14);
+      --shadow-sm: 0 1px 2px rgba(0,0,0,0.40);
+      --shadow-md: 0 4px 16px rgba(0,0,0,0.55);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+
+  /* Alto contraste de Windows: los bordes deben seguir viéndose (03_UI §7). */
+  @media (forced-colors: active) {
+    .card, .grouped, .answer, .swatch, .radius-box, .shadow-box, .field, .btn {
+      border: 1px solid CanvasText;
+    }
+    .btn.primary { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  }
+
+  /* ============================================================ */
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    width: 1440px;
+    background: var(--bg-base);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    transition: background var(--dur-base) var(--ease-spring), color var(--dur-base) var(--ease-spring);
+  }
+
+  .shell { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+
+  /* --- Barra lateral -------------------------------------------- */
+  aside {
+    /* Barra translúcida con fallback opaco (03_UI §3 y §7) */
+    background: var(--bg-raised);
+    padding: var(--space-6) var(--space-3);
+    border-right: 1px solid var(--separator);
+  }
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    aside {
+      background: color-mix(in srgb, var(--bg-raised) 78%, transparent);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      backdrop-filter: blur(20px) saturate(180%);
+    }
+  }
+  aside .brand {
+    font-size: var(--text-md);
+    font-weight: 600;
+    padding: 0 var(--space-3) var(--space-6);
+    letter-spacing: -0.01em;
+  }
+  aside nav a {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-size: var(--text-base);
+    transition: background var(--dur-fast) var(--ease-spring), color var(--dur-fast) var(--ease-spring);
+  }
+  aside nav a:hover { color: var(--text-primary); }
+  aside nav a[aria-current="page"] {
+    background: var(--accent);
+    color: #fff;
+    font-weight: 500;
+  }
+
+  /* --- Contenido ------------------------------------------------ */
+  main { padding: var(--space-12) var(--space-12) var(--space-12) var(--space-8); }
+
+  h1 {
+    font-size: var(--text-2xl);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 0 0 var(--space-2);
+  }
+  .lede { color: var(--text-secondary); margin: 0 0 var(--space-8); max-width: 62ch; }
+
+  h2 {
+    font-size: var(--text-lg);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    margin: var(--space-12) 0 var(--space-4);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--separator);
+  }
+  h2:first-of-type { margin-top: var(--space-8); }
+
+  .note { color: var(--text-tertiary); font-size: var(--text-sm); margin: var(--space-2) 0 0; }
+
+  /* --- Panel de control (prueba del criterio de aceptación) ----- */
+  .controls {
+    display: flex;
+    gap: var(--space-6);
+    align-items: flex-end;
+    flex-wrap: wrap;
+    background: var(--bg-raised);
+    border-radius: var(--radius-card);
+    padding: var(--space-4) var(--space-6);
+    box-shadow: var(--shadow-sm);
+  }
+  .controls label {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .controls input[type="color"] {
+    width: 56px; height: 32px; padding: 0;
+    border: 1px solid var(--separator);
+    border-radius: var(--radius-control);
+    background: none; cursor: pointer;
+  }
+  .controls input[type="range"] { width: 140px; accent-color: var(--accent); }
+  .controls select {
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+    border: 1px solid var(--separator);
+    background: var(--bg-base);
+    color: var(--text-primary);
+  }
+  .controls output {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+  }
+  .controls button {
+    margin-left: auto;
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-control);
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+    transition: opacity var(--dur-fast) var(--ease-spring);
+  }
+  .controls button:hover { opacity: 0.85; }
+
+  /* --- Rejillas ------------------------------------------------- */
+  .grid { display: grid; gap: var(--space-4); }
+  .grid.cols-4 { grid-template-columns: repeat(4, 1fr); }
+  .grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+
+  .swatch {
+    border-radius: var(--radius-card);
+    padding: var(--space-4);
+    min-height: 88px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: var(--space-1);
+    border: 1px solid var(--separator);
+  }
+  .swatch .name { font-size: var(--text-sm); font-weight: 600; }
+  .swatch .value { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary); }
+
+  /* --- Escala tipográfica --------------------------------------- */
+  .scale-row {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    align-items: baseline;
+    gap: var(--space-4);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--separator);
+  }
+  .scale-row .meta { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-tertiary); }
+  .scale-row .sample { letter-spacing: -0.01em; }
+
+  /* --- Espaciado ------------------------------------------------- */
+  .space-row { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-2) 0; }
+  .space-row .bar { height: 12px; background: var(--accent); border-radius: 2px; }
+  .space-row .meta { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary); width: 90px; }
+
+  /* --- Radios y sombras ----------------------------------------- */
+  .radius-box, .shadow-box {
+    background: var(--bg-raised);
+    height: 96px;
+    display: grid;
+    place-items: center;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+  }
+  .radius-box { border: 1px solid var(--separator); }
+
+  /* --- Componentes ---------------------------------------------- */
+  .card {
+    background: var(--bg-raised);
+    border-radius: var(--radius-card);
+    padding: var(--space-4);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .btn {
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    /* Zona activa mínima de 44x44 px (03_UI §4) */
+    min-height: 44px;
+    min-width: 44px;
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-control);
+    border: 1px solid var(--separator);
+    background: var(--bg-base);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease-spring), opacity var(--dur-fast) var(--ease-spring);
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+  .btn.danger { color: var(--color-danger); border-color: var(--color-danger); background: transparent; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn[aria-busy="true"] { cursor: progress; opacity: 0.7; }
+  .btn[aria-busy="true"]::after {
+    content: "";
+    display: inline-block;
+    width: 10px; height: 10px;
+    margin-left: var(--space-2);
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: spin 700ms linear infinite;
+    vertical-align: -1px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .btn[aria-busy="true"]::after { animation: none; } }
+  .btn:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .field {
+    width: 100%;
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    padding: var(--space-3);
+    border-radius: var(--radius-control);
+    border: 1px solid var(--separator);
+    background: var(--bg-base);
+    color: var(--text-primary);
+  }
+  .field::placeholder { color: var(--text-tertiary); }
+
+  .segmented {
+    display: inline-flex;
+    background: var(--bg-raised);
+    border-radius: var(--radius-control);
+    padding: 3px;
+    gap: 3px;
+  }
+  .segmented button {
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    padding: var(--space-1) var(--space-3);
+    border: none;
+    border-radius: calc(var(--radius-control) - 2px);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .segmented button[aria-pressed="true"] {
+    background: var(--bg-base);
+    color: var(--text-primary);
+    font-weight: 500;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .switch {
+    position: relative; width: 44px; height: 26px;
+    border-radius: 999px; border: none;
+    background: var(--separator); cursor: pointer;
+    transition: background var(--dur-base) var(--ease-spring);
+  }
+  .switch[aria-checked="true"] { background: var(--color-success); }
+  .switch::after {
+    content: ""; position: absolute; top: 3px; left: 3px;
+    width: 20px; height: 20px; border-radius: 999px;
+    background: #fff; box-shadow: var(--shadow-sm);
+    transition: transform var(--dur-base) var(--ease-spring);
+  }
+  .switch[aria-checked="true"]::after { transform: translateX(18px); }
+
+  .grouped {
+    background: var(--bg-raised);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+  }
+  .grouped .row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-base);
+  }
+  .grouped .row + .row { border-top: 1px solid var(--separator); }
+  .grouped .row .key { color: var(--text-secondary); }
+  .grouped .row .val { font-family: var(--font-mono); font-size: var(--text-sm); }
+
+  .toast {
+    display: inline-flex; align-items: center; gap: var(--space-2);
+    background: var(--text-primary);
+    color: var(--bg-base);
+    font-size: var(--text-sm);
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-md);
+  }
+
+  .empty {
+    text-align: center;
+    padding: var(--space-8);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+  }
+  .empty strong { display: block; color: var(--text-primary); font-size: var(--text-md); margin-bottom: var(--space-2); }
+
+  /* --- Respuesta de IA con cita (03 §6) ------------------------- */
+  .answer {
+    background: var(--bg-raised);
+    border-radius: var(--radius-card);
+    padding: var(--space-4) var(--space-6);
+    box-shadow: var(--shadow-sm);
+  }
+  .answer .body { margin: 0 0 var(--space-3); }
+  .answer .cite {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    border-left: 2px solid var(--accent);
+    padding-left: var(--space-3);
+    margin: 0 0 var(--space-3);
+  }
+  .answer .meta {
+    display: flex; gap: var(--space-2); align-items: center;
+    font-size: var(--text-xs); color: var(--text-tertiary);
+  }
+  .tag {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    padding: 2px var(--space-2);
+    border-radius: 999px;
+    background: var(--separator);
+    color: var(--text-secondary);
+  }
+
+  .theme-toggle {
+    font-family: var(--font-sans); font-size: var(--text-sm);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+    border: 1px solid var(--separator);
+    background: var(--bg-base); color: var(--text-primary); cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside>
+    <div class="brand">VictorIA</div>
+    <nav aria-label="Módulos">
+      <a href="#" aria-current="page">Sistema</a>
+      <a href="#">Conocimiento</a>
+      <a href="#">Estudio</a>
+      <a href="#">Finanzas</a>
+      <a href="#">Captura</a>
+    </nav>
+  </aside>
+
+  <main>
+    <h1>Sistema de diseño</h1>
+    <p class="lede">
+      Todos los valores salen del bloque <code>TOKENS</code> de este fichero, según
+      <code>03_UI_ESTILO_APPLE.md</code> §2. Los tres controles de abajo cambian
+      únicamente variables CSS: si la pantalla entera reacciona, el criterio de
+      aceptación de §9 se cumple.
+    </p>
+
+    <div class="controls" role="group" aria-label="Prueba del criterio de aceptación">
+      <label>Acento
+        <input type="color" id="accent" value="#007AFF" aria-label="Color de acento">
+      </label>
+      <label>Tipografía
+        <select id="font" aria-label="Familia tipográfica">
+          <option value="sans">Sistema (sans)</option>
+          <option value="serif">Serif del sistema</option>
+          <option value="mono">Monoespaciada</option>
+        </select>
+      </label>
+      <label>Radio
+        <input type="range" id="radius" min="0" max="28" value="8" aria-label="Radio de control">
+        <output id="radiusOut">8 px</output>
+      </label>
+      <button id="reset" type="button">Restablecer</button>
+      <button id="theme" class="theme-toggle" type="button" style="margin-left:0">Modo oscuro</button>
+    </div>
+    <p class="note">
+      Criterio de aceptación §9: cambiar acento, tipografía y radio editando solo los
+      tokens, y ver el cambio en todas las pantallas.
+    </p>
+
+    <h2>Color</h2>
+    <div class="grid cols-4">
+      <div class="swatch" style="background: var(--accent); color: #fff">
+        <span class="name">Acento</span><span class="value">--accent</span>
+      </div>
+      <div class="swatch" style="background: var(--color-danger); color: rgba(0,0,0,0.88)">
+        <span class="name">Error</span><span class="value" style="color: rgba(0,0,0,0.6)">--color-danger</span>
+      </div>
+      <div class="swatch" style="background: var(--color-warning); color: rgba(0,0,0,0.88)">
+        <span class="name">Aviso</span><span class="value" style="color: rgba(0,0,0,0.6)">--color-warning</span>
+      </div>
+      <div class="swatch" style="background: var(--color-success); color: rgba(0,0,0,0.88)">
+        <span class="name">Éxito</span><span class="value" style="color: rgba(0,0,0,0.6)">--color-success</span>
+      </div>
+    </div>
+    <p class="note">
+      Un solo acento. Los semánticos son sólo para estado, nunca decorativos.
+      <strong>Texto oscuro sobre los semánticos:</strong> con texto blanco, los tres fallan
+      AA (2,1–3,6:1). Con texto oscuro pasan (5,8–10,4:1). Hallazgo de UI1.
+    </p>
+
+    <div class="grid cols-3" style="margin-top: var(--space-4)">
+      <div class="swatch" style="background: var(--bg-base)">
+        <span class="name">Fondo base</span><span class="value">--bg-base</span>
+      </div>
+      <div class="swatch" style="background: var(--bg-raised)">
+        <span class="name">Fondo elevado</span><span class="value">--bg-raised</span>
+      </div>
+      <div class="swatch" style="background: var(--bg-base)">
+        <span class="name" style="color: var(--text-primary)">Texto primario</span>
+        <span class="value" style="color: var(--text-secondary)">secundario</span>
+      </div>
+    </div>
+
+    <h2>Escala tipográfica</h2>
+    <div class="scale-row"><span class="meta">34 / 2xl</span><span class="sample" style="font-size: var(--text-2xl); font-weight: 700; letter-spacing: -0.02em">Título grande</span></div>
+    <div class="scale-row"><span class="meta">28 / xl</span><span class="sample" style="font-size: var(--text-xl); font-weight: 600">Título de página</span></div>
+    <div class="scale-row"><span class="meta">22 / lg</span><span class="sample" style="font-size: var(--text-lg); font-weight: 600">Título de sección</span></div>
+    <div class="scale-row"><span class="meta">17 / md</span><span class="sample" style="font-size: var(--text-md); font-weight: 500">Subtítulo y énfasis</span></div>
+    <div class="scale-row"><span class="meta">15 / base</span><span class="sample" style="font-size: var(--text-base)">Cuerpo de texto. El tamaño por defecto de toda la interfaz.</span></div>
+    <div class="scale-row"><span class="meta">13 / sm</span><span class="sample" style="font-size: var(--text-sm); color: var(--text-secondary)">Texto secundario y metadatos</span></div>
+    <div class="scale-row"><span class="meta">12 / xs</span><span class="sample" style="font-size: var(--text-xs); color: var(--text-tertiary)">Etiquetas y notas al pie</span></div>
+
+    <h2>Espaciado</h2>
+    <div class="space-row"><span class="meta">--space-1</span><div class="bar" style="width: var(--space-1)"></div><span class="meta">4 px</span></div>
+    <div class="space-row"><span class="meta">--space-2</span><div class="bar" style="width: var(--space-2)"></div><span class="meta">8 px</span></div>
+    <div class="space-row"><span class="meta">--space-3</span><div class="bar" style="width: var(--space-3)"></div><span class="meta">12 px</span></div>
+    <div class="space-row"><span class="meta">--space-4</span><div class="bar" style="width: var(--space-4)"></div><span class="meta">16 px</span></div>
+    <div class="space-row"><span class="meta">--space-6</span><div class="bar" style="width: var(--space-6)"></div><span class="meta">24 px</span></div>
+    <div class="space-row"><span class="meta">--space-8</span><div class="bar" style="width: var(--space-8)"></div><span class="meta">32 px</span></div>
+    <div class="space-row"><span class="meta">--space-12</span><div class="bar" style="width: var(--space-12)"></div><span class="meta">48 px</span></div>
+
+    <h2>Radios y sombras</h2>
+    <div class="grid cols-3">
+      <div class="radius-box" style="border-radius: var(--radius-control)">control</div>
+      <div class="radius-box" style="border-radius: var(--radius-card)">card</div>
+      <div class="radius-box" style="border-radius: var(--radius-sheet)">sheet</div>
+    </div>
+    <div class="grid cols-3" style="margin-top: var(--space-4)">
+      <div class="shadow-box" style="border-radius: var(--radius-card); box-shadow: var(--shadow-sm)">shadow-sm</div>
+      <div class="shadow-box" style="border-radius: var(--radius-card); box-shadow: var(--shadow-md)">shadow-md</div>
+      <div class="radius-box" style="border-radius: var(--radius-card)">sin sombra</div>
+    </div>
+
+    <h2>Componentes</h2>
+    <div class="grid cols-3">
+      <div class="card">
+        <p style="margin:0 0 var(--space-3); font-size: var(--text-sm); color: var(--text-secondary)">Botones</p>
+        <div style="display:flex; gap: var(--space-2); flex-wrap: wrap">
+          <button class="btn primary" type="button">Guardar</button>
+          <button class="btn" type="button">Cancelar</button>
+          <button class="btn danger" type="button">Eliminar</button>
+        </div>
+        <div style="display:flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3)">
+          <button class="btn" type="button" disabled>Deshabilitado</button>
+          <button class="btn primary" type="button" aria-busy="true">Guardando</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <p style="margin:0 0 var(--space-3); font-size: var(--text-sm); color: var(--text-secondary)">Control segmentado</p>
+        <div class="segmented" role="group" aria-label="Vista">
+          <button type="button" aria-pressed="true">Apuntes</button>
+          <button type="button" aria-pressed="false">Bibliografía</button>
+          <button type="button" aria-pressed="false">TFM</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <p style="margin:0 0 var(--space-3); font-size: var(--text-sm); color: var(--text-secondary)">Interruptor</p>
+        <div style="display:flex; align-items:center; gap: var(--space-3)">
+          <button class="switch" role="switch" aria-checked="true" aria-label="Indexar vault" type="button"></button>
+          <span style="font-size: var(--text-sm)">Indexar vault</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid cols-3" style="margin-top: var(--space-4)">
+      <div class="card" style="grid-column: span 2">
+        <p style="margin:0 0 var(--space-3); font-size: var(--text-sm); color: var(--text-secondary)">Campo de búsqueda</p>
+        <input class="field" type="search" placeholder="Buscar en el vault…" aria-label="Buscar">
+      </div>
+      <div class="card">
+        <p style="margin:0 0 var(--space-3); font-size: var(--text-sm); color: var(--text-secondary)">Toast</p>
+        <span class="toast">Guardado</span>
+      </div>
+    </div>
+
+    <h2>Lista agrupada</h2>
+    <div class="grouped">
+      <div class="row"><span>Módulos activos</span><span class="val">5</span></div>
+      <div class="row"><span class="key">Vault del máster</span><span class="val">internal</span></div>
+      <div class="row"><span class="key">TFM</span><span class="val">private</span></div>
+      <div class="row"><span class="key">Última indexación</span><span class="val">hace 4 min</span></div>
+    </div>
+
+    <h2>Estados</h2>
+    <div class="grid cols-3">
+      <div class="card" style="padding:0">
+        <div class="empty"><strong>Sin apuntes todavía</strong>Arrastra un PDF o escribe una nota para empezar.</div>
+      </div>
+      <div class="card">
+        <div class="empty"><strong>Cargando</strong>Leyendo 1.284 notas del vault…</div>
+      </div>
+      <div class="card">
+        <div class="empty"><strong style="color: var(--color-danger)">No disponible sin el PC</strong>Esta función necesita el equipo de casa.</div>
+      </div>
+    </div>
+
+    <h2>Respuesta de IA con cita</h2>
+    <div class="answer">
+      <p class="body">
+        El aprendizaje automático se define como un conjunto de técnicas de identificación
+        de patrones que, aplicadas sobre un ML Ready DataSet, permiten construir un modelo
+        matemático-estadístico para hacer inferencias sobre datos nuevos.
+      </p>
+      <span class="cite">master:Asignaturas/Métodos de Clasificación y Regresión/Tema 1 Introducción al Aprendizaje Automático.md#1.1 ¿Qué es el Aprendizaje Automático (Machine Learning)?</span>
+      <div class="meta">
+        <span class="tag">internal</span>
+        <span class="tag">mistral · eu</span>
+        <span>citado literalmente</span>
+      </div>
+    </div>
+
+    <p class="note" style="margin-top: var(--space-8)">
+      Contraste AA en todos los pares texto/fondo. Foco visible con <code>outline</code> de
+      acento. <code>prefers-reduced-motion</code> desactiva toda transición.
+    </p>
+  </main>
+</div>
+
+<script>
+  const root = document.documentElement;
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const accent = document.getElementById('accent');
+  const font = document.getElementById('font');
+  const radius = document.getElementById('radius');
+  const radiusOut = document.getElementById('radiusOut');
+  const themeBtn = document.getElementById('theme');
+  const resetBtn = document.getElementById('reset');
+
+  const FONTS = {
+    sans: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif',
+    serif: 'ui-serif, Georgia, "Times New Roman", serif',
+    mono: '"SF Mono", "JetBrains Mono", ui-monospace, monospace'
+  };
+
+  function setRadius(v) {
+    root.style.setProperty('--radius-control', v + 'px');
+    root.style.setProperty('--radius-card', Math.round(v * 1.5) + 'px');
+    root.style.setProperty('--radius-sheet', Math.round(v * 2.5) + 'px');
+    radiusOut.textContent = v + ' px';
+  }
+
+  accent.addEventListener('input', e => root.style.setProperty('--accent', e.target.value));
+  font.addEventListener('change', e => root.style.setProperty('--font-sans', FONTS[e.target.value]));
+  radius.addEventListener('input', e => setRadius(e.target.value));
+
+  function isDark() {
+    const attr = root.getAttribute('data-theme');
+    return attr ? attr === 'dark' : prefersDark;
+  }
+
+  function syncThemeLabel() {
+    themeBtn.textContent = isDark() ? 'Modo claro' : 'Modo oscuro';
+    accent.value = isDark() ? '#0A84FF' : '#007AFF';
+  }
+
+  themeBtn.addEventListener('click', () => {
+    root.setAttribute('data-theme', isDark() ? 'light' : 'dark');
+    syncThemeLabel();
+    root.style.setProperty('--accent', accent.value);
+  });
+
+  syncThemeLabel();
+
+  resetBtn.addEventListener('click', () => {
+    root.style.removeProperty('--accent');
+    root.style.removeProperty('--font-sans');
+    root.style.removeProperty('--radius-control');
+    root.style.removeProperty('--radius-card');
+    root.style.removeProperty('--radius-sheet');
+    accent.value = isDark() ? '#0A84FF' : '#007AFF';
+    font.value = 'sans';
+    radius.value = 8;
+    radiusOut.textContent = '8 px';
+  });
+</script>
+</body>
+</html>

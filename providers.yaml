@@ -1,0 +1,136 @@
+# VictorIA · Router de IA
+# Ver docs/adr/002-router-de-ia-fallo-cerrado.md y docs/adr/006-contexto-por-tarea-y-escalado.md
+#
+# REGLA CENTRAL: la clasificación se decide por QUIÉN PROCESA el dato,
+# no por quién entrenó el modelo. Un modelo de origen chino servido por un
+# procesador europeo, en infraestructura europea y bajo un DPA europeo,
+# no envía datos a China.
+#
+# Este archivo dice QUÉ ESTÁ PERMITIDO. La clasificación de los datos se
+# declara en el punto de origen; no se infiere aquí.
+#
+# Si un proveedor no admite el nivel del dato, la llamada no se hace.
+# Nunca se degrada a "envío igual".
+
+# Niveles: private | internal | public
+#   private  -> nunca sale del PC
+#   internal -> sólo procesadores con inferencia en la UE
+#   public   -> cualquiera
+
+clasificacion_por_defecto: private
+
+# Cadena de preferencia para inferencia local (ADR 007 §3).
+# Cada paso es un fallback real; el último es fallo cerrado, nunca degradación
+# silenciosa a un proveedor externo.
+preferencia_local:
+  - local-pc
+  - local-laptop
+
+proveedores:
+
+  # --- Locales: los únicos que pueden recibir datos private -----------------
+  # Cadena de preferencia (ADR 007): local-pc -> local-laptop -> escalado -> fallo cerrado.
+
+  # PC: la 5060 Ti. Se usa cuando el portátil está en la red de casa.
+  - nombre: local-pc
+    tipo: llama_server
+    procesador: local_pc
+    endpoint: "http://victoria-pc.local:8080"
+    clave_env: VICTORIA_PC_API_KEY
+    admite: [private, internal, public]
+    redes_de_confianza: [casa]        # Nunca en redes compartidas (ADR 007 §4)
+    timeout_salud_ms: 500
+    modelos:
+      # Medido en M1: docs/experimentos/M1-modelo-local.md
+      # 38-43 tok/s de generación hasta 32k de profundidad, ~465 tok/s de prefill.
+      grande: "${VICTORIA_MODELS_DIR}/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"
+      # Pendiente: medir un denso <=8B que quepa entero en VRAM y libere RAM.
+      chico: "${VICTORIA_MODELS_DIR}/<pendiente-M1b>.gguf"
+    coste: 0
+    nota: "llama-server en la LAN, con --api-key. Nunca expuesto fuera de la red local."
+    limites_medidos:
+      # M1: la RAM es el recurso escaso, no la VRAM (12,6 GiB de pico, 3,7 libres).
+      contexto_interactivo_max: 4096    # TTFT < 10 s
+      contexto_lote_max: 32768          # TTFT ~70 s, sólo por lotes
+      ttft_regla: "tokens_de_prompt / 450 segundos"
+
+  # Portátil: modelo chico. Se usa fuera de casa o si el PC no responde.
+  - nombre: local-laptop
+    tipo: llama_server
+    procesador: local_laptop
+    endpoint: local
+    admite: [private, internal, public]
+    modelos:
+      # Pendiente del experimento L1. Criterio: 1,5-4 B en Q4_K_M (1-2,5 GiB).
+      # El 35B-A3B NO es opción para el T490 (M1 §6).
+      chico: "${VICTORIA_MODELS_DIR}/<pendiente-L1>.gguf"
+    coste: 0
+    nota: "Modelo fuera del repositorio. Artefacto descargable, no código."
+
+  # --- Mistral: única vía para datos internal ------------------------------
+  # Procesador europeo. Sirve modelos propios y open-weight de terceros.
+  - nombre: mistral
+    tipo: api_externa
+    procesador: mistral_ai
+    region_procesador: ue
+    endpoint: eu            # Regional Endpoint. Obligatorio: fija la inferencia en la UE.
+    clave_env: MISTRAL_API_KEY
+    admite: [internal, public]
+    modelos:
+      - mistral-large-latest
+      - zai-glm-5-3-flash          # Z.ai (China), servido por Mistral en la UE. GA.
+      - deepseek-v4-1-flash-1017   # DeepSeek (China), servido por Mistral en la UE. Public Preview.
+    terminos_verificados: true
+    verificado_el: 2026-11-06
+    fuentes:
+      - https://docs.mistral.ai/models.md
+      - https://help.mistral.ai/en/articles/347629-where-do-you-store-my-data-or-my-organization-s-data
+      - https://legal.mistral.ai/terms/additional-terms/
+    advertencias:
+      - "Los modelos de terceros no son Mistral AI Products: se ofrecen 'as is', sin garantía de Mistral (Additional Product Terms)."
+      - "DeepSeek V4.1 Flash está en Public Preview: no construir dependencia sobre él."
+      - "Revisar la lista de subprocesadores en el Trust Center: puede haber transferencias temporales fuera de la UE."
+      - "ZDR (retención cero) sólo en planes de pago y llamadas stateless."
+
+  # --- Agregadores y proveedores fuera de la UE: sólo public ---------------
+  # OpenRouter es un agregador: la ruta decide quién procesa, y puede enrutar
+  # a la API de primera parte del dueño del modelo. Sin fijar la ruta no hay
+  # garantía del procesador, así que queda en public.
+  - nombre: openrouter
+    tipo: api_externa
+    procesador: variable
+    region_procesador: variable
+    endpoint: variable
+    clave_env: OPENROUTER_API_KEY
+    admite: [public]
+    terminos_verificados: false
+    nota: "El procesador depende de la ruta elegida. No usar para internal."
+
+  - nombre: groq
+    tipo: api_externa
+    procesador: groq
+    region_procesador: us
+    endpoint: us
+    clave_env: GROQ_API_KEY
+    admite: [public]
+    terminos_verificados: false
+
+  - nombre: gemini
+    tipo: api_externa
+    procesador: google
+    region_procesador: us
+    endpoint: us
+    clave_env: GEMINI_API_KEY
+    admite: [public]
+    terminos_verificados: false
+    nota: "Retención del tier gratuito pendiente de verificar: V3 en docs/AUDITORIA_AGENTE.md"
+
+# --- Escalado explícito (ADR 006 §1) ----------------------------------------
+# Cuando el modelo local no alcanza, el usuario puede redirigir UN pedido.
+# Se aprueba el payload, no la intención.
+escalado:
+  habilitado: true
+  modo_por_defecto: solo_pregunta   # solo_pregunta | fragmentos_marcados | payload_completo
+  persistente: false                # nunca: el escalado es por pedido
+  registrar_en: tool_call_log
+  contar_en_dashboard: true

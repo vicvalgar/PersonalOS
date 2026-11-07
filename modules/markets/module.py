@@ -1,0 +1,256 @@
+"""Módulo Cartera: posiciones derivadas de operaciones.
+
+Clasificación `private`: las posiciones son datos financieros del usuario. No
+salen del equipo (regla dura 1).
+
+No necesita LLM: sumar cantidades no requiere modelo (regla dura 7).
+
+No depende de `gestor-inversion-v2`, que está roto. Aplica sus reglas
+monetarias, que sí estaban bien resueltas.
+"""
+
+from __future__ import annotations
+
+from typing import Callable
+
+from core.module import ModuloBase
+
+from . import fondos as gestora
+from . import precios as fuente
+from . import service
+
+
+class Cartera(ModuloBase):
+    def __init__(self, conn_provider: Callable[[], object]) -> None:
+        super().__init__(
+            nombre="cartera",
+            titulo="Cartera",
+            clasificacion="private",
+            necesita_llm=False,
+            tablas=service.TABLAS,
+            prefijo_tablas="markets",
+        )
+        self._conn_provider = conn_provider
+
+    def _con(self, fn):
+        """El proveedor entrega un gestor de contexto, no una conexión suelta.
+
+        Así el módulo no cierra una conexión que no creó: en la app cada llamada
+        abre y cierra la suya; en los tests se comparte una en memoria.
+        """
+        with self._conn_provider() as conn:
+            return fn(conn)
+
+    def queries(self):
+        return {
+            "cartera": self.cartera,
+            "operaciones": self.operaciones,
+            "precios": self.precios,
+            "mapeos": self.mapeos,
+            "historial": self.historial,
+            "participaciones": self.participaciones,
+        }
+
+    def commands(self):
+        return {
+            "registrar": self.registrar,
+            "guardar_precio": self.guardar_precio,
+            "mapear": self.mapear,
+            "actualizar": self.actualizar,
+            "sembrar_fondo": self.sembrar_fondo,
+            "actualizar_fondos": self.actualizar_fondos,
+        }
+
+    def cartera(self) -> dict:
+        def _hacer(conn):
+            c = service.cartera(conn)
+            pr = service.precios(conn)
+            tipos = fuente.tipos_ecb()
+            return {
+                "posiciones": [
+                    {
+                        "instrumento": p.instrumento,
+                        "clase": p.clase,
+                        "cantidad": str(p.cantidad),
+                        "coste": str(p.coste),
+                        "coste_medio": str(p.coste_medio),
+                        "precio": str(pr.get(p.instrumento)) if p.instrumento in pr else "",
+                        "valor": str(p.valor(pr.get(p.instrumento)) or ""),
+                        "moneda": p.moneda,
+                    }
+                    for p in c.posiciones
+                ],
+                "coste_total": str(c.coste_total_eur(tipos) or ""),
+                "valor_total": str(c.valor_total(pr, tipos) or ""),
+                "avisos": c.avisos,
+            }
+        return self._con(_hacer)
+
+    def operaciones(self) -> list[dict]:
+        def _hacer(conn):
+            return [
+                {
+                    "fecha": o.fecha, "instrumento": o.instrumento, "clase": o.clase,
+                    "tipo": o.tipo, "cantidad": str(o.cantidad), "precio": str(o.precio),
+                    "comisiones": str(o.comisiones), "moneda": o.moneda,
+                }
+                for o in service.operaciones(conn)
+            ]
+        return self._con(_hacer)
+
+    def precios(self) -> dict:
+        return self._con(lambda conn: {k: str(v) for k, v in service.precios(conn).items()})
+
+    def registrar(self, datos: dict) -> dict:
+        try:
+            op = service.Operacion(
+                fecha=str(datos.get("fecha", "")).strip(),
+                instrumento=str(datos.get("instrumento", "")).strip(),
+                clase=str(datos.get("clase", "")).strip(),
+                tipo=str(datos.get("tipo", "")).strip(),
+                cantidad=service.a_decimal(datos.get("cantidad", "0")),
+                precio=service.a_decimal(datos.get("precio", "0")),
+                comisiones=service.a_decimal(datos.get("comisiones", "0") or "0"),
+                moneda=str(datos.get("moneda", "EUR")).strip() or "EUR",
+            )
+        except service.ErrorMonetario as exc:
+            return {"ok": False, "error": str(exc)}
+
+        try:
+            nuevo = self._con(lambda conn: service.registrar(conn, op))
+        except service.ErrorMonetario as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "nueva": nuevo, "clave": op.clave()}
+
+    def participaciones(self) -> dict:
+        return self._con(lambda conn: {k: str(v) for k, v in service.participaciones_de(conn).items()})
+
+    def sembrar_fondo(self, isin: str, valor: str, transporte=None) -> dict:
+        """Fija las participaciones a partir de un valor declarado y el NAV de hoy.
+
+        Se hace una sola vez por fondo. Después el valor se recalcula solo.
+        """
+        try:
+            importe = service.a_decimal(valor)
+            nav = gestora.obtener(isin, transporte=transporte)
+        except (service.ErrorMonetario, gestora.ErrorDeFondo) as exc:
+            return {"ok": False, "error": str(exc)}
+
+        partes = gestora.participaciones(importe, nav.valor)
+        self._con(lambda conn: service.guardar_participaciones(conn, isin, partes))
+        return {
+            "ok": True, "isin": isin, "nav": str(nav.valor), "fecha": nav.fecha,
+            "participaciones": str(partes),
+            "valor_comprobado": str(gestora.valor_de(partes, nav.valor)),
+        }
+
+    def actualizar_fondos(self, transporte=None) -> dict:
+        """Pide el NAV de cada fondo sembrado y actualiza su valor."""
+        def _hacer(conn):
+            partes = service.participaciones_de(conn)
+            if not partes:
+                return {"ok": False, "error": "ningún fondo tiene participaciones fijadas"}
+
+            actualizados, fallos = [], []
+            for isin, n in partes.items():
+                try:
+                    nav = gestora.obtener(isin, transporte=transporte)
+                except gestora.ErrorDeFondo as exc:
+                    fallos.append(str(exc))
+                    continue
+                valor = gestora.valor_de(n, nav.valor)
+                service.guardar_precio(conn, isin, nav.valor, "EUR")
+                actualizados.append({
+                    "isin": isin, "nav": str(nav.valor), "fecha": nav.fecha,
+                    "valor": str(valor),
+                })
+
+            cartera_ = service.cartera(conn)
+            pr = service.precios(conn)
+            tipos = fuente.tipos_ecb(transporte=transporte)
+            total = cartera_.valor_total(pr, tipos)
+            if total is not None:
+                coste = cartera_.coste_total_eur(tipos) or Decimal("0")
+                service.guardar_valoracion(conn, fuente.hoy(), total, coste)
+
+            return {"ok": bool(actualizados), "actualizados": actualizados,
+                    "fallos": fallos, "valor": str(total) if total is not None else ""}
+
+        return self._con(_hacer)
+
+    def mapeos(self) -> dict:
+        return self._con(lambda conn: service.mapeos(conn))
+
+    def historial(self) -> list[dict]:
+        return self._con(lambda conn: service.historial(conn))
+
+    def mapear(self, instrumento: str, ticker: str, clase: str = "accion",
+               moneda: str = "EUR") -> dict:
+        try:
+            self._con(lambda conn: service.mapear(conn, instrumento, ticker, clase, moneda))
+        except service.ErrorMonetario as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True}
+
+    def actualizar(self, transporte=None) -> dict:
+        """Pide los precios y guarda la valoración del día.
+
+        Lo único que sale del equipo son los tickers. Si un instrumento falla,
+        se conserva el último precio conocido y se avisa: nunca se pone a cero.
+        """
+        def _hacer(conn):
+            mapa = service.mapeos(conn)
+            if not mapa:
+                return {"ok": False, "error": "ningún instrumento tiene ticker asignado"}
+
+            actualizados, fallos, avisos = [], [], []
+            for instrumento, info in mapa.items():
+                try:
+                    cot = fuente.obtener(info["ticker"], transporte=transporte)
+                except fuente.ErrorDePrecio as exc:
+                    fallos.append(str(exc))
+                    continue
+                service.guardar_precio(conn, instrumento, cot.actual, cot.moneda)
+                service.mapear(conn, instrumento, info["ticker"], info["clase"], cot.moneda)
+                service.guardar_cierres(conn, instrumento, cot.cierres)
+                actualizados.append({
+                    "instrumento": instrumento, "ticker": info["ticker"],
+                    "precio": str(cot.actual), "moneda": cot.moneda,
+                    "cierres": len(cot.cierres),
+                })
+                if cot.aviso:
+                    avisos.append(f"{instrumento}: {cot.aviso}")
+
+            cartera_ = service.cartera(conn)
+            pr = service.precios(conn)
+            tipos = fuente.tipos_ecb(transporte=transporte)
+            valor = cartera_.valor_total(pr, tipos)
+            faltan_divisas = sorted({
+                p.moneda for p in cartera_.posiciones
+                if p.moneda != "EUR" and p.moneda not in tipos
+            })
+            if faltan_divisas:
+                avisos.append(f"sin tipo de cambio para {', '.join(faltan_divisas)}")
+            if valor is not None:
+                coste_eur = cartera_.coste_total_eur(tipos) or Decimal('0')
+                service.guardar_valoracion(conn, fuente.hoy(), valor, coste_eur)
+            else:
+                avisos.append("faltan precios: no se guardó la valoración del día")
+
+            return {
+                "ok": bool(actualizados),
+                "actualizados": actualizados,
+                "fallos": fallos,
+                "avisos": avisos,
+                "valor": str(valor) if valor is not None else "",
+            }
+
+        return self._con(_hacer)
+
+    def guardar_precio(self, instrumento: str, precio: str, moneda: str = "EUR") -> dict:
+        try:
+            valor = service.a_decimal(precio)
+        except service.ErrorMonetario as exc:
+            return {"ok": False, "error": str(exc)}
+        self._con(lambda conn: service.guardar_precio(conn, instrumento, valor, moneda))
+        return {"ok": True}

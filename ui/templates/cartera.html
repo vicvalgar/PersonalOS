@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+{% block titulo %}Cartera · VictorIA{% endblock %}
+
+{% block contenido %}
+<h1>Cartera</h1>
+<p class="sub">
+  Posiciones derivadas de tus operaciones. No se consulta ningún servicio
+  externo: los precios los pones tú.
+</p>
+
+{% for a in datos.avisos %}
+  <p class="aviso">{{ a }}</p>
+{% endfor %}
+
+{% if datos.posiciones %}
+  <div class="card">
+    <div class="fila cabecera">
+      <span class="dia">Instrumento</span>
+      <span class="desc">Cantidad · coste medio</span>
+      <span class="temp">Valor</span>
+    </div>
+    {% for p in datos.posiciones %}
+      <div class="fila">
+        <span class="dia">{{ p.instrumento }}<br><span class="clase">{{ p.clase }}</span></span>
+        <span class="desc">{{ p.cantidad|float|round(4) }} a {{ p.coste_medio|float|round(2) }} {{ p.moneda }}</span>
+        <span class="temp">
+          {% if p.valor %}{{ p.valor|float|round(2) }} {{ p.moneda }}{% else %}sin precio{% endif %}
+        </span>
+      </div>
+    {% endfor %}
+    <div class="fila total">
+      <span class="dia">Total</span>
+      <span class="desc">coste {{ datos.coste_total|float|round(2) }}</span>
+      <span class="temp">
+        {% if datos.valor_total %}{{ datos.valor_total|float|round(2) }}{% else %}—{% endif %}
+      </span>
+    </div>
+  </div>
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Sin posiciones</strong>
+      Registrá una compra abajo y la cartera se construye sola.
+    </div>
+  </div>
+{% endif %}
+
+{% if datos.grafico and datos.grafico.puntos %}
+  <h2>Valor de la cartera</h2>
+  <div class="card grafico">
+    <svg viewBox="0 0 {{ datos.grafico.ancho }} {{ datos.grafico.alto }}"
+         preserveAspectRatio="none" role="img"
+         aria-label="Valor de la cartera desde {{ datos.grafico.primero }} hasta {{ datos.grafico.ultimo }}">
+      <polyline points="{{ datos.grafico.puntos }}" fill="none"
+                stroke="{% if datos.grafico.sube %}var(--color-success){% else %}var(--color-danger){% endif %}"
+                stroke-width="2" stroke-linejoin="round" stroke-linecap="round"
+                vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="pie">
+      <span>{{ datos.grafico.primero }} → {{ datos.grafico.ultimo }}</span>
+      <span class="{% if datos.grafico.sube %}sube{% else %}baja{% endif %}">
+        {{ datos.grafico.variacion }}
+      </span>
+    </div>
+  </div>
+{% endif %}
+
+<h2>Precios</h2>
+<div class="card formulario">
+  <div class="acciones">
+    <button id="actualizar" class="btn primary" type="button">Actualizar precios</button>
+    <span id="estado-precios" class="meta">
+      {% if datos.mapeos %}{{ datos.mapeos|length }} instrumento(s) con ticker{% else %}ninguno con ticker todavía{% endif %}
+    </span>
+  </div>
+  <p class="meta" style="margin:0">
+    Sólo sale el ticker hacia Yahoo. Cantidades, coste y total no viajan.
+  </p>
+</div>
+
+{% if datos.posiciones %}
+  {% set sin_ticker = datos.posiciones | rejectattr('instrumento', 'in', datos.mapeos) | list %}
+  {% if sin_ticker %}
+    <h2>Asignar ticker</h2>
+    <div class="card formulario">
+      {% for p in sin_ticker %}
+        <div class="dos">
+          <label>{{ p.instrumento }}
+            <input name="ticker-{{ loop.index }}" data-instrumento="{{ p.instrumento }}"
+                   placeholder="IWDA.AS · BTC-USD">
+          </label>
+          <label>&nbsp;
+            <button class="btn mapear" type="button" data-instrumento="{{ p.instrumento }}">Asignar</button>
+          </label>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endif %}
+
+<h2>Nueva operación</h2>
+<form id="form" class="card formulario">
+  <div class="dos">
+    <label>Instrumento
+      <input name="instrumento" required placeholder="Vanguard Global Stock">
+    </label>
+    <label>Clase
+      <select name="clase">
+        <option value="fondo">Fondo</option>
+        <option value="accion">Acción</option>
+        <option value="cripto">Cripto</option>
+        <option value="materia">Materia prima</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="dos">
+    <label>Tipo
+      <select name="tipo">
+        <option value="compra">Compra</option>
+        <option value="venta">Venta</option>
+      </select>
+    </label>
+    <label>Fecha
+      <input name="fecha" type="date" required>
+    </label>
+  </div>
+
+  <div class="dos">
+    <label>Cantidad
+      <input name="cantidad" required placeholder="10" inputmode="decimal">
+    </label>
+    <label>Precio unitario
+      <input name="precio" required placeholder="250.00" inputmode="decimal">
+    </label>
+  </div>
+
+  <div class="dos">
+    <label>Comisiones
+      <input name="comisiones" placeholder="0" inputmode="decimal">
+    </label>
+    <label>Moneda
+      <input name="moneda" value="EUR" maxlength="3">
+    </label>
+  </div>
+
+  <div class="acciones">
+    <button type="submit" class="btn primary">Registrar</button>
+    <span id="estado" class="meta"></span>
+  </div>
+</form>
+
+<p class="meta">
+  Importes en <code>Decimal</code>; <code>float</code> prohibido · coste medio ponderado ·
+  sin modelo · datos <code>private</code>, no salen del equipo
+</p>
+
+<script>
+const btnAct = document.getElementById('actualizar');
+const estadoPrecios = document.getElementById('estado-precios');
+
+if (btnAct) {
+  btnAct.addEventListener('click', async () => {
+    btnAct.disabled = true;
+    estadoPrecios.textContent = 'consultando…';
+    try {
+      const r = await fetch('/api/cartera/actualizar', { method: 'POST' });
+      const j = await r.json();
+      if (!j.ok) {
+        estadoPrecios.textContent = (j.error || (j.fallos || []).join(' · ') || 'no se pudo actualizar');
+        btnAct.disabled = false;
+        return;
+      }
+      estadoPrecios.textContent = `${j.actualizados.length} actualizado(s) · valor ${j.valor}`;
+      setTimeout(() => location.reload(), 900);
+    } catch (e) {
+      estadoPrecios.textContent = 'error de red';
+      btnAct.disabled = false;
+    }
+  });
+}
+
+document.querySelectorAll('.mapear').forEach(b => {
+  b.addEventListener('click', async () => {
+    const inst = b.dataset.instrumento;
+    const input = document.querySelector(`input[data-instrumento="${CSS.escape(inst)}"]`);
+    const ticker = (input.value || '').trim();
+    if (!ticker) { input.focus(); return; }
+    b.disabled = true;
+    const r = await fetch('/api/cartera/mapear', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instrumento: inst, ticker }),
+    });
+    const j = await r.json();
+    if (j.ok) location.reload(); else { b.disabled = false; alert(j.error || 'no se pudo asignar'); }
+  });
+});
+
+const form = document.getElementById('form');
+const estado = document.getElementById('estado');
+document.querySelector('[name=fecha]').value = new Date().toISOString().slice(0, 10);
+
+if (form) form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const d = new FormData(form);
+  const cuerpo = Object.fromEntries(d.entries());
+  cuerpo.comisiones = cuerpo.comisiones || '0';
+
+  estado.textContent = 'registrando…';
+  try {
+    const r = await fetch('/api/cartera', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuerpo),
+    });
+    const j = await r.json();
+    if (!r.ok || !j.ok) { estado.textContent = j.error || 'no se pudo registrar'; return; }
+    estado.textContent = j.nueva ? 'registrada' : 'ya estaba registrada';
+    setTimeout(() => location.reload(), 600);
+  } catch (err) {
+    estado.textContent = 'error de red';
+  }
+});
+</script>
+{% endblock %}
