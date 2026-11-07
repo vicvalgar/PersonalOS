@@ -18,6 +18,7 @@ from fastapi.templating import Jinja2Templates
 
 from core import config as cfg
 from core import db
+from core import router as rt
 from modules import registry
 
 RAIZ = Path(__file__).resolve().parent
@@ -34,8 +35,10 @@ def abrir_conexion():
 
 modulos = registry.construir(abrir_conexion)
 
+# Las tablas del router son de un servicio del core, no de un módulo: el log de
+# llamadas externas tiene que existir aunque no haya ningún módulo que lo use.
 with abrir_conexion() as _c:
-    db.inicializar(_c, registry.tablas_de(modulos))
+    db.inicializar(_c, registry.tablas_de(modulos) + rt.TABLAS)
 
 app = FastAPI(title="VictorIA", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=UI / "static"), name="static")
@@ -117,4 +120,10 @@ def estado():
             for v in config.vaults
         ],
         "avisos": _avisos(),
+        "router": {
+            "clasificacion_por_defecto": rt.normalizar_clasificacion(None),
+            "proveedores": [
+                p.nombre for p in rt.cargar_configuracion(config.proveedores).proveedores
+            ],
+        },
     }

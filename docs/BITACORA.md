@@ -382,3 +382,46 @@ master: techo=internal
 
 - Programar el backup diario (Programador de tareas de Windows).
 - Backup del vault por Git antes de operaciones masivas (`04` §7).
+
+---
+
+## 2026-11-07 · Router de proveedores con fallo cerrado
+
+**Qué se hizo**
+
+- `core/router.py`: el guard de privacidad del sistema.
+- `tests/test_router.py`: 43 tests, sin red y sin claves reales.
+- `docs/router.md`: API, esquema de la tabla, ambigüedades resueltas.
+- `app.py`: la tabla `router_tool_call_log` se crea al arrancar y el router aparece en `/estado`.
+
+**Las seis barreras, en orden de fallo**
+
+| Si… | Entonces |
+| --- | --- |
+| La clasificación es desconocida o está vacía | Se trata como `private` |
+| Es `private` y el procesador no es local | Se rechaza, sin llamada |
+| Es `internal` y el procesador no infiere en la UE | Se rechaza |
+| El proveedor no admite el nivel | Se rechaza, no se degrada |
+| Un campo del payload es más restrictivo que el pedido | Se bloquea el envío completo |
+| El proveedor elegido no tiene clave | Se rechaza, no cae a otro |
+
+**Los tests que más importan**
+
+- `private` con externos configurados: rechazo y **cero llamadas HTTP, cero sondeos**.
+- Escalado que no persiste: el siguiente pedido sin el flag vuelve a rechazarse.
+- `solo_pregunta` no arrastra el contexto: el texto del contexto no aparece en el cable.
+- Un campo `private` dentro de un payload `public` bloquea el envío entero.
+- El registro guarda **sólo el hash**, nunca el payload. Los rechazos se registran con hash vacío.
+
+**Ambigüedades que resolvió el worker**
+
+Ocho puntos que los ADR no fijan, todos resueltos del lado restrictivo y documentados en `docs/router.md` §10. Los tres que conviene revisar:
+
+1. **`public` prefiere lo local**: coste cero y no sale del domicilio. No lo pide ningún ADR.
+2. **El escalado no salta la comprobación de payload mixto**: el ADR 002 dice «se bloquea el envío completo» sin excepciones. Un payload mixto se corrige en el origen.
+3. **Se registran también los rechazos**, con hash vacío. Da el contador de intentos que el dashboard necesita sin guardar huella de un payload que nunca salió.
+
+**Pendiente**
+
+- `TransporteHTTP` sólo está probado por construcción: nunca se ejercitó contra un `llama-server` ni contra Mistral reales.
+- El etiquetado `[FUENTE: ...]` de los fragmentos inyectados es responsabilidad del armado de contexto, no del router (ADR 006 §3).
