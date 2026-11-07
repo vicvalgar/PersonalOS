@@ -186,3 +186,22 @@ a:focus-visible, button:focus-visible {
 }
 .fila .dia a { color: var(--accent); text-decoration: none; word-break: break-all; }
 .fila .dia a:hover { text-decoration: underline; }
+
+.formulario { padding: var(--space-4) var(--space-6); display: grid; gap: var(--space-4); }
+.formulario label {
+  display: grid; gap: var(--space-2);
+  font-size: var(--text-xs); color: var(--text-secondary);
+  text-transform: uppercase; letter-spacing: 0.04em;
+}
+.formulario input, .formulario textarea {
+  font-family: var(--font-sans); font-size: var(--text-base);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--separator);
+  background: var(--bg-base); color: var(--text-primary);
+  text-transform: none; letter-spacing: normal;
+  resize: vertical;
+}
+.formulario .dos { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+.formulario .acciones { display: flex; align-items: center; gap: var(--space-4); }
+.formulario .btn { min-height: 44px; min-width: 44px; }

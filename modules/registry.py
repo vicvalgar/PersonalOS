@@ -13,6 +13,7 @@ from typing import Callable
 from core.module import Modulo, validar
 
 from .capture.module import Captura
+from .designer.module import Designer
 from .weather.module import Clima
 
 
@@ -21,6 +22,7 @@ def construir(conn_provider: Callable[[], object], config=None) -> list[Modulo]:
     candidatos: list[Modulo] = [
         Clima(conn_provider),
         Captura(config.vaults if config else ()),
+        Designer(config.vaults if config else ()),
     ]
 
     activos: list[Modulo] = []

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Body, FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -19,6 +19,7 @@ from fastapi.templating import Jinja2Templates
 from core import config as cfg
 from core import db
 from core import router as rt
+from modules.designer import service as dsp
 from modules import registry
 
 RAIZ = Path(__file__).resolve().parent
@@ -110,6 +111,55 @@ def vista_bandeja(request: Request):
         request, "bandeja.html",
         _contexto(request, activo="captura", datos=captura.queries()["bandeja"]()),
     )
+
+
+@app.get("/modulo/designer", response_class=HTMLResponse)
+def vista_designer(request: Request):
+    d = next((m for m in modulos if m.nombre == "designer"), None)
+    if d is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+    return plantillas.TemplateResponse(
+        request, "designer.html",
+        _contexto(request, activo="designer", datos={"lista": d.queries()["listar"]()}),
+    )
+
+
+@app.post("/api/designer")
+def api_designer(cuerpo: dict = Body(...)):
+    d = next((m for m in modulos if m.nombre == "designer"), None)
+    if d is None:
+        return {"ok": False, "error": "módulo no disponible"}
+
+    piezas = [
+        dsp.Pieza(
+            nombre=str(p.get("nombre", "")).strip(),
+            hace=str(p.get("hace", "")).strip(),
+            ia=bool(p.get("ia", False)),
+        )
+        for p in (cuerpo.get("piezas") or [])
+        if str(p.get("nombre", "")).strip()
+    ]
+
+    brief = dsp.Brief(
+        nombre=str(cuerpo.get("nombre", "")).strip(),
+        problema=str(cuerpo.get("problema", "")).strip(),
+        resultado=str(cuerpo.get("resultado", "")).strip(),
+        dentro=[str(x).strip() for x in (cuerpo.get("dentro") or []) if str(x).strip()],
+        fuera=[str(x).strip() for x in (cuerpo.get("fuera") or []) if str(x).strip()],
+        piezas=piezas,
+        primer_paso=str(cuerpo.get("primer_paso", "")).strip(),
+    )
+
+    r = d.commands()["crear"](brief)
+    return {
+        "ok": r.ok,
+        "existia": r.existia,
+        "error": r.error,
+        "ruta": str(r.ruta) if r.ruta else "",
+        "faltantes": list(r.faltantes),
+    }
 
 
 @app.get("/api/bandeja")
