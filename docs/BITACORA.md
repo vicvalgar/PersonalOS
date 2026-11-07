@@ -132,6 +132,8 @@ Los dos sincronizados con Syncthing. El `general` se sincronizó en esta sesión
 
 **F0a cerrada.** Pendientes menores que no bloquean: limpiar la indentación de `.env`, quitar `VICTORIA_DB_PATH`.
 
+**Cerrado el 2026-11-07**: `.env` limpio. La indentación de tres espacios estaba en las líneas de comentario, no en las claves; `VICTORIA_DB_PATH` eliminada tras comprobar que ningún módulo la lee (`core/config.py:101` sólo consulta `VICTORIA_DATA_DIR` y deriva la base). Verificado: `config.cargar()` resuelve `data/victoria.db` y los 176 tests pasan.
+
 **Siguiente**: F0b, experimento M1 — medir qué modelo local corre en la 5060 Ti y qué tolera el T490, y de paso el coste de una sesión de estudio típica por Mistral.
 
 ---
