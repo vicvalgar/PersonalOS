@@ -1,0 +1,76 @@
+# Finance personal
+
+Módulo de gastos con reparto compartido. Cierra el MVP de la auditoría
+(Core + Telegram + captura + Finance) y es la última pieza de F4 que falta.
+
+## Specs
+
+S1. El dinero de Finance se guarda en unidades menores, como enteros.
+    Auditoría §3.6: «Dinero en unidades menores (enteros); moneda por grupo.»
+
+S2. Todo reparto suma exactamente el importe; el sobrante se reparte por mayor
+    resto. Auditoría §3.6: «`sum(split) = amount` siempre; los céntimos
+    sobrantes, por el método del mayor resto.»
+
+S3. Neto y pendiente de recuperar son derivados, nunca columnas.
+    Auditoría §3.6: «Si adelantas 120 € y tu parte es 30 €, el gasto neto es
+    30 € y «pendiente de recuperar» es 90 €: ambos **derivados**, nunca
+    guardados.»
+
+S4. Una liquidación no es un gasto. Auditoría §3.6: «Una liquidación es un
+    registro propio y no genera gasto.»
+
+S5. Las tablas son las nueve declaradas. Auditoría §3.6: «**Finance:**
+    `account`, `category`, `transaction`, `budget`, `group`, `member`,
+    `shared_expense`, `split`, `settlement`.»
+
+S6. Integridad en la base, no sólo en Python. Auditoría §3.5: «claves foráneas
+    activas, `CHECK` en repartos, `integrity_check` nocturno.»
+
+S7. Identidad estable y editable. Auditoría §3.6: «Claves **UUIDv7** generadas
+    por el cliente; `rev` y `deleted_at` en toda entidad editable, para dejar
+    abierta la puerta a una sync futura.»
+
+S8. Por Telegram sólo se registra, con confirmación mínima. Auditoría §8:
+    «Para Finance: registrar gastos por Telegram, con respuestas limitadas a
+    confirmaciones mínimas. Saldos, historiales y detalles se quedan en la web
+    hasta que se apruebe expresamente su exposición por el bot.»
+
+S9. Finance no sale del PC en claro. Auditoría §4: «**Finance fuera del
+    portátil:** si el portátil recibe copias de seguridad, van **cifradas** (por
+    ejemplo con `age`/`restic` **\[P\]**) o sin datos de Finance.»
+
+S10. Criterio de aceptación del módulo. Auditoría §9: «`sum(split) = amount`
+     siempre; el caso de 120 € → 30 € netos y 90 € pendientes sale bien;
+     liquidaciones sin duplicar gasto».
+
+S11. Dinero e idempotencia se prueban por tabla y por propiedades. ADR 004:
+     «tests de tabla y propiedades para dinero, privacidad e idempotencia».
+
+## Tasks
+
+| ID | Qué | Specs | Ruta | Commit |
+| --- | --- | --- | --- | --- |
+| T1 | `core/money.py`: importes enteros en unidades menores y reparto por mayor resto | S1, S2, S11 | inline | da742b6 |
+| T2 | Esquema Finance: las nueve tablas con FK, `CHECK` de reparto, UUIDv7, `rev`, `deleted_at` | S5, S6, S7 | inline | — |
+| T3 | Servicio: cuentas, categorías, transacciones y sus derivados | S1, S3, S11 | inline | — |
+| T4 | Grupos, miembros, gasto compartido, splits y liquidaciones; el caso 120/30/90 como test de aceptación | S2, S3, S4, S10 | inline | — |
+| T5 | UI web `/modulo/finance`: alta de gasto, saldos y pendientes | S3, S8 | inline | — |
+| T6 | Telegram `/gasto` con confirmación mínima, sin saldos ni historiales | S8 | inline | — |
+| T7 | Presupuesto por categoría | S5 | inline | — |
+
+## Log
+
+L1. Pedido del usuario, verbatim: «Ok que paso toca ahora? El TradingAgents? O
+    que». Después de explicar que TradingAgents es F5 y está fuera del producto
+    como experimento aislado, el usuario eligió la opción «Finance personal
+    (recomendado)».
+
+L2. Decisión de arquitectura, 2026-11-07. La auditoría pide enteros en unidades
+    menores para Finance; `modules/markets` usa `Decimal` con `ROUND_HALF_EVEN`,
+    heredado de `gestor-inversion-v2`. ADR 003 prohíbe imports cruzados, así que
+    Finance no puede reutilizar las reglas de Markets. Resolución: `core/money.py`
+    implementa el modelo entero que manda la auditoría, y Markets se queda como
+    está por ahora. Motivo para no migrar Markets: tiene 32 posiciones reales y
+    28 tests en verde, y el cambio no lo pidió nadie. Queda como deuda declarada:
+    dos representaciones de dinero conviven hasta que se decida migrar Markets.
