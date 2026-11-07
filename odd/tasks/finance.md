@@ -47,6 +47,24 @@ S10. Criterio de aceptación del módulo. Auditoría §9: «`sum(split) = amount
 S11. Dinero e idempotencia se prueban por tabla y por propiedades. ADR 004:
      «tests de tabla y propiedades para dinero, privacidad e idempotencia».
 
+S12. Una **deuda personal es un préstamo, no un gasto compartido**. Pedido del
+     usuario: «Abraham me debe 7,5 concepto: Tabanco». Yo pagué por él y él me
+     debe el importe entero: no hay reparto, no hay grupo y yo no tengo parte.
+     Se guarda en una tabla propia, `finance_deuda`, con persona, concepto,
+     importe, fecha y `saldada_at`. Es la **décima tabla** y no está en la lista
+     de la auditoría (§3.6 lista nueve): es un desvío declarado, decidido con el
+     usuario, porque forzar la deuda al modelo de grupos exigiría un grupo por
+     persona y una parte que no existe.
+
+S13. Quitar y saldar son acciones distintas y ninguna borra historia. «Quitar»
+     marca `deleted_at` (la deuda se cargó mal); «saldar» marca `saldada_at` (la
+     deuda existió y se cobró). Una deuda saldada no cuenta en lo que le deben a
+     uno, pero sigue visible en su sección.
+
+S14. La deuda no toca el reparto. No crea `shared_expense`, no crea `split`, no
+     mueve `pendiente` de ningún grupo y no es una liquidación. Los triggers de
+     T2 y la aritmética de T4 quedan intactos.
+
 ## Tasks
 
 | ID | Qué | Specs | Ruta | Commit |
@@ -60,6 +78,7 @@ S11. Dinero e idempotencia se prueban por tabla y por propiedades. ADR 004:
 | T5c | Alta de categorías desde la página y resumen del mes por moneda | S1, S3, S11 | worker | d957dca |
 | T6 | Telegram `/gasto` con confirmación mínima, sin saldos ni historiales | S8 | worker | 05ddb0f |
 | T7 | Presupuesto por categoría | S5 | inline | — |
+| T8 | Deudas personales: tabla `finance_deuda`, servicio, web y `/debe` por Telegram | S12, S13, S14 | worker | 8f047bf |
 
 ## Log
 
@@ -83,6 +102,27 @@ L6. Hallazgo de T5, 2026-11-07. El arranque de `app.py` hacía
     sobre la base toda su vida, y en Windows eso impide borrar el archivo. Se
     cambió a `conexion()`, que sí cierra. Lo encontró el worker porque el test no
     podía limpiar su base temporal.
+
+L12. T8 cerrado, 2026-11-07. Verificado a mano además de por tests: `/debe
+    Abraham 7,5 Tabanco` → «apuntado: Abraham te debe 7,50 € — Tabanco»; el mismo
+    `update_id` dos veces → «ya estaba apuntado»; `total_por_cobrar` devuelve
+    `{'EUR': 1500}` y `deudores` agrupa `('Abraham', 1500, 2)`. El worker hizo
+    además la comprobación diferencial de `/gasto` contra el commit base, porque
+    tocaba el despacho compartido: idéntico salvo `/debe` pasando de captura a
+    finance, que es el cambio buscado.
+
+L13. Límites conocidos de T8, 2026-11-07. `/debe` toma la persona como una sola
+    palabra, así que «Juan Pérez» no se admite todavía. El bot apunta siempre en
+    EUR y no pide divisa, igual que el formulario web. `deudores()` devuelve una
+    entrada por persona **y moneda**, en vez de una sola cifra por persona: sumar
+    euros y dólares daría un número que no es dinero de ninguna de las dos.
+
+L11. Cambio de requisito, pedido del usuario verbatim: «Antes de eso el ejemplo
+    es que yo meteré que i.e Abraham me debe 7,5 concepto: Tabanco, y eso es lo
+    que debe de registrarse sabes y tambien la opcion de quitarlo y darlo por
+    saldado». Se le explicó que el modelo de gasto compartido no es eso (un
+    préstamo no tiene reparto) y eligió la opción «Tabla `finance_deuda` propia,
+    web y bot». Se añaden S12-S14 y la tarea T8, que va antes de T7.
 
 L9. Decisión de arquitectura para T6, 2026-11-07. El bot es de Captura y
     `/gasto` escribe en Finance, así que había que elegir por dónde cruzar sin
