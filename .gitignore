@@ -8,6 +8,7 @@
 
 # --- Planos derivado y operativo (ADR 001) ----------------------------------
 data/
+backups/
 *.db
 *.db-wal
 *.db-shm

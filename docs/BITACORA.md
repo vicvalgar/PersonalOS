@@ -339,3 +339,46 @@ Se piden coordenadas de **rejilla gruesa** (`37.4,-6.1`, ~11 km), no las exactas
 - Router de proveedores con la suite de tests de fuga (ADR 002).
 - Captura por Telegram sobre el arnés de T1.
 - `docs/AÑADIR_MODULO.md`, escrito probando la receta con este módulo.
+
+---
+
+## 2026-11-07 · Backups con simulacro de restauración
+
+**Qué se hizo**
+
+- `core/backup.py`: crear, verificar, rotar y restaurar.
+- `scripts/backup.py`: CLI con `--crear`, `--verificar`, `--listar`, `--restaurar`.
+- `tests/test_backup.py` (13 tests) y `tests/test_config.py` (9 tests).
+
+**Qué se respalda y qué no**
+
+- **Sí**: la base operativa `data/victoria.db`. Es el único dato original que no vive en ningún otro sitio.
+- **No**: `.env`. Contiene claves en texto plano y las claves se regeneran. Una copia de secretos es más riesgo que comodidad.
+- El vault son archivos, y ya lo cubren Syncthing y Git. Los índices son derivados y se reconstruyen (ADR 001).
+
+**La regla que hace útil el módulo**
+
+Una copia no cuenta hasta que se restauró. `--crear` **verifica siempre** lo que acaba de crear: integridad, tablas y conteos contra el original. Una copia que no pasa no se anuncia como buena.
+
+**Cuatro bugs, y dos sólo aparecieron al ejecutar**
+
+1. **SQLite cruzando hilos** (al levantar el servidor): FastAPI usa un pool de hilos y una conexión SQLite no cruza. Arreglado con proveedor de conexión.
+2. **Firma de `TemplateResponse`** (al levantar el servidor): Starlette quiere `request` primero. El error era `unhashable type: 'dict'`.
+3. **Variable de entorno vacía** (al correr el backup): `VICTORIA_DATA_DIR=` vacío devuelve `""`, no el default, y `Path("")` es `.`. La base y los backups acabaron en la raíz del repo.
+4. **Comparación invertida** (al escribir el test): `clasificacion_de` devolvía la clasificación del vault cuando la carpeta era más restrictiva. `TFM` salía `internal` en vez de `private`.
+
+El cuarto es el más serio: era un fallo de privacidad silencioso, y lo encontró un test escrito para fijar el modelo del ADR 005, no la ejecución.
+
+**Resultado real**
+
+```
+master: techo=internal
+   Asignaturas            -> internal
+   TFM                    -> private
+   LocalLlmHub            -> None   (no se indexa)
+```
+
+**Pendiente**
+
+- Programar el backup diario (Programador de tareas de Windows).
+- Backup del vault por Git antes de operaciones masivas (`04` §7).

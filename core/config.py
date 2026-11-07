@@ -66,12 +66,16 @@ class Vault:
         return self.ruta.is_dir()
 
     def clasificacion_de(self, carpeta: str) -> str | None:
-        """La carpeta sólo puede bajar el techo del vault, nunca subirlo."""
+        """La carpeta sólo puede bajar el techo del vault, nunca subirlo.
+
+        Devuelve la **más restrictiva** de las dos. Si la carpeta declara algo más
+        abierto que el techo, gana el techo.
+        """
         propia = self.clasificacion_por_carpeta.get(carpeta)
         if propia is None:
             return None  # carpeta no declarada: no se indexa
         orden = {"private": 0, "internal": 1, "public": 2}
-        return propia if orden[propia] >= orden[self.clasificacion] else self.clasificacion
+        return propia if orden[propia] <= orden[self.clasificacion] else self.clasificacion
 
 
 @dataclass(frozen=True)
@@ -92,10 +96,15 @@ def cargar(raiz: Path | None = None) -> Config:
     raiz = raiz or RAIZ
     env_leido = cargar_env(raiz / ".env")
 
-    datos = Path(_expandir(os.environ.get("VICTORIA_DATA_DIR", "./data")))
+    # Ojo: una variable definida pero vacía en el .env devuelve "", no el default.
+    # `Path("")` es `.`, así que sin este `or` la base acababa en la raíz del repo.
+    crudo_datos = _expandir(os.environ.get("VICTORIA_DATA_DIR", "")).strip() or "./data"
+    datos = Path(crudo_datos)
     if not datos.is_absolute():
         datos = raiz / datos
-    modelos = Path(_expandir(os.environ.get("VICTORIA_MODELS_DIR", "")) or "./models")
+
+    crudo_modelos = _expandir(os.environ.get("VICTORIA_MODELS_DIR", "")).strip() or "./models"
+    modelos = Path(crudo_modelos)
     if not modelos.is_absolute():
         modelos = raiz / modelos
 
