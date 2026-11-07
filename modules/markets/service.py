@@ -288,3 +288,118 @@ def precios(conn: sqlite3.Connection) -> dict[str, Decimal]:
 
 def cartera(conn: sqlite3.Connection) -> Cartera:
     return derivar(operaciones(conn))
+
+
+# --- Precios e histórico -----------------------------------------------------
+
+TABLAS_PRECIOS = [
+    """
+    CREATE TABLE IF NOT EXISTS markets_instrumento (
+        instrumento TEXT PRIMARY KEY,
+        ticker      TEXT NOT NULL,
+        clase       TEXT NOT NULL DEFAULT 'accion',
+        moneda      TEXT NOT NULL DEFAULT 'EUR'
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS markets_precio_historial (
+        instrumento TEXT NOT NULL,
+        fecha       TEXT NOT NULL,
+        precio      TEXT NOT NULL,
+        PRIMARY KEY (instrumento, fecha)
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS markets_valoracion (
+        fecha        TEXT PRIMARY KEY,
+        valor_total  TEXT NOT NULL,
+        coste_total  TEXT NOT NULL,
+        actualizado  TEXT NOT NULL
+    );
+    """,
+]
+
+TABLAS.extend(TABLAS_PRECIOS)
+
+
+def mapear(conn: sqlite3.Connection, instrumento: str, ticker: str,
+           clase: str = "accion", moneda: str = "EUR") -> None:
+    """Asocia el nombre que usa el usuario con el ticker de Yahoo."""
+    if clase not in CLASES:
+        raise ErrorMonetario(f"clase no válida: {clase!r}")
+    conn.execute(
+        "INSERT INTO markets_instrumento (instrumento, ticker, clase, moneda) "
+        "VALUES (?,?,?,?) ON CONFLICT(instrumento) DO UPDATE SET "
+        "ticker=excluded.ticker, clase=excluded.clase, moneda=excluded.moneda",
+        (instrumento, ticker.strip(), clase, moneda),
+    )
+
+
+def mapeos(conn: sqlite3.Connection) -> dict[str, dict]:
+    return {
+        f["instrumento"]: {"ticker": f["ticker"], "clase": f["clase"], "moneda": f["moneda"]}
+        for f in conn.execute("SELECT * FROM markets_instrumento")
+    }
+
+
+def guardar_cierres(conn: sqlite3.Connection, instrumento: str,
+                    cierres: list) -> int:
+    """Guarda el histórico. Idempotente: el mismo día no se duplica."""
+    nuevos = 0
+    for c in cierres:
+        cur = conn.execute(
+            "INSERT INTO markets_precio_historial (instrumento, fecha, precio) "
+            "VALUES (?,?,?) ON CONFLICT(instrumento, fecha) DO UPDATE SET "
+            "precio=excluded.precio",
+            (instrumento, c.fecha, str(c.precio)),
+        )
+        nuevos += 1
+    return nuevos
+
+
+def historial(conn: sqlite3.Connection) -> list[dict]:
+    """Serie de valoración diaria, para el gráfico."""
+    return [
+        {"fecha": f["fecha"], "valor": f["valor_total"], "coste": f["coste_total"]}
+        for f in conn.execute(
+            "SELECT fecha, valor_total, coste_total FROM markets_valoracion ORDER BY fecha"
+        )
+    ]
+
+
+def guardar_valoracion(conn: sqlite3.Connection, fecha: str,
+                       valor: Decimal, coste: Decimal) -> None:
+    conn.execute(
+        "INSERT INTO markets_valoracion (fecha, valor_total, coste_total, actualizado) "
+        "VALUES (?,?,?, datetime('now')) ON CONFLICT(fecha) DO UPDATE SET "
+        "valor_total=excluded.valor_total, coste_total=excluded.coste_total, "
+        "actualizado=excluded.actualizado",
+        (fecha, str(valor), str(coste)),
+    )
+
+
+def valor_por_fecha(conn: sqlite3.Connection, fecha: str) -> Decimal | None:
+    """Valor de la cartera con los precios de una fecha concreta.
+
+    Usa el último cierre conocido hasta esa fecha, no el de ese día exacto: si un
+    instrumento no cotizó, vale lo que valía la última vez.
+    """
+    ops = operaciones(conn)
+    hasta = [o for o in ops if o.fecha <= fecha]
+    if not hasta:
+        return None
+    cartera_ = derivar(hasta)
+    if not cartera_.posiciones:
+        return Decimal("0")
+
+    total = Decimal("0")
+    for pos in cartera_.posiciones:
+        fila = conn.execute(
+            "SELECT precio FROM markets_precio_historial WHERE instrumento = ? "
+            "AND fecha <= ? ORDER BY fecha DESC LIMIT 1",
+            (pos.instrumento, fecha),
+        ).fetchone()
+        if fila is None:
+            return None  # sin precio no se inventa
+        total += pos.valor(Decimal(fila["precio"])) or Decimal("0")
+    return a_centimos(total)

@@ -15,6 +15,7 @@ from typing import Callable
 
 from core.module import ModuloBase
 
+from . import precios as fuente
 from . import service
 
 
@@ -44,12 +45,16 @@ class Cartera(ModuloBase):
             "cartera": self.cartera,
             "operaciones": self.operaciones,
             "precios": self.precios,
+            "mapeos": self.mapeos,
+            "historial": self.historial,
         }
 
     def commands(self):
         return {
             "registrar": self.registrar,
             "guardar_precio": self.guardar_precio,
+            "mapear": self.mapear,
+            "actualizar": self.actualizar,
         }
 
     def cartera(self) -> dict:
@@ -111,6 +116,66 @@ class Cartera(ModuloBase):
         except service.ErrorMonetario as exc:
             return {"ok": False, "error": str(exc)}
         return {"ok": True, "nueva": nuevo, "clave": op.clave()}
+
+    def mapeos(self) -> dict:
+        return self._con(lambda conn: service.mapeos(conn))
+
+    def historial(self) -> list[dict]:
+        return self._con(lambda conn: service.historial(conn))
+
+    def mapear(self, instrumento: str, ticker: str, clase: str = "accion",
+               moneda: str = "EUR") -> dict:
+        try:
+            self._con(lambda conn: service.mapear(conn, instrumento, ticker, clase, moneda))
+        except service.ErrorMonetario as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True}
+
+    def actualizar(self, transporte=None) -> dict:
+        """Pide los precios y guarda la valoración del día.
+
+        Lo único que sale del equipo son los tickers. Si un instrumento falla,
+        se conserva el último precio conocido y se avisa: nunca se pone a cero.
+        """
+        def _hacer(conn):
+            mapa = service.mapeos(conn)
+            if not mapa:
+                return {"ok": False, "error": "ningún instrumento tiene ticker asignado"}
+
+            actualizados, fallos, avisos = [], [], []
+            for instrumento, info in mapa.items():
+                try:
+                    cot = fuente.obtener(info["ticker"], transporte=transporte)
+                except fuente.ErrorDePrecio as exc:
+                    fallos.append(str(exc))
+                    continue
+                service.guardar_precio(conn, instrumento, cot.actual, cot.moneda)
+                service.guardar_cierres(conn, instrumento, cot.cierres)
+                actualizados.append({
+                    "instrumento": instrumento, "ticker": info["ticker"],
+                    "precio": str(cot.actual), "moneda": cot.moneda,
+                    "cierres": len(cot.cierres),
+                })
+                if cot.aviso:
+                    avisos.append(f"{instrumento}: {cot.aviso}")
+
+            cartera_ = service.derivar(service.operaciones(conn))
+            pr = service.precios(conn)
+            valor = cartera_.valor_total(pr)
+            if valor is not None:
+                service.guardar_valoracion(conn, fuente.hoy(), valor, cartera_.coste_total)
+            else:
+                avisos.append("faltan precios: no se guardó la valoración del día")
+
+            return {
+                "ok": bool(actualizados),
+                "actualizados": actualizados,
+                "fallos": fallos,
+                "avisos": avisos,
+                "valor": str(valor) if valor is not None else "",
+            }
+
+        return self._con(_hacer)
 
     def guardar_precio(self, instrumento: str, precio: str, moneda: str = "EUR") -> dict:
         try:

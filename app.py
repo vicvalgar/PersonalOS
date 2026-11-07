@@ -180,9 +180,12 @@ def vista_cartera(request: Request):
         return plantillas.TemplateResponse(
             request, "vacio.html", _contexto(request, activo="")
         )
+    datos = c.queries()["cartera"]()
+    datos["historial"] = c.queries()["historial"]()
+    datos["mapeos"] = c.queries()["mapeos"]()
     return plantillas.TemplateResponse(
         request, "cartera.html",
-        _contexto(request, activo="cartera", datos=c.queries()["cartera"]()),
+        _contexto(request, activo="cartera", datos=datos),
     )
 
 
@@ -192,6 +195,27 @@ def api_cartera(cuerpo: dict = Body(...)):
     if c is None:
         return {"ok": False, "error": "módulo no disponible"}
     return c.commands()["registrar"](cuerpo)
+
+
+@app.post("/api/cartera/actualizar")
+def api_cartera_actualizar():
+    c = next((m for m in modulos if m.nombre == "cartera"), None)
+    if c is None:
+        return {"ok": False, "error": "módulo no disponible"}
+    return c.commands()["actualizar"]()
+
+
+@app.post("/api/cartera/mapear")
+def api_cartera_mapear(cuerpo: dict = Body(...)):
+    c = next((m for m in modulos if m.nombre == "cartera"), None)
+    if c is None:
+        return {"ok": False, "error": "módulo no disponible"}
+    return c.commands()["mapear"](
+        str(cuerpo.get("instrumento", "")).strip(),
+        str(cuerpo.get("ticker", "")).strip(),
+        str(cuerpo.get("clase", "accion")).strip(),
+        str(cuerpo.get("moneda", "EUR")).strip(),
+    )
 
 
 @app.get("/api/bandeja")
