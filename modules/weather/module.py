@@ -47,10 +47,6 @@ class Clima(ModuloBase):
         return {}
 
     def prevision(self, buscador=service.obtener_remoto) -> dict:
-        conn = self._conn_provider()
-        try:
+        # El proveedor entrega un gestor de contexto: el módulo no cierra nada.
+        with self._conn_provider() as conn:
             return service.previsión(conn, buscador=buscador)
-        finally:
-            cerrar = getattr(conn, "close", None)
-            if callable(cerrar):
-                cerrar()

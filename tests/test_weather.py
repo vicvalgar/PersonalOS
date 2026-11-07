@@ -8,6 +8,7 @@ contrato de módulo (ADR 003). Ninguno toca la red: el buscador se inyecta.
 from __future__ import annotations
 
 import sqlite3
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -127,7 +128,7 @@ def test_interpretar_marca_los_dias_de_lluvia():
 # --- Contrato de módulo (ADR 003) -------------------------------------------
 
 def test_el_modulo_cumple_el_contrato(conn):
-    m = Clima(lambda: conn)
+    m = Clima(lambda: nullcontext(conn))
     validar(m)
     assert m.clasificacion in ("private", "internal", "public")
     assert m.necesita_llm is False

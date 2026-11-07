@@ -9,6 +9,7 @@ Si un módulo falta, el dashboard sigue funcionando (ADR 003, regla 1).
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
 
 from fastapi import Body, FastAPI, Request
@@ -34,7 +35,17 @@ def abrir_conexion():
     return db.conectar(RUTA_DB)
 
 
-modulos = registry.construir(abrir_conexion, config)
+@contextmanager
+def conexion():
+    """Gestor de contexto: abre, entrega y cierra. Los módulos no cierran nada."""
+    conn = db.conectar(RUTA_DB)
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+modulos = registry.construir(conexion, config)
 
 # Las tablas del router son de un servicio del core, no de un módulo: el log de
 # llamadas externas tiene que existir aunque no haya ningún módulo que lo use.
@@ -160,6 +171,27 @@ def api_designer(cuerpo: dict = Body(...)):
         "ruta": str(r.ruta) if r.ruta else "",
         "faltantes": list(r.faltantes),
     }
+
+
+@app.get("/modulo/cartera", response_class=HTMLResponse)
+def vista_cartera(request: Request):
+    c = next((m for m in modulos if m.nombre == "cartera"), None)
+    if c is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+    return plantillas.TemplateResponse(
+        request, "cartera.html",
+        _contexto(request, activo="cartera", datos=c.queries()["cartera"]()),
+    )
+
+
+@app.post("/api/cartera")
+def api_cartera(cuerpo: dict = Body(...)):
+    c = next((m for m in modulos if m.nombre == "cartera"), None)
+    if c is None:
+        return {"ok": False, "error": "módulo no disponible"}
+    return c.commands()["registrar"](cuerpo)
 
 
 @app.get("/api/bandeja")

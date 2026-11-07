@@ -1,0 +1,121 @@
+"""Módulo Cartera: posiciones derivadas de operaciones.
+
+Clasificación `private`: las posiciones son datos financieros del usuario. No
+salen del equipo (regla dura 1).
+
+No necesita LLM: sumar cantidades no requiere modelo (regla dura 7).
+
+No depende de `gestor-inversion-v2`, que está roto. Aplica sus reglas
+monetarias, que sí estaban bien resueltas.
+"""
+
+from __future__ import annotations
+
+from typing import Callable
+
+from core.module import ModuloBase
+
+from . import service
+
+
+class Cartera(ModuloBase):
+    def __init__(self, conn_provider: Callable[[], object]) -> None:
+        super().__init__(
+            nombre="cartera",
+            titulo="Cartera",
+            clasificacion="private",
+            necesita_llm=False,
+            tablas=service.TABLAS,
+            prefijo_tablas="markets",
+        )
+        self._conn_provider = conn_provider
+
+    def _con(self, fn):
+        """El proveedor entrega un gestor de contexto, no una conexión suelta.
+
+        Así el módulo no cierra una conexión que no creó: en la app cada llamada
+        abre y cierra la suya; en los tests se comparte una en memoria.
+        """
+        with self._conn_provider() as conn:
+            return fn(conn)
+
+    def queries(self):
+        return {
+            "cartera": self.cartera,
+            "operaciones": self.operaciones,
+            "precios": self.precios,
+        }
+
+    def commands(self):
+        return {
+            "registrar": self.registrar,
+            "guardar_precio": self.guardar_precio,
+        }
+
+    def cartera(self) -> dict:
+        def _hacer(conn):
+            c = service.cartera(conn)
+            pr = service.precios(conn)
+            return {
+                "posiciones": [
+                    {
+                        "instrumento": p.instrumento,
+                        "clase": p.clase,
+                        "cantidad": str(p.cantidad),
+                        "coste": str(p.coste),
+                        "coste_medio": str(p.coste_medio),
+                        "precio": str(pr.get(p.instrumento)) if p.instrumento in pr else "",
+                        "valor": str(p.valor(pr.get(p.instrumento)) or ""),
+                        "moneda": p.moneda,
+                    }
+                    for p in c.posiciones
+                ],
+                "coste_total": str(c.coste_total),
+                "valor_total": str(c.valor_total(pr) or ""),
+                "avisos": c.avisos,
+            }
+        return self._con(_hacer)
+
+    def operaciones(self) -> list[dict]:
+        def _hacer(conn):
+            return [
+                {
+                    "fecha": o.fecha, "instrumento": o.instrumento, "clase": o.clase,
+                    "tipo": o.tipo, "cantidad": str(o.cantidad), "precio": str(o.precio),
+                    "comisiones": str(o.comisiones), "moneda": o.moneda,
+                }
+                for o in service.operaciones(conn)
+            ]
+        return self._con(_hacer)
+
+    def precios(self) -> dict:
+        return self._con(lambda conn: {k: str(v) for k, v in service.precios(conn).items()})
+
+    def registrar(self, datos: dict) -> dict:
+        try:
+            op = service.Operacion(
+                fecha=str(datos.get("fecha", "")).strip(),
+                instrumento=str(datos.get("instrumento", "")).strip(),
+                clase=str(datos.get("clase", "")).strip(),
+                tipo=str(datos.get("tipo", "")).strip(),
+                cantidad=service.a_decimal(datos.get("cantidad", "0")),
+                precio=service.a_decimal(datos.get("precio", "0")),
+                comisiones=service.a_decimal(datos.get("comisiones", "0") or "0"),
+                moneda=str(datos.get("moneda", "EUR")).strip() or "EUR",
+            )
+        except service.ErrorMonetario as exc:
+            return {"ok": False, "error": str(exc)}
+
+        try:
+            nuevo = self._con(lambda conn: service.registrar(conn, op))
+        except service.ErrorMonetario as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "nueva": nuevo, "clave": op.clave()}
+
+    def guardar_precio(self, instrumento: str, precio: str, moneda: str = "EUR") -> dict:
+        try:
+            valor = service.a_decimal(precio)
+        except service.ErrorMonetario as exc:
+            return {"ok": False, "error": str(exc)}
+        self._con(lambda conn: service.guardar_precio(conn, instrumento, valor, moneda))
+        return {"ok": True}

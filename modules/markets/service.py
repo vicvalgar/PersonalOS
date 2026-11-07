@@ -1,0 +1,290 @@
+"""Cartera: posiciones derivadas de operaciones.
+
+Las reglas monetarias vienen de `gestor-inversion-v2/src/gestor_patrimonial/money.py`,
+que las tenía bien resueltas. Se aplican como reglas, no se copia el código:
+
+  - Un importe es `Decimal`. **`float` está prohibido** y se rechaza.
+  - Suma y comparación son exactas: no redondean.
+  - Toda operación que pueda ser inexacta termina en `redondear`, con exponente
+    y modo **explícitos**. No hay exponente por defecto.
+  - Modo por defecto `ROUND_HALF_EVEN` (bancario): determinista, sin sesgo.
+
+Decisión de coste: **coste medio ponderado**, no FIFO. Es más simple, es lo que
+se usa para fondos en España, y una venta reduce el coste en proporción. Queda
+anotado porque es una decisión, no una obviedad.
+
+Sin LLM: sumar cantidades no necesita modelo (regla dura 7).
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN, localcontext
+
+CENTIMOS = "0.01"
+UNIDADES = "0.00000001"  # 8 decimales, suficiente para cripto
+
+TABLAS = [
+    """
+    CREATE TABLE IF NOT EXISTS markets_operacion (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        clave       TEXT NOT NULL UNIQUE,   -- idempotencia: fecha|instr|tipo|cant|precio
+        fecha       TEXT NOT NULL,
+        instrumento TEXT NOT NULL,
+        clase       TEXT NOT NULL,          -- fondo | accion | cripto | materia
+        tipo        TEXT NOT NULL,          -- compra | venta
+        cantidad    TEXT NOT NULL,          -- Decimal serializado
+        precio      TEXT NOT NULL,
+        comisiones  TEXT NOT NULL DEFAULT '0',
+        moneda      TEXT NOT NULL DEFAULT 'EUR'
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS markets_precio (
+        instrumento TEXT PRIMARY KEY,
+        precio      TEXT NOT NULL,
+        moneda      TEXT NOT NULL DEFAULT 'EUR',
+        actualizado TEXT NOT NULL
+    );
+    """,
+]
+
+CLASES = ("fondo", "accion", "cripto", "materia")
+TIPOS = ("compra", "venta")
+
+
+class ErrorMonetario(ValueError):
+    """Un importe mal formado. Nunca se corrige en silencio."""
+
+
+# --- Dinero ------------------------------------------------------------------
+
+def a_decimal(valor: object) -> Decimal:
+    """Convierte a Decimal rechazando float.
+
+    Un float ya perdió precisión antes de llegar acá: aceptarlo sería heredar el
+    error. Se acepta str, int y Decimal.
+    """
+    if isinstance(valor, Decimal):
+        return valor
+    if isinstance(valor, bool):
+        raise ErrorMonetario("un booleano no es un importe")
+    if isinstance(valor, int):
+        return Decimal(valor)
+    if isinstance(valor, float):
+        raise ErrorMonetario(
+            f"float prohibido ({valor!r}): usá str o Decimal. "
+            "Un float ya perdió precisión."
+        )
+    if isinstance(valor, str):
+        limpio = valor.strip().replace(" ", "").replace(",", ".")
+        if not limpio:
+            raise ErrorMonetario("importe vacío")
+        try:
+            return Decimal(limpio)
+        except InvalidOperation as exc:
+            raise ErrorMonetario(f"importe no válido: {valor!r}") from exc
+    raise ErrorMonetario(f"tipo no admitido para un importe: {type(valor).__name__}")
+
+
+def redondear(valor: Decimal, exponente: str) -> Decimal:
+    """Redondeo explícito. Sin exponente por defecto: no se inventa precisión."""
+    if not exponente:
+        raise ErrorMonetario("hace falta un exponente explícito")
+    with localcontext() as ctx:
+        # Contexto derivado del tamaño de los operandos: no depende del llamante.
+        ctx.prec = max(28, len(valor.as_tuple().digits) + abs(valor.as_tuple().exponent) + 8)
+        ctx.rounding = ROUND_HALF_EVEN
+        return valor.quantize(Decimal(exponente))
+
+
+def a_centimos(valor: Decimal) -> Decimal:
+    return redondear(valor, CENTIMOS)
+
+
+def a_unidades(valor: Decimal) -> Decimal:
+    return redondear(valor, UNIDADES)
+
+
+# --- Modelo ------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Operacion:
+    fecha: str
+    instrumento: str
+    clase: str
+    tipo: str
+    cantidad: Decimal
+    precio: Decimal
+    comisiones: Decimal = Decimal("0")
+    moneda: str = "EUR"
+
+    def clave(self) -> str:
+        """Idempotencia: la misma operación no se registra dos veces."""
+        return "|".join([
+            self.fecha, self.instrumento.lower(), self.tipo,
+            str(self.cantidad.normalize()), str(self.precio.normalize()),
+            str(self.comisiones.normalize()), self.moneda,
+        ])
+
+    def validar(self) -> None:
+        if self.tipo not in TIPOS:
+            raise ErrorMonetario(f"tipo no válido: {self.tipo!r}")
+        if self.clase not in CLASES:
+            raise ErrorMonetario(f"clase no válida: {self.clase!r}")
+        if self.cantidad <= 0:
+            raise ErrorMonetario("la cantidad tiene que ser mayor que cero")
+        if self.precio < 0:
+            raise ErrorMonetario("el precio no puede ser negativo")
+        if self.comisiones < 0:
+            raise ErrorMonetario("las comisiones no pueden ser negativas")
+        try:
+            date.fromisoformat(self.fecha)
+        except ValueError as exc:
+            raise ErrorMonetario(f"fecha no válida: {self.fecha!r}") from exc
+
+
+@dataclass
+class Posicion:
+    instrumento: str
+    clase: str
+    cantidad: Decimal = Decimal("0")
+    coste: Decimal = Decimal("0")      # coste total de lo que queda
+    moneda: str = "EUR"
+
+    @property
+    def coste_medio(self) -> Decimal:
+        if self.cantidad == 0:
+            return Decimal("0")
+        with localcontext() as ctx:
+            ctx.prec = 28
+            return redondear(self.coste / self.cantidad, "0.0001")
+
+    def valor(self, precio: Decimal | None) -> Decimal | None:
+        if precio is None:
+            return None
+        with localcontext() as ctx:
+            ctx.prec = 28
+            return a_centimos(self.cantidad * precio)
+
+
+@dataclass
+class Cartera:
+    posiciones: list[Posicion] = field(default_factory=list)
+    avisos: list[str] = field(default_factory=list)
+
+    @property
+    def coste_total(self) -> Decimal:
+        return a_centimos(sum((p.coste for p in self.posiciones), Decimal("0")))
+
+    def valor_total(self, precios: dict[str, Decimal]) -> Decimal | None:
+        total = Decimal("0")
+        for p in self.posiciones:
+            v = p.valor(precios.get(p.instrumento))
+            if v is None:
+                return None
+            total += v
+        return a_centimos(total)
+
+
+# --- Derivación --------------------------------------------------------------
+
+def derivar(operaciones: list[Operacion]) -> Cartera:
+    """Reconstruye las posiciones desde las operaciones.
+
+    El coste es medio ponderado. Una venta reduce cantidad y coste en la misma
+    proporción, así que el coste medio no cambia al vender.
+    """
+    por_instrumento: dict[str, Posicion] = {}
+    avisos: list[str] = []
+
+    for op in sorted(operaciones, key=lambda o: o.fecha):
+        pos = por_instrumento.get(op.instrumento)
+        if pos is None:
+            pos = Posicion(instrumento=op.instrumento, clase=op.clase, moneda=op.moneda)
+            por_instrumento[op.instrumento] = pos
+
+        if op.tipo == "compra":
+            with localcontext() as ctx:
+                ctx.prec = 28
+                bruto = op.cantidad * op.precio
+            pos.coste += a_centimos(bruto) + a_centimos(op.comisiones)
+            pos.cantidad = a_unidades(pos.cantidad + op.cantidad)
+        else:
+            if op.cantidad > pos.cantidad:
+                avisos.append(
+                    f"{op.instrumento}: venta de {op.cantidad} con sólo {pos.cantidad} "
+                    f"en cartera el {op.fecha}"
+                )
+            proporcion = (op.cantidad / pos.cantidad) if pos.cantidad > 0 else Decimal("1")
+            with localcontext() as ctx:
+                ctx.prec = 28
+                coste_que_sale = a_centimos(pos.coste * proporcion)
+            pos.coste = max(Decimal("0"), pos.coste - coste_que_sale)
+            pos.cantidad = a_unidades(max(Decimal("0"), pos.cantidad - op.cantidad))
+
+    activas = [p for p in por_instrumento.values() if p.cantidad > 0]
+    activas.sort(key=lambda p: p.instrumento.lower())
+    return Cartera(posiciones=activas, avisos=avisos)
+
+
+# --- Persistencia ------------------------------------------------------------
+
+def _fila_a_operacion(fila: sqlite3.Row) -> Operacion:
+    return Operacion(
+        fecha=fila["fecha"],
+        instrumento=fila["instrumento"],
+        clase=fila["clase"],
+        tipo=fila["tipo"],
+        cantidad=Decimal(fila["cantidad"]),
+        precio=Decimal(fila["precio"]),
+        comisiones=Decimal(fila["comisiones"]),
+        moneda=fila["moneda"],
+    )
+
+
+def registrar(conn: sqlite3.Connection, op: Operacion) -> bool:
+    """Registra una operación. Devuelve False si ya estaba (idempotente)."""
+    op.validar()
+    try:
+        conn.execute(
+            "INSERT INTO markets_operacion "
+            "(clave, fecha, instrumento, clase, tipo, cantidad, precio, comisiones, moneda) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            (
+                op.clave(), op.fecha, op.instrumento, op.clase, op.tipo,
+                str(op.cantidad), str(op.precio), str(op.comisiones), op.moneda,
+            ),
+        )
+        return True
+    except sqlite3.IntegrityError:
+        return False
+
+
+def operaciones(conn: sqlite3.Connection) -> list[Operacion]:
+    filas = conn.execute("SELECT * FROM markets_operacion ORDER BY fecha, id").fetchall()
+    return [_fila_a_operacion(f) for f in filas]
+
+
+def guardar_precio(conn: sqlite3.Connection, instrumento: str, precio: Decimal,
+                   moneda: str = "EUR") -> None:
+    conn.execute(
+        "INSERT INTO markets_precio (instrumento, precio, moneda, actualizado) "
+        "VALUES (?,?,?, datetime('now')) "
+        "ON CONFLICT(instrumento) DO UPDATE SET precio=excluded.precio, "
+        "moneda=excluded.moneda, actualizado=excluded.actualizado",
+        (instrumento, str(precio), moneda),
+    )
+
+
+def precios(conn: sqlite3.Connection) -> dict[str, Decimal]:
+    return {
+        f["instrumento"]: Decimal(f["precio"])
+        for f in conn.execute("SELECT instrumento, precio FROM markets_precio")
+    }
+
+
+def cartera(conn: sqlite3.Connection) -> Cartera:
+    return derivar(operaciones(conn))
