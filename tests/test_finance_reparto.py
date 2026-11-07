@@ -289,3 +289,21 @@ def test_los_saldos_suman_cero_sin_liquidaciones(conn, piso):
     assert sum(mi.pendiente for mi in saldos.values()) == 0
     assert sum(mi.pagado for mi in saldos.values()) == 12000 + 9000
     assert sum(mi.parte for mi in saldos.values()) == 12000 + 9000
+
+
+# --- Errores de dominio, no de SQLite ----------------------------------------
+
+def test_un_grupo_con_nombre_repetido_da_error_de_dominio(conn, piso):
+    """El llamante no tiene por qué saber que por debajo hay un UNIQUE."""
+    with pytest.raises(s.ErrorFinanzas, match="ya existe un grupo"):
+        s.crear_grupo(conn, "Piso")
+
+
+def test_un_miembro_repetido_en_el_grupo_da_error_de_dominio(conn, piso):
+    with pytest.raises(s.ErrorFinanzas, match="ya hay un miembro"):
+        s.crear_miembro(conn, piso["grupo"], "Ana")
+
+
+def test_el_mismo_nombre_de_miembro_vale_en_otro_grupo(conn, piso):
+    otro = s.crear_grupo(conn, "Trabajo")
+    assert s.crear_miembro(conn, otro, "Ana")

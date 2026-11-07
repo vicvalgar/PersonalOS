@@ -25,6 +25,7 @@ el grupo y aquí sólo se valida su forma: este módulo no convierte.
 from __future__ import annotations
 
 import re
+import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -314,6 +315,23 @@ def _ahora() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
+def _insertar(conn, sql: str, parametros, *, duplicado: str):
+    """Inserta traduciendo el choque de unicidad a un error de dominio.
+
+    Una `UNIQUE` que revienta hacia fuera obliga a la interfaz a adivinar que el
+    fallo era un nombre repetido. El llamante recibe `ErrorFinanzas` con un
+    mensaje que puede enseñar tal cual.
+    """
+    try:
+        cursor = conn.execute(sql, parametros)
+    except sqlite3.IntegrityError as error:
+        if "UNIQUE" in str(error):
+            raise ErrorFinanzas(duplicado) from None
+        raise
+    conn.commit()
+    return cursor
+
+
 # --- Cuentas -----------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -418,11 +436,12 @@ def crear_categoria(conn, nombre: str, tipo: str, padre_id: str | None = None) -
         if not fila:
             raise ErrorFinanzas(f"la categoría padre no existe: {padre_id}")
     ident = ids.uuid7()
-    conn.execute(
+    _insertar(
+        conn,
         "INSERT INTO finance_categoria (id, nombre, tipo, padre_id) VALUES (?, ?, ?, ?)",
         (ident, nombre, tipo, padre_id),
+        duplicado=f"ya existe una categoría con el nombre {nombre!r}",
     )
-    conn.commit()
     return ident
 
 
@@ -611,11 +630,12 @@ def crear_grupo(conn, nombre: str, moneda: str = "EUR") -> str:
     nombre = _texto(nombre, "el nombre")
     moneda = _moneda(moneda)
     ident = ids.uuid7()
-    conn.execute(
+    _insertar(
+        conn,
         "INSERT INTO finance_grupo (id, nombre, moneda) VALUES (?, ?, ?)",
         (ident, nombre, moneda),
+        duplicado=f"ya existe un grupo con el nombre {nombre!r}",
     )
-    conn.commit()
     return ident
 
 
@@ -649,11 +669,12 @@ def crear_miembro(conn, grupo_id: str, nombre: str) -> str:
     nombre = _texto(nombre, "el nombre")
     _exigir_grupo(conn, grupo_id)
     ident = ids.uuid7()
-    conn.execute(
+    _insertar(
+        conn,
         "INSERT INTO finance_miembro (id, grupo_id, nombre) VALUES (?, ?, ?)",
         (ident, grupo_id, nombre),
+        duplicado=f"ya hay un miembro llamado {nombre!r} en ese grupo",
     )
-    conn.commit()
     return ident
 
 
