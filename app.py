@@ -240,6 +240,14 @@ def api_cartera_actualizar():
     return c.commands()["actualizar"]()
 
 
+@app.post("/api/cartera/actualizar_fondos")
+def api_cartera_fondos():
+    c = next((m for m in modulos if m.nombre == "cartera"), None)
+    if c is None:
+        return {"ok": False, "error": "módulo no disponible"}
+    return c.commands()["actualizar_fondos"]()
+
+
 @app.post("/api/cartera/mapear")
 def api_cartera_mapear(cuerpo: dict = Body(...)):
     c = next((m for m in modulos if m.nombre == "cartera"), None)

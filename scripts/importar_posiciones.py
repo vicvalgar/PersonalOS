@@ -97,37 +97,42 @@ def main() -> int:
             s.mapear(conn, a["instrumento"], a["ticker"], "accion", a.get("moneda", "EUR"))
             mapeos += 1
 
-    # --- Fondos y ETF por ISIN: sólo se conoce el valor ---------------------
-    print("\nFondos (cantidad marcador = 1; el dato real es el valor)")
+    # --- Fondos y ETF: participaciones y coste medio reales ----------------
+    # El valor actual NO se escribe aquí: lo trae el NAV del día. Aquí sólo se
+    # fija el coste (participaciones x coste medio) y las participaciones.
+    print("\nFondos (participaciones y coste medio reales)")
     for f in datos.get("fondos", []):
-        valor = s.a_decimal(f["valor"])
+        partes = s.a_decimal(f["participaciones"])
+        coste_medio = s.a_decimal(f["coste_medio"])
         op = s.Operacion(
             fecha=fecha, instrumento=f["isin"], clase="fondo", tipo="compra",
-            cantidad=Decimal("1"), precio=valor, moneda="EUR",
+            cantidad=partes, precio=coste_medio, moneda="EUR",
         )
-        print(f"  {f['isin']:14} {valor:>9} EUR")
+        print(f"  {f['isin']:14} {partes:>14} x {coste_medio:>9} = "
+              f"{s.a_centimos(partes * coste_medio):>9} EUR")
         if not args.dry_run:
             if s.registrar(conn, op):
                 nuevas += 1
             else:
                 repetidas += 1
-            # El valor declarado es el precio: cantidad 1 x valor = valor.
-            s.guardar_precio(conn, f["isin"], valor, "EUR")
+            s.guardar_participaciones(conn, f["isin"], partes)
 
     print("\nETF (mismo tratamiento que los fondos)")
     for f in datos.get("etf", []):
-        valor = s.a_decimal(f["valor"])
+        partes = s.a_decimal(f["participaciones"])
+        coste_medio = s.a_decimal(f["coste_medio"])
         op = s.Operacion(
             fecha=fecha_etf, instrumento=f["isin"], clase="fondo", tipo="compra",
-            cantidad=Decimal("1"), precio=valor, moneda="EUR",
+            cantidad=partes, precio=coste_medio, moneda="EUR",
         )
-        print(f"  {f['isin']:14} {valor:>9} EUR")
+        print(f"  {f['isin']:14} {partes:>14} x {coste_medio:>9} = "
+              f"{s.a_centimos(partes * coste_medio):>9} EUR")
         if not args.dry_run:
             if s.registrar(conn, op):
                 nuevas += 1
             else:
                 repetidas += 1
-            s.guardar_precio(conn, f["isin"], valor, "EUR")
+            s.guardar_participaciones(conn, f["isin"], partes)
 
     # --- Materias primas: se conoce la cantidad, no el precio --------------
     print("\nMaterias primas (precio 0; lo trae la actualización)")
