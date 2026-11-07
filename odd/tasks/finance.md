@@ -55,7 +55,8 @@ S11. Dinero e idempotencia se prueban por tabla y por propiedades. ADR 004:
 | T2 | Esquema Finance: las nueve tablas con FK, triggers de reparto, UUIDv7, `rev`, `deleted_at` | S5, S6, S7 | inline | fc75263 |
 | T3 | Servicio: cuentas, categorías, transacciones y sus derivados | S1, S3, S11 | inline | — |
 | T4 | Grupos, miembros, gasto compartido, splits y liquidaciones; el caso 120/30/90 como test de aceptación | S2, S3, S4, S10 | worker | e548a39 |
-| T5 | UI web `/modulo/finance`: alta de gasto, saldos y pendientes | S3, S8 | inline | — |
+| T5 | UI web `/modulo/finance`: alta de gasto, saldos y pendientes | S3, S8 | worker | 4e75e99 |
+| T5b | Traducir `IntegrityError` a `ErrorFinanzas` en el servicio | S11 | inline | 2668348 |
 | T6 | Telegram `/gasto` con confirmación mínima, sin saldos ni historiales | S8 | inline | — |
 | T7 | Presupuesto por categoría | S5 | inline | — |
 
@@ -65,6 +66,29 @@ L1. Pedido del usuario, verbatim: «Ok que paso toca ahora? El TradingAgents? O
     que». Después de explicar que TradingAgents es F5 y está fuera del producto
     como experimento aislado, el usuario eligió la opción «Finance personal
     (recomendado)».
+
+L5. Corrección de especificación, 2026-11-07. El caso de aceptación que el padre
+    pidió para T5 era aritméticamente imposible: 120 € repartidos **a partes
+    iguales** entre dos son 60/60, no 30/90. El worker lo detectó, implementó el
+    reparto igual que pedía el entregable y partió el caso en dos tests: uno con
+    el reparto igual (120 → 60/-60, liquidación de 60 → 0/0) y otro que siembra
+    el 30/90 por el servicio y comprueba que la página lo muestra y que liquidar
+    los 90 deja ambos en cero. S10 sigue cubierto; lo que no se puede es llegar
+    al 30/90 desde un formulario que reparte igual.
+
+L6. Hallazgo de T5, 2026-11-07. El arranque de `app.py` hacía
+    `with abrir_conexion() as _c:`, y `with` sobre una `sqlite3.Connection` sólo
+    hace commit: **no cierra**. El proceso se quedaba con un descriptor abierto
+    sobre la base toda su vida, y en Windows eso impide borrar el archivo. Se
+    cambió a `conexion()`, que sí cierra. Lo encontró el worker porque el test no
+    podía limpiar su base temporal.
+
+L7. Deuda declarada, 2026-11-07. La página no permite crear categorías, así que
+    el desplegable de categoría sólo ofrece «Sin categoría» hasta que exista ese
+    alta. Y el resumen del mes muestra siempre EUR porque `total_mes` agrega todas
+    las cuentas sin devolver moneda: con cuentas en otra divisa el símbolo sería
+    incorrecto. Ninguna de las dos es un fallo de la página; son huecos del
+    servicio que conviene cerrar antes de usar el módulo a diario.
 
 L4. Corrección, 2026-11-07. La especificación de T4 que dio el padre tenía la
     **dirección de las liquidaciones al revés**: restaba al que paga y sumaba al
