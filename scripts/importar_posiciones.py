@@ -111,6 +111,8 @@ def main() -> int:
                 nuevas += 1
             else:
                 repetidas += 1
+            # El valor declarado es el precio: cantidad 1 x valor = valor.
+            s.guardar_precio(conn, f["isin"], valor, "EUR")
 
     print("\nETF (mismo tratamiento que los fondos)")
     for f in datos.get("etf", []):
