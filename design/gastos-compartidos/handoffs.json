@@ -3,11 +3,13 @@
   "chosen": "01-tarjetas-calidas.html",
   "handoffs": {
     "01-tarjetas-calidas.html": {
-      "status": "sent",
+      "status": "implemented",
       "queued": false,
       "sentAt": "2026-11-07T15:15:09.220Z",
       "startedAt": null,
-      "implementedAt": null
+      "implementedAt": "2026-11-07T15:45:05.756Z",
+      "note": "Pantalla Tricount implementada en /modulo/finance con el tablero 01 como especificación: tarjetas, un color por persona, alta con pagador y participantes, y quién debe a quién en 3 transferencias.",
+      "previewUrl": "http://127.0.0.1:8011/modulo/finance"
     }
   }
 }
