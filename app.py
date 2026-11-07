@@ -320,8 +320,8 @@ def _accion_finance(accion: Callable[[object], dict]):
         return JSONResponse(status_code=400, content={"ok": False, "error": detalle})
 
 
-def _datos_finance(conn) -> dict:
-    """Todo lo que la página necesita, ya derivado por el servicio.
+def _datos_finance_personal(conn) -> dict:
+    """Todo lo que necesita la página personal, ya derivado por el servicio.
 
     La plantilla no consulta ni suma (S3): recibe los saldos y los pendientes
     calculados. Los importes viajan como enteros en unidades menores.
@@ -393,16 +393,137 @@ def _datos_finance(conn) -> dict:
     }
 
 
+def _personas(miembros) -> dict[str, int]:
+    """Un color por persona, por orden alfabético y estable (S5).
+
+    El orden es el que devuelve el servicio (por nombre), así que el mismo grupo
+    se pinta igual en cada visita. Con más de cuatro personas los tokens se
+    repiten en orden; el nombre siempre va escrito al lado, así que el color
+    nunca es el único dato.
+    """
+    return {miembro.id: indice % 4 + 1 for indice, miembro in enumerate(miembros)}
+
+
+def _cada_uno(importe: int, personas: int) -> int:
+    """Lo que sale por persona, redondeado a la unidad menor más cercana.
+
+    Es una **aproximación para leer**, no el dato: el reparto guardado es exacto
+    y suma el importe (S2, S4). Sin floats: se redondea a la mitad hacia arriba
+    con enteros, `(2 * importe + n) // (2 * n)`, así 58,30 € entre cuatro da
+    14,58 € y 10,00 € entre tres da 3,33 €.
+    """
+    return (2 * importe + personas) // (2 * personas)
+
+
+def _datos_compartido(conn, grupo_elegido: str = "") -> dict:
+    """El grupo, sus gastos y las transferencias que lo dejan a cero (S1, S7).
+
+    Todo derivado por el servicio: acá se junta lo que la plantilla pinta y se
+    asigna un color por persona. La plantilla no consulta ni suma, y los
+    importes viajan como enteros en unidades menores.
+    """
+    grupos = []
+    for grupo in fin.grupos(conn):
+        miembros = fin.miembros(conn, grupo.id)
+        colores = _personas(miembros)
+        nombres = {miembro.id: miembro.nombre for miembro in miembros}
+
+        gastos = []
+        total = 0
+        for gasto in fin.gastos_compartidos(conn, grupo.id):
+            partes = fin.partes(conn, gasto.id)
+            # Un borrador todavía no es un gasto: no suma en el total del grupo.
+            if gasto.estado == "cerrado":
+                total += gasto.importe
+            gastos.append(
+                {
+                    "id": gasto.id,
+                    "concepto": gasto.nota or "sin concepto",
+                    "fecha": gasto.fecha,
+                    "importe": gasto.importe,
+                    "moneda": gasto.moneda,
+                    "estado": gasto.estado,
+                    "pagador": nombres.get(gasto.pagador_id, "quien ya no está"),
+                    "persona": colores.get(gasto.pagador_id, 0),
+                    "participantes": [parte.nombre for parte in partes],
+                    # La regla de «¿son todas iguales?» vive en el servicio: acá
+                    # sólo se pregunta, no se vuelve a definir.
+                    "desigual": fin.reparto_desigual(conn, gasto.id),
+                    "cada_uno": _cada_uno(gasto.importe, len(partes)) if partes else 0,
+                }
+            )
+
+        grupos.append(
+            {
+                "id": grupo.id,
+                "nombre": grupo.nombre,
+                "moneda": grupo.moneda,
+                "miembros": [
+                    {"id": miembro.id, "nombre": miembro.nombre,
+                     "persona": colores[miembro.id]}
+                    for miembro in miembros
+                ],
+                "gastos": gastos,
+                "total": total,
+                "transferencias": [
+                    {
+                        "de_id": transferencia.de_id,
+                        "de_nombre": transferencia.de_nombre,
+                        "de_persona": colores.get(transferencia.de_id, 0),
+                        "a_id": transferencia.a_id,
+                        "a_nombre": transferencia.a_nombre,
+                        "a_persona": colores.get(transferencia.a_id, 0),
+                        "importe": transferencia.importe,
+                    }
+                    for transferencia in fin.liquidacion_minima(conn, grupo.id)
+                ],
+            }
+        )
+
+    # El grupo elegido vive lo que dura la petición: no se persiste nada.
+    elegido = next(
+        (grupo for grupo in grupos if grupo["id"] == grupo_elegido),
+        grupos[0] if grupos else None,
+    )
+    return {"grupos": grupos, "grupo": elegido, "hoy": date.today().isoformat()}
+
+
 @app.get("/modulo/finance", response_class=HTMLResponse)
-def vista_finance(request: Request):
+def vista_finance(request: Request, grupo: str = ""):
+    """La pantalla principal: un grupo, sus gastos y quién debe a quién (S1).
+
+    El grupo elegido viaja en `?grupo=` y no se guarda en ninguna parte: no hay
+    nada que recordar entre visitas.
+    """
     if _modulo_finance() is None:
         return plantillas.TemplateResponse(
             request, "vacio.html", _contexto(request, activo="")
         )
     with conexion() as conn:
-        datos = _datos_finance(conn)
+        datos = _datos_compartido(conn, grupo)
     return plantillas.TemplateResponse(
         request, "finance.html", _contexto(request, activo="finance", datos=datos)
+    )
+
+
+@app.get("/modulo/finance/personal", response_class=HTMLResponse)
+def vista_finance_personal(request: Request):
+    """Lo personal, en su propia página (S8).
+
+    Cuentas, movimientos, categorías, presupuesto y deudas personales. La
+    pantalla principal de Finance es el grupo compartido; esto es lo de antes,
+    que no desaparece, sólo se aparta.
+    """
+    if _modulo_finance() is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+    with conexion() as conn:
+        datos = _datos_finance_personal(conn)
+    return plantillas.TemplateResponse(
+        request,
+        "finance_personal.html",
+        _contexto(request, activo="finance", datos=datos),
     )
 
 
@@ -519,6 +640,94 @@ def api_finance_gasto(cuerpo: dict = Body(...)):
         )
         fin.cerrar_gasto(conn, gasto_id)
         return {"id": gasto_id, "reparto": partes}
+
+    return _accion_finance(accion)
+
+
+@app.post("/api/finance/gastos/participantes")
+def api_finance_gasto_participantes(cuerpo: dict = Body(...)):
+    """Un gasto con quién pagó y quiénes participan, repartido y cerrado de una vez.
+
+    S6: en una cena de cinco puede haber pagado uno y cenado tres, así que el
+    reparto va sólo entre los participantes elegidos. Un solo envío hace los tres
+    pasos que exige la invariante de la base: crear en borrador, repartir y
+    cerrar. El importe se lee de vuelta del servicio, ya en unidades menores.
+
+    Si el reparto falla después de crear el borrador (un participante repetido o
+    de otro grupo, que la pantalla no puede mandar), el borrador queda: no suma
+    en el total del grupo ni en los saldos, porque sólo los cerrados cuentan.
+    """
+    if _modulo_finance() is None:
+        return {"ok": False, "error": "módulo no disponible"}
+
+    participantes = cuerpo.get("participantes") or []
+    if isinstance(participantes, str):
+        participantes = [participantes]
+    participantes = [str(p).strip() for p in participantes if str(p).strip()]
+
+    def accion(conn):
+        # Antes de crear nada: un gasto sin participantes no se crea y no deja
+        # un borrador a medias.
+        if not participantes:
+            raise fin.ErrorFinanzas(
+                "hace falta al menos un participante para repartir el gasto"
+            )
+        gasto_id = fin.crear_gasto_compartido(
+            conn,
+            _campo(cuerpo, "grupo_id"),
+            _campo(cuerpo, "pagador_id"),
+            _campo(cuerpo, "fecha"),
+            _campo(cuerpo, "importe"),
+            nota=_campo(cuerpo, "concepto") or _campo(cuerpo, "nota"),
+        )
+        if gasto_id is None:
+            raise fin.ErrorFinanzas("ese gasto ya estaba registrado")
+
+        fin.repartir_gasto_igual(conn, gasto_id, participantes)
+        fin.cerrar_gasto(conn, gasto_id)
+        return {
+            "id": gasto_id,
+            "reparto": [parte.importe for parte in fin.partes(conn, gasto_id)],
+        }
+
+    return _accion_finance(accion)
+
+
+@app.post("/api/finance/liquidaciones/transferencia")
+def api_finance_liquidacion_transferencia(cuerpo: dict = Body(...)):
+    """Da por hecho uno de los pagos de «quién debe a quién» (S7).
+
+    El importe no lo manda el botón: se lee de `liquidacion_minima`, que es la
+    única definición de la transferencia. Si la página está vieja y ese pago ya
+    no existe, el error lo dice en vez de apuntar una liquidación inventada.
+    """
+    if _modulo_finance() is None:
+        return {"ok": False, "error": "módulo no disponible"}
+
+    def accion(conn):
+        grupo_id = _campo(cuerpo, "grupo_id")
+        de_id = _campo(cuerpo, "de_id")
+        a_id = _campo(cuerpo, "a_id")
+        pendiente = next(
+            (
+                transferencia
+                for transferencia in fin.liquidacion_minima(conn, grupo_id)
+                if transferencia.de_id == de_id and transferencia.a_id == a_id
+            ),
+            None,
+        )
+        if pendiente is None:
+            raise fin.ErrorFinanzas("esa transferencia ya no está pendiente")
+        ident = fin.liquidar(
+            conn,
+            grupo_id,
+            de_id,
+            a_id,
+            _campo(cuerpo, "fecha") or date.today().isoformat(),
+            pendiente.importe,
+            _campo(cuerpo, "nota"),
+        )
+        return {"id": ident, "importe": pendiente.importe}
 
     return _accion_finance(accion)
 

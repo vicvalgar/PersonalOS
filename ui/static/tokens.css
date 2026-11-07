@@ -195,7 +195,8 @@ h2 {
 .vacio { text-align: center; padding: var(--space-12); color: var(--text-secondary); }
 .vacio strong { display: block; color: var(--text-primary); font-size: var(--text-md); margin-bottom: var(--space-2); }
 
-a:focus-visible, button:focus-visible {
+a:focus-visible, button:focus-visible,
+input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -242,3 +243,256 @@ a:focus-visible, button:focus-visible {
 }
 .grafico .sube { color: var(--color-success); }
 .grafico .baja { color: var(--color-danger); }
+
+/* --- Botones -----------------------------------------------------------------
+   El sistema describe el botón en 03_UI_ESTILO_APPLE.md §4 y las plantillas ya
+   usaban `.btn` y `.btn primary` sin estilo. Se definen aquí una sola vez, con
+   tokens: el relleno usa --text-primary sobre --bg-base, que da AA en los dos
+   temas (los semánticos no dan AA con texto blanco y no se usan de relleno). */
+
+.btn {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-raised);
+  border: 1px solid var(--text-secondary);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: opacity var(--dur-fast) var(--ease-spring);
+}
+.btn:hover { opacity: 0.86; }
+.btn.primary {
+  color: var(--bg-base);
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+}
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+/* --- Gastos compartidos: la pantalla principal de Finance --------------------
+   Dirección 01, «Tarjetas cálidas» (design/gastos-compartidos/). Reutiliza
+   .card, .formulario, .vacio y .btn; lo propio es la cabecera del grupo, la
+   lista de gastos y los traspasos. El color de persona va en el punto y en el
+   borde del gasto, nunca detrás de texto (design/system.md, «Personas»). */
+
+.volver { margin: 0 0 var(--space-4); font-size: var(--text-sm); }
+.volver a { color: var(--accent); text-decoration: none; }
+.volver a:hover { text-decoration: underline; }
+
+/* Un color por persona. `--persona` es el que elige cada clase p1..p4; sin
+   clase, el punto cae en el terciario y el borde en el separador. */
+.p1 { --persona: var(--persona-1); }
+.p2 { --persona: var(--persona-2); }
+.p3 { --persona: var(--persona-3); }
+.p4 { --persona: var(--persona-4); }
+
+.punto {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--persona, var(--text-tertiary));
+}
+
+.cabecera-grupo {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-bottom: var(--space-6);
+}
+.cabecera-grupo h1 { margin: var(--space-1) 0 0; }
+.grupo-etiqueta {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.grupo-personas { margin: var(--space-2) 0 0; color: var(--text-secondary); }
+.grupo-total { text-align: right; }
+.grupo-total .cifra {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.grupo-total .detalle {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.selector-grupo {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+}
+.selector-grupo label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.selector-grupo select {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  color: var(--text-primary);
+  background: var(--bg-base);
+  border: 1px solid var(--text-secondary);
+  border-radius: var(--radius-control);
+}
+
+.rejilla-compartido {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--space-8);
+  align-items: start;
+}
+.columna-compartido { display: grid; gap: var(--space-8); min-width: 0; }
+.lateral-compartido { display: grid; gap: var(--space-4); }
+
+@media (max-width: 860px) {
+  .rejilla-compartido { grid-template-columns: minmax(0, 1fr); }
+}
+
+.panel { padding: var(--space-6); }
+.panel h2 { margin: 0; font-size: var(--text-lg); font-weight: 600; letter-spacing: -0.01em; }
+.panel .ayuda {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.panel .formulario { padding: 0; margin-top: var(--space-4); }
+
+/* El borde de un campo es información, no adorno: --separator (10 % de opacidad)
+   no llega al 3:1 que pide WCAG 1.4.11, así que en esta pantalla el borde va en
+   --text-secondary, como en el tablero 01. */
+.panel .formulario input,
+.panel .formulario select { border-color: var(--text-secondary); }
+
+.campos-gasto {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 168px;
+  gap: var(--space-3);
+}
+
+.bloque { margin: 0; padding: 0; border: 0; }
+.bloque legend { padding: 0; margin-bottom: var(--space-2); }
+.bloque .btn { margin-top: var(--space-2); }
+
+.opciones { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* La casilla real queda encima del chip, transparente: el foco de teclado se ve
+   en el chip con :focus-within y el nombre accesible sale del <label>. */
+.formulario .persona {
+  position: relative;
+  display: inline-flex;
+  gap: 0;
+  font-size: var(--text-base);
+  color: var(--text-primary);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.formulario .persona input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.persona .cuerpo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border: 1px solid var(--text-secondary);
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+  transition: background var(--dur-fast) var(--ease-spring),
+              border-color var(--dur-fast) var(--ease-spring);
+}
+.persona:hover .cuerpo { background: var(--bg-raised); }
+.formulario .persona input:checked + .cuerpo {
+  border: 2px solid var(--accent);
+  padding: 0 calc(var(--space-4) - 1px) 0 calc(var(--space-3) - 1px);
+  font-weight: 600;
+}
+.persona:focus-within .cuerpo { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.titulo-lista {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-3);
+}
+.titulo-lista h2 { margin: 0; }
+
+.lista-gastos { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.gasto {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+  background: var(--bg-raised);
+  border-left: 3px solid var(--persona, var(--separator));
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+}
+.gasto .concepto { margin: 0; font-size: var(--text-md); font-weight: 600; letter-spacing: -0.01em; }
+.gasto .partes { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.gasto .importe {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.traspasos { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.traspaso {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+.traspaso + .traspaso { border-top: 1px solid var(--separator); }
+.traspaso .texto { font-size: var(--text-sm); color: var(--text-secondary); }
+.traspaso .texto strong { color: var(--text-primary); font-weight: 600; }
+.traspaso .importe-sm {
+  font-size: var(--text-base);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.traspaso .btn { grid-column: 1 / -1; justify-self: start; }
+
+.lista-personas {
+  list-style: none;
+  margin: var(--space-3) 0 var(--space-4);
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.lista-personas li { display: flex; align-items: center; gap: var(--space-2); }

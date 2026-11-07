@@ -62,7 +62,7 @@ def _desplegable_categorias(html: str) -> str:
 
 def _resumen(html: str) -> str:
     """El trozo de HTML del resumen del mes, sin la sección siguiente."""
-    encontrado = re.search(r"<h2>Resumen del mes.*?(?=<h2>Compartido)", html, re.S)
+    encontrado = re.search(r"<h2>Resumen del mes.*?(?=<h2>)", html, re.S)
     assert encontrado, "la página no tiene el resumen del mes"
     return encontrado.group(0)
 
@@ -74,27 +74,15 @@ def _seccion_presupuesto(html: str) -> str:
     return encontrado.group(0)
 
 
-def _pendiente(html: str, nombre: str) -> str:
-    """El pendiente que la página muestra para un miembro del grupo."""
-    encontrado = re.search(
-        r'data-miembro="' + re.escape(nombre) + r'">.*?<span class="temp">([^<]+)</span>',
-        html,
-        re.S,
-    )
-    assert encontrado, f"la página no muestra el saldo de {nombre}"
-    return encontrado.group(1).strip()
-
-
 # --- La página vacía ---------------------------------------------------------
 
-def test_la_pagina_se_renderiza_sin_datos(cliente):
-    r = cliente.get("/modulo/finance")
+def test_la_pagina_personal_se_renderiza_sin_datos(cliente):
+    r = cliente.get("/modulo/finance/personal")
 
     assert r.status_code == 200
     html = r.text
     assert "Todavía no hay cuentas" in html
     assert "Todavía no hay movimientos este mes" in html
-    assert "Todavía no hay grupos" in html
     assert "no salen del equipo" in html, "la página tiene que declarar que es private"
 
 
@@ -108,7 +96,7 @@ def test_crear_cuenta_la_deja_en_la_pagina_con_saldo_cero(cliente):
     assert r.status_code == 200
     assert r.json()["ok"] is True
 
-    html = cliente.get("/modulo/finance").text
+    html = cliente.get("/modulo/finance/personal").text
     assert "Nómina" in html
     assert "0,00 €" in html
     assert "Todavía no hay cuentas" not in html
@@ -125,14 +113,14 @@ def test_un_gasto_de_12_34_deja_el_saldo_en_menos_12_34(cliente):
     assert r.status_code == 200
     assert r.json()["ok"] is True
 
-    html = cliente.get("/modulo/finance").text
+    html = cliente.get("/modulo/finance/personal").text
     assert "-12,34 €" in html, "el saldo de la cuenta tiene que restar el gasto"
     assert "12,34 €" in html, "el movimiento del mes tiene que aparecer en su tabla"
 
 
 def test_un_error_de_dominio_devuelve_400_y_no_cambia_nada(cliente):
     cuenta = cliente.post("/api/finance/cuentas", json={"nombre": "Nómina"}).json()["id"]
-    antes = cliente.get("/modulo/finance").text
+    antes = cliente.get("/modulo/finance/personal").text
 
     cero = cliente.post(
         "/api/finance/movimientos",
@@ -156,7 +144,7 @@ def test_un_error_de_dominio_devuelve_400_y_no_cambia_nada(cliente):
     assert sin_cuenta.status_code == 400
     assert "la cuenta no existe" in sin_cuenta.json()["error"]
 
-    despues = cliente.get("/modulo/finance").text
+    despues = cliente.get("/modulo/finance/personal").text
     assert despues == antes, "un error de dominio no puede dejar rastro en la página"
     assert "Traceback" not in despues
 
@@ -168,7 +156,7 @@ def test_crear_una_categoria_la_deja_en_el_desplegable(cliente):
     # El desplegable vive en el formulario de movimientos, que pide una cuenta.
     cliente.post("/api/finance/cuentas", json={"nombre": "Nómina"})
 
-    antes = cliente.get("/modulo/finance").text
+    antes = cliente.get("/modulo/finance/personal").text
     assert "Todavía no hay categorías" in antes
     assert "Comida" not in _desplegable_categorias(antes)
 
@@ -177,14 +165,14 @@ def test_crear_una_categoria_la_deja_en_el_desplegable(cliente):
     assert r.status_code == 200, r.text
     assert r.json()["ok"] is True
 
-    html = cliente.get("/modulo/finance").text
+    html = cliente.get("/modulo/finance/personal").text
     desplegable = _desplegable_categorias(html)
     assert f'value="{r.json()["id"]}">Comida</option>' in desplegable
     assert "Todavía no hay categorías" not in html
 
 
 def test_una_categoria_sin_nombre_devuelve_400_y_no_cambia_nada(cliente):
-    antes = cliente.get("/modulo/finance").text
+    antes = cliente.get("/modulo/finance/personal").text
 
     r = cliente.post("/api/finance/categorias", json={"nombre": "   ", "tipo": "gasto"})
 
@@ -192,7 +180,7 @@ def test_una_categoria_sin_nombre_devuelve_400_y_no_cambia_nada(cliente):
     assert r.json()["ok"] is False
     assert "nombre" in r.json()["error"]
 
-    despues = cliente.get("/modulo/finance").text
+    despues = cliente.get("/modulo/finance/personal").text
     assert despues == antes, "un error de dominio no puede dejar rastro en la página"
     assert "Todavía no hay categorías" in despues
     assert "Traceback" not in despues
@@ -217,7 +205,7 @@ def test_el_resumen_del_mes_muestra_una_linea_por_moneda(cliente):
         json={"cuenta_id": dolares, "fecha": HOY, "tipo": "gasto", "importe": "50"},
     )
 
-    resumen = _resumen(cliente.get("/modulo/finance").text)
+    resumen = _resumen(cliente.get("/modulo/finance/personal").text)
 
     assert "1000,00 €" in resumen, "el ingreso en euros va en su línea"
     assert "50,00 USD" in resumen, "el gasto en dólares va en la suya"
@@ -264,7 +252,7 @@ def _fijar_presupuesto(cliente, categoria_id: str, importe: str, periodo: str = 
 
 
 def test_la_seccion_de_presupuesto_tiene_su_estado_vacio(cliente):
-    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance/personal").text)
 
     assert "Todavía no hay presupuestos este mes" in seccion
 
@@ -272,7 +260,7 @@ def test_la_seccion_de_presupuesto_tiene_su_estado_vacio(cliente):
 def test_sin_categorias_de_gasto_la_seccion_explica_que_falta(cliente):
     cliente.post("/api/finance/categorias", json={"nombre": "Nómina", "tipo": "ingreso"})
 
-    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance/personal").text)
 
     assert "hace falta una categoría de gasto" in seccion
     assert 'data-api="/api/finance/presupuestos"' not in seccion
@@ -282,7 +270,7 @@ def test_el_formulario_de_presupuesto_solo_ofrece_categorias_de_gasto(cliente):
     _categoria_gasto(cliente, "Comida")
     cliente.post("/api/finance/categorias", json={"nombre": "Nómina", "tipo": "ingreso"})
 
-    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance/personal").text)
     desplegable = re.search(
         r'<select name="categoria_id"[^>]*>(.*?)</select>', seccion, re.S
     ).group(1)
@@ -294,7 +282,7 @@ def test_el_formulario_de_presupuesto_solo_ofrece_categorias_de_gasto(cliente):
 def test_el_periodo_del_formulario_viene_el_mes_actual(cliente):
     _categoria_gasto(cliente)
 
-    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance/personal").text)
 
     assert f'value="{MES}"' in seccion
 
@@ -308,7 +296,7 @@ def test_un_presupuesto_creado_muestra_limite_gastado_y_restante(cliente):
     assert r.status_code == 200, r.text
     assert r.json()["ok"] is True
 
-    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance/personal").text)
     assert "Comida" in seccion
     assert "300,00 €" in seccion, "el límite"
     assert "120,00 €" in seccion, "lo gastado"
@@ -322,7 +310,7 @@ def test_pasarse_del_limite_muestra_el_porcentaje_real_y_la_barra_llena(cliente)
     _gastar(cliente, "150", categoria)
     _fijar_presupuesto(cliente, categoria, "100")
 
-    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance/personal").text)
 
     assert "150 %" in seccion, "el número real de un exceso se lee, no se recorta"
     assert "te pasaste por 50,00 €" in seccion
@@ -334,7 +322,7 @@ def test_el_presupuesto_no_cuenta_el_gasto_de_otra_moneda(cliente):
     _gastar(cliente, "50", categoria, moneda="USD")
     _fijar_presupuesto(cliente, categoria, "100")
 
-    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance/personal").text)
 
     assert "0,00 €" in seccion, "50 USD no es gasto en euros"
     assert "100,00 €" in seccion, "el límite y el restante no se mueven"
@@ -350,7 +338,7 @@ def test_quitar_un_presupuesto_lo_hace_desaparecer(cliente):
     assert r.status_code == 200, r.text
     assert r.json()["ok"] is True
 
-    seccion = _seccion_presupuesto(cliente.get("/modulo/finance").text)
+    seccion = _seccion_presupuesto(cliente.get("/modulo/finance/personal").text)
     assert "Todavía no hay presupuestos este mes" in seccion
     assert ident not in seccion
 
@@ -358,14 +346,14 @@ def test_quitar_un_presupuesto_lo_hace_desaparecer(cliente):
 def test_un_presupuesto_repetido_devuelve_400_y_no_cambia_nada(cliente):
     categoria = _categoria_gasto(cliente)
     _fijar_presupuesto(cliente, categoria, "300")
-    antes = cliente.get("/modulo/finance").text
+    antes = cliente.get("/modulo/finance/personal").text
 
     repetido = _fijar_presupuesto(cliente, categoria, "500")
 
     assert repetido.status_code == 400
     assert repetido.json()["ok"] is False
     assert "ya hay un presupuesto" in repetido.json()["error"]
-    assert cliente.get("/modulo/finance").text == antes
+    assert cliente.get("/modulo/finance/personal").text == antes
 
 
 def test_un_presupuesto_para_una_categoria_de_ingreso_devuelve_400(cliente):
@@ -378,20 +366,162 @@ def test_un_presupuesto_para_una_categoria_de_ingreso_devuelve_400(cliente):
     assert r.status_code == 400
     assert r.json()["ok"] is False
     assert "ingreso" in r.json()["error"]
-    assert "Traceback" not in cliente.get("/modulo/finance").text
+    assert "Traceback" not in cliente.get("/modulo/finance/personal").text
 
 
-# --- Compartido: el caso de aceptación del módulo (S10) ----------------------
+# --- La pantalla principal: gastos compartidos (S1, S2, S5, S6, S7) ---------
+#
+# `/modulo/finance` es el grupo: quién está, qué se ha gastado y quién debe a
+# quién, con el menor número de transferencias. Lo personal vive en
+# `/modulo/finance/personal` (S8).
 
-def _grupo_con_dos_miembros(cliente) -> tuple[str, str, str]:
-    grupo = cliente.post("/api/finance/grupos", json={"nombre": "Piso"}).json()["id"]
-    ana = cliente.post(
-        "/api/finance/miembros", json={"grupo_id": grupo, "nombre": "Ana"}
-    ).json()["id"]
-    luis = cliente.post(
-        "/api/finance/miembros", json={"grupo_id": grupo, "nombre": "Luis"}
-    ).json()["id"]
-    return grupo, ana, luis
+
+def _pagina(cliente, grupo: str = "") -> str:
+    """La pantalla principal, opcionalmente con un grupo elegido."""
+    url = "/modulo/finance" + (f"?grupo={grupo}" if grupo else "")
+    r = cliente.get(url)
+    assert r.status_code == 200, r.text
+    return r.text
+
+
+def _grupo(cliente, nombre: str, *miembros: str) -> dict[str, str]:
+    """Crea el grupo y sus miembros por la API y devuelve sus ids por nombre."""
+    grupo = cliente.post("/api/finance/grupos", json={"nombre": nombre}).json()["id"]
+    ids = {
+        miembro.lower(): cliente.post(
+            "/api/finance/miembros", json={"grupo_id": grupo, "nombre": miembro}
+        ).json()["id"]
+        for miembro in miembros
+    }
+    return {"grupo": grupo, **ids}
+
+
+def _gasto(cliente, grupo: str, pagador: str, importe: str, concepto: str, participantes):
+    return cliente.post(
+        "/api/finance/gastos/participantes",
+        json={
+            "grupo_id": grupo,
+            "pagador_id": pagador,
+            "fecha": HOY,
+            "importe": importe,
+            "concepto": concepto,
+            "participantes": list(participantes),
+        },
+    )
+
+
+def _transferencia(html: str, de_id: str, a_id: str) -> str:
+    """El importe que la página muestra para una transferencia concreta."""
+    encontrado = re.search(
+        r'data-transferencia="'
+        + re.escape(de_id)
+        + ":"
+        + re.escape(a_id)
+        + r'">.*?<span class="importe-sm">([^<]+)</span>',
+        html,
+        re.S,
+    )
+    assert encontrado, "la página no muestra esa transferencia"
+    return encontrado.group(1).strip()
+
+
+def _cada_uno(html: str, gasto_id: str) -> str:
+    """La línea de «cada uno paga» de un gasto concreto."""
+    encontrado = re.search(
+        r'data-gasto="' + re.escape(gasto_id) + r'">.*?<span class="cada-uno">([^<]+)</span>',
+        html,
+        re.S,
+    )
+    assert encontrado, "la página no muestra el reparto por persona de ese gasto"
+    return encontrado.group(1).strip()
+
+
+# --- Estados vacíos ----------------------------------------------------------
+
+
+def test_la_pantalla_principal_sin_grupos_pide_crear_uno(cliente):
+    html = _pagina(cliente)
+
+    assert "Todavía no hay ningún grupo" in html
+    assert 'data-api="/api/finance/grupos"' in html
+    assert 'name="nombre"' in html, "el formulario de alta pide el nombre del grupo"
+    assert "no salen del equipo" in html, "la página tiene que declarar que es private"
+
+
+def test_lo_personal_sigue_en_su_pagina_con_sus_secciones(cliente):
+    # El formulario de movimientos necesita una cuenta, como antes.
+    cliente.post("/api/finance/cuentas", json={"nombre": "Nómina"})
+
+    r = cliente.get("/modulo/finance/personal")
+
+    assert r.status_code == 200
+    html = r.text
+    assert "Cuentas y presupuesto" in html
+    assert 'data-api="/api/finance/cuentas"' in html
+    assert 'data-api="/api/finance/movimientos"' in html
+    assert 'data-api="/api/finance/categorias"' in html
+    assert "<h2>Presupuesto" in html
+    assert "<h2>Deudas</h2>" in html
+    assert 'href="/modulo/finance"' in html, "la página personal enlaza de vuelta"
+
+
+def test_un_grupo_sin_gastos_tiene_su_estado_vacio(cliente):
+    _grupo(cliente, "Piso", "Ana", "Luis")
+
+    html = _pagina(cliente)
+
+    assert "Todavía no hay gastos" in html
+    assert "No hay nada pendiente" in html
+
+
+def test_un_grupo_con_una_sola_persona_dice_que_no_se_puede_repartir(cliente):
+    _grupo(cliente, "Piso", "Ana")
+
+    html = _pagina(cliente)
+
+    assert "una sola persona" in html, "un gasto no se reparte entre uno"
+    assert 'data-api="/api/finance/gastos/participantes"' not in html
+    assert 'data-api="/api/finance/miembros"' in html, "hay que poder añadir la segunda"
+
+
+# --- El grupo en pantalla ----------------------------------------------------
+
+
+def test_un_grupo_con_dos_miembros_los_hace_elegibles(cliente):
+    c = _grupo(cliente, "Piso", "Ana", "Luis")
+
+    html = _pagina(cliente)
+
+    assert "<h1>Piso</h1>" in html
+    assert "2 personas" in html
+    assert f'name="pagador_id" value="{c["ana"]}"' in html
+    assert f'name="pagador_id" value="{c["luis"]}"' in html
+    assert f'name="participantes" value="{c["ana"]}"' in html
+    assert f'name="participantes" value="{c["luis"]}"' in html
+
+
+def test_la_cabecera_del_grupo_muestra_las_personas_y_el_total(cliente):
+    c = _grupo(cliente, "Cuadrilla", "Ana", "Luis", "Marta", "Abraham")
+    todos = [c["ana"], c["luis"], c["marta"], c["abraham"]]
+    assert _gasto(cliente, c["grupo"], c["marta"], "58,30", "Luz", todos).status_code == 200
+    assert _gasto(cliente, c["grupo"], c["abraham"], "7,50", "Café", [c["abraham"], c["ana"]]).status_code == 200
+
+    html = _pagina(cliente)
+
+    assert "<h1>Cuadrilla</h1>" in html
+    assert "4 personas" in html
+    assert "65,80 €" in html, "58,30 + 7,50: el total del grupo, sin floats"
+
+
+def test_con_dos_grupos_el_selector_recuerda_el_elegido(cliente):
+    _grupo(cliente, "Piso", "Ana", "Luis")
+    oficina = _grupo(cliente, "Oficina", "Eva", "Pablo")
+
+    assert 'name="grupo"' in _pagina(cliente)
+
+    elegido = _pagina(cliente, oficina["grupo"])
+    assert "<h1>Oficina</h1>" in elegido
+    assert "<h1>Piso</h1>" not in elegido, "el grupo elegido manda en la página"
 
 
 def test_un_grupo_repetido_devuelve_400_y_la_pagina_sigue_en_pie(cliente):
@@ -405,60 +535,166 @@ def test_un_grupo_repetido_devuelve_400_y_la_pagina_sigue_en_pie(cliente):
     assert cliente.get("/modulo/finance").status_code == 200
 
 
-def test_el_gasto_compartido_repartido_igual_llega_a_la_pagina(cliente):
-    """120 € entre dos, a partes iguales: 60 cada uno, y 60 pendientes."""
-    grupo, ana, luis = _grupo_con_dos_miembros(cliente)
+# --- Añadir un gasto: quién pagó y quiénes participan (S6) -------------------
 
-    gasto = cliente.post(
+
+def test_un_gasto_con_un_pagador_y_dos_de_tres_participantes_se_reparte_solo_entre_esos_dos(cliente):
+    c = _grupo(cliente, "Piso", "Ana", "Luis", "Marta")
+
+    r = _gasto(cliente, c["grupo"], c["luis"], "60", "Cena Tabanco", [c["ana"], c["luis"]])
+
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is True
+
+    with shell.conexion() as conn:
+        gasto = fin.gasto_compartido(conn, r.json()["id"])
+        partes = fin.partes(conn, gasto.id)
+
+    assert gasto.estado == "cerrado", "el alta reparte y cierra en el mismo envío"
+    assert [(p.nombre, p.importe) for p in partes] == [("Ana", 3000), ("Luis", 3000)]
+    assert sum(p.importe for p in partes) == gasto.importe
+    assert all(p.miembro_id != c["marta"] for p in partes), "Marta no cenó"
+
+
+def test_el_alta_antigua_sigue_repartiendo_entre_todos_los_miembros(cliente):
+    """El endpoint de antes no cambia: reparte entre todo el grupo.
+
+    La pantalla nueva usa el de participantes (S6), pero `/api/finance/gastos`
+    sigue siendo el alta de siempre y no se toca.
+    """
+    c = _grupo(cliente, "Piso", "Ana", "Luis")
+
+    r = cliente.post(
         "/api/finance/gastos",
-        json={"grupo_id": grupo, "pagador_id": luis, "fecha": HOY, "importe": "120"},
+        json={"grupo_id": c["grupo"], "pagador_id": c["luis"], "fecha": HOY, "importe": "120"},
     )
-    assert gasto.status_code == 200, gasto.text
-    assert sum(gasto.json()["reparto"]) == 12000, "el reparto suma el importe exacto (S2)"
 
-    html = cliente.get("/modulo/finance").text
-    assert _pendiente(html, "Luis") == "60,00 €", "Luis adelantó 120 y le toca 60"
-    assert _pendiente(html, "Ana") == "-60,00 €", "Ana debe su mitad"
+    assert r.status_code == 200, r.text
+    assert sum(r.json()["reparto"]) == 12000
+    with shell.conexion() as conn:
+        partes = fin.partes(conn, r.json()["id"])
+    assert [(p.nombre, p.importe) for p in partes] == [("Ana", 6000), ("Luis", 6000)]
 
-    liquidacion = cliente.post(
-        "/api/finance/liquidaciones",
-        json={"grupo_id": grupo, "de_id": ana, "a_id": luis, "fecha": HOY, "importe": "60"},
+
+def test_la_lista_de_gastos_dice_quien_pago_y_quienes_comparten(cliente):
+    c = _grupo(cliente, "Piso", "Ana", "Luis", "Marta")
+    assert _gasto(cliente, c["grupo"], c["luis"], "60", "Cena Tabanco", [c["ana"], c["luis"]]).status_code == 200
+
+    html = _pagina(cliente)
+
+    assert "Cena Tabanco" in html
+    assert "Pagó Luis" in html
+    assert "participan Ana, Luis" in html
+    assert "60,00 €" in html
+    assert "Total del grupo" in html
+
+
+def test_un_reparto_desigual_muestra_la_aproximacion_y_uno_igual_no(cliente):
+    """S4: el céntimo se redondea en pantalla, nunca en el dato."""
+    c = _grupo(cliente, "Cuadrilla", "Ana", "Luis", "Marta", "Abraham")
+    todos = [c["ana"], c["luis"], c["marta"], c["abraham"]]
+    desigual = _gasto(cliente, c["grupo"], c["marta"], "58,30", "Luz", todos).json()["id"]
+    igual = _gasto(cliente, c["grupo"], c["ana"], "60", "Cena", [c["ana"], c["luis"]]).json()["id"]
+
+    html = _pagina(cliente)
+
+    assert _cada_uno(html, desigual) == "≈ 14,58 € cada uno"
+    assert _cada_uno(html, igual) == "30,00 € cada uno"
+
+    # El dato guardado sigue siendo exacto y suma el importe: la aproximación es
+    # sólo de la vista.
+    with shell.conexion() as conn:
+        partes = fin.partes(conn, desigual)
+    # Por nombre: Abraham, Ana, Luis y Marta. Los dos céntimos del mayor resto
+    # caen en Ana y Luis, que son los dos primeros participantes de la lista.
+    assert [p.importe for p in partes] == [1457, 1458, 1458, 1457]
+    assert sum(p.importe for p in partes) == 5830
+
+
+# --- Quién debe a quién (S7) -------------------------------------------------
+
+
+def test_quien_debe_a_quien_muestra_transferencias_y_no_saldos(cliente):
+    c = _grupo(cliente, "Piso", "Ana", "Luis")
+    assert _gasto(cliente, c["grupo"], c["luis"], "120", "Compra", [c["ana"], c["luis"]]).status_code == 200
+
+    html = _pagina(cliente)
+
+    assert _transferencia(html, c["ana"], c["luis"]) == "60,00 €"
+    assert "Ana" in html and "Luis" in html
+    assert "data-miembro=" not in html, "la pantalla nueva no enseña saldos por persona"
+    assert "le debe" not in html
+
+
+def test_dar_por_hecha_una_transferencia_la_deja_en_cero(cliente):
+    c = _grupo(cliente, "Piso", "Ana", "Luis")
+    assert _gasto(cliente, c["grupo"], c["luis"], "120", "Compra", [c["ana"], c["luis"]]).status_code == 200
+
+    r = cliente.post(
+        "/api/finance/liquidaciones/transferencia",
+        json={"grupo_id": c["grupo"], "de_id": c["ana"], "a_id": c["luis"]},
     )
-    assert liquidacion.status_code == 200, liquidacion.text
 
-    html = cliente.get("/modulo/finance").text
-    assert _pendiente(html, "Luis") == "0,00 €"
-    assert _pendiente(html, "Ana") == "0,00 €"
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is True
+    assert r.json()["importe"] == 6000, "el importe sale del servicio, no del botón"
+
+    html = _pagina(cliente)
+    assert "No hay nada pendiente" in html
+    assert f'data-transferencia="{c["ana"]}:{c["luis"]}"' not in html
+    with shell.conexion() as conn:
+        assert fin.liquidacion_minima(conn, c["grupo"]) == []
 
 
 def test_el_caso_de_120_30_90_de_la_auditoria_se_ve_en_la_pagina(cliente):
     """S10 literal: Ana adelanta 120, su parte son 30 y Luis le debe 90.
 
-    El formulario de la página reparte a partes iguales, así que un reparto 30/90
-    no sale de la página: se carga por el servicio. Lo que se comprueba acá es
-    que la página muestra el caso de la auditoría tal cual y que una liquidación
-    de 90 € lo deja en paz.
+    La pantalla nueva no enseña saldos por persona (S7): enseña la transferencia
+    que deja el grupo a cero, que en este caso es Luis → Ana 90 €.
     """
-    grupo, ana, luis = _grupo_con_dos_miembros(cliente)
+    c = _grupo(cliente, "Piso", "Ana", "Luis")
 
     with shell.conexion() as conn:
-        gasto = fin.crear_gasto_compartido(conn, grupo, ana, HOY, "120")
-        fin.repartir_gasto(conn, gasto, {ana: 3000, luis: 9000})
+        gasto = fin.crear_gasto_compartido(conn, c["grupo"], c["ana"], HOY, "120")
+        fin.repartir_gasto(conn, gasto, {c["ana"]: 3000, c["luis"]: 9000})
         fin.cerrar_gasto(conn, gasto)
 
-    html = cliente.get("/modulo/finance").text
-    assert _pendiente(html, "Ana") == "90,00 €", "adelantó 120 y su parte son 30"
-    assert _pendiente(html, "Luis") == "-90,00 €", "debe su parte de 90"
+    assert _transferencia(_pagina(cliente), c["luis"], c["ana"]) == "90,00 €"
 
     liquidacion = cliente.post(
-        "/api/finance/liquidaciones",
-        json={"grupo_id": grupo, "de_id": luis, "a_id": ana, "fecha": HOY, "importe": "90"},
+        "/api/finance/liquidaciones/transferencia",
+        json={"grupo_id": c["grupo"], "de_id": c["luis"], "a_id": c["ana"]},
     )
     assert liquidacion.status_code == 200, liquidacion.text
+    assert "No hay nada pendiente" in _pagina(cliente)
 
-    html = cliente.get("/modulo/finance").text
-    assert _pendiente(html, "Ana") == "0,00 €"
-    assert _pendiente(html, "Luis") == "0,00 €"
+
+# --- Un error de dominio no deja rastro --------------------------------------
+
+
+def test_un_error_de_dominio_en_la_pantalla_nueva_devuelve_400_y_no_cambia_nada(cliente):
+    c = _grupo(cliente, "Piso", "Ana", "Luis")
+    antes = _pagina(cliente)
+
+    cero = _gasto(cliente, c["grupo"], c["ana"], "0", "Cena", [c["ana"], c["luis"]])
+    assert cero.status_code == 400
+    assert cero.json()["ok"] is False
+    assert "mayor que cero" in cero.json()["error"]
+
+    sin_participantes = _gasto(cliente, c["grupo"], c["ana"], "10", "Cena", [])
+    assert sin_participantes.status_code == 400
+    assert "participante" in sin_participantes.json()["error"]
+
+    inventada = cliente.post(
+        "/api/finance/liquidaciones/transferencia",
+        json={"grupo_id": c["grupo"], "de_id": c["ana"], "a_id": c["luis"]},
+    )
+    assert inventada.status_code == 400
+    assert "ya no está pendiente" in inventada.json()["error"]
+
+    despues = _pagina(cliente)
+    assert despues == antes, "un error de dominio no puede dejar rastro en la página"
+    assert "Traceback" not in despues
 
 
 # --- Deudas personales (S12, S13) --------------------------------------------
@@ -470,7 +706,7 @@ def test_el_caso_de_120_30_90_de_la_auditoria_se_ve_en_la_pagina(cliente):
 
 def _seccion_deudas(html: str) -> str:
     """El trozo de HTML de la sección de deudas, sin la sección siguiente."""
-    encontrado = re.search(r"<h2>Deudas.*?(?=<h2>Compartido)", html, re.S)
+    encontrado = re.search(r'<h2>Deudas.*?(?=<p class="meta">)', html, re.S)
     assert encontrado, "la página no tiene la sección de deudas"
     return encontrado.group(0)
 
@@ -494,7 +730,7 @@ def _apuntar_deuda(cliente, persona="Abraham", importe="7,5", concepto="Tabanco"
 
 
 def test_la_seccion_de_deudas_tiene_su_formulario_y_su_estado_vacio(cliente):
-    seccion = _seccion_deudas(cliente.get("/modulo/finance").text)
+    seccion = _seccion_deudas(cliente.get("/modulo/finance/personal").text)
 
     assert "No hay deudas pendientes" in seccion
     assert 'data-api="/api/finance/deudas"' in seccion
@@ -508,7 +744,7 @@ def test_una_deuda_apuntada_aparece_con_su_persona_y_su_importe(cliente):
     assert r.status_code == 200, r.text
     assert r.json()["ok"] is True
 
-    seccion = _seccion_deudas(cliente.get("/modulo/finance").text)
+    seccion = _seccion_deudas(cliente.get("/modulo/finance/personal").text)
     assert "Abraham" in seccion
     assert "Tabanco" in seccion
     assert "7,50 €" in seccion
@@ -519,7 +755,7 @@ def test_dos_deudas_de_la_misma_persona_se_agrupan_con_su_subtotal(cliente):
     _apuntar_deuda(cliente, importe="7,5", concepto="Tabanco")
     _apuntar_deuda(cliente, importe="12", concepto="Cena")
 
-    html = cliente.get("/modulo/finance").text
+    html = cliente.get("/modulo/finance/personal").text
     seccion = _seccion_deudas(html)
 
     assert _subtotal_deudas(html, "Abraham") == "19,50 €"
@@ -534,7 +770,7 @@ def test_saldar_la_deuda_la_saca_de_pendientes_y_la_deja_en_saldadas(cliente):
     assert r.status_code == 200, r.text
     assert r.json()["ok"] is True
 
-    html = cliente.get("/modulo/finance").text
+    html = cliente.get("/modulo/finance/personal").text
     assert "No hay deudas pendientes" in _seccion_deudas(html)
     assert f'data-deuda-saldada="{ident}"' in html, "una deuda saldada no desaparece"
     assert "7,50 €" in html
@@ -548,7 +784,7 @@ def test_quitar_la_deuda_la_hace_desaparecer(cliente):
     assert r.status_code == 200, r.text
     assert r.json()["ok"] is True
 
-    html = cliente.get("/modulo/finance").text
+    html = cliente.get("/modulo/finance/personal").text
     assert ident not in html
     assert "No hay deudas pendientes" in _seccion_deudas(html)
 
@@ -556,31 +792,31 @@ def test_quitar_la_deuda_la_hace_desaparecer(cliente):
 def test_saldar_dos_veces_devuelve_400_y_no_cambia_nada(cliente):
     ident = _apuntar_deuda(cliente).json()["id"]
     assert cliente.post("/api/finance/deudas/saldar", json={"id": ident}).status_code == 200
-    antes = cliente.get("/modulo/finance").text
+    antes = cliente.get("/modulo/finance/personal").text
 
     repetido = cliente.post("/api/finance/deudas/saldar", json={"id": ident})
 
     assert repetido.status_code == 400
     assert repetido.json()["ok"] is False
     assert "saldada" in repetido.json()["error"]
-    assert cliente.get("/modulo/finance").text == antes
+    assert cliente.get("/modulo/finance/personal").text == antes
 
 
 def test_quitar_dos_veces_devuelve_400_y_no_cambia_nada(cliente):
     ident = _apuntar_deuda(cliente).json()["id"]
     assert cliente.post("/api/finance/deudas/borrar", json={"id": ident}).status_code == 200
-    antes = cliente.get("/modulo/finance").text
+    antes = cliente.get("/modulo/finance/personal").text
 
     repetido = cliente.post("/api/finance/deudas/borrar", json={"id": ident})
 
     assert repetido.status_code == 400
     assert repetido.json()["ok"] is False
     assert "quitada" in repetido.json()["error"]
-    assert cliente.get("/modulo/finance").text == antes
+    assert cliente.get("/modulo/finance/personal").text == antes
 
 
 def test_una_deuda_sin_persona_devuelve_400_y_no_cambia_nada(cliente):
-    antes = cliente.get("/modulo/finance").text
+    antes = cliente.get("/modulo/finance/personal").text
 
     r = cliente.post("/api/finance/deudas", json={"persona": "   ", "importe": "7,5"})
 
@@ -588,7 +824,7 @@ def test_una_deuda_sin_persona_devuelve_400_y_no_cambia_nada(cliente):
     assert r.json()["ok"] is False
     assert "persona" in r.json()["error"]
 
-    despues = cliente.get("/modulo/finance").text
+    despues = cliente.get("/modulo/finance/personal").text
     assert despues == antes, "un error de dominio no puede dejar rastro en la página"
     assert "Traceback" not in despues
 
@@ -597,7 +833,7 @@ def test_el_por_cobrar_muestra_una_linea_por_moneda(cliente):
     _apuntar_deuda(cliente, importe="7,5", concepto="Tabanco")
     _apuntar_deuda(cliente, persona="Marta", importe="10", concepto="Taxi", moneda="USD")
 
-    seccion = _seccion_deudas(cliente.get("/modulo/finance").text)
+    seccion = _seccion_deudas(cliente.get("/modulo/finance/personal").text)
 
     assert "7,50 €" in seccion
     assert "10,00 USD" in seccion
@@ -607,7 +843,7 @@ def test_el_por_cobrar_muestra_una_linea_por_moneda(cliente):
 def test_cada_deuda_pendiente_tiene_los_botones_de_saldar_y_quitar(cliente):
     _apuntar_deuda(cliente)
 
-    seccion = _seccion_deudas(cliente.get("/modulo/finance").text)
+    seccion = _seccion_deudas(cliente.get("/modulo/finance/personal").text)
 
     assert 'data-api="/api/finance/deudas/saldar"' in seccion
     assert 'data-api="/api/finance/deudas/borrar"' in seccion
