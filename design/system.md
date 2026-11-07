@@ -23,8 +23,10 @@ Fuente: `03_UI_ESTILO_APPLE.md` §2.
 | `--font-sans` | `-apple-system, "SF Pro Text", "Inter", system-ui, sans-serif` | Todo el texto de interfaz |
 | `--font-mono` | `"SF Mono", "JetBrains Mono", ui-monospace` | Código, rutas, citas de archivo |
 
-Escala, en píxeles: `12 · 13 · 15 · 17 · 22 · 28 · 34`.
-Cuerpo en **15**; título grande en **34**.
+Escala, en píxeles: `12 · 13 · 15 · 17 · 22 · 28 · 34`, más un tamaño de display
+aparte: **76**.
+Cuerpo en **15**; título grande en **34**. El **76** no es texto: es la cifra
+protagonista de una pantalla, como la temperatura del clima. No se usa para leer.
 
 | Token | Tamaño | Uso |
 | --- | --- | --- |
@@ -35,6 +37,7 @@ Cuerpo en **15**; título grande en **34**.
 | `--text-lg` | 22 | Título de sección |
 | `--text-xl` | 28 | Título de página |
 | `--text-2xl` | 34 | **Título grande** |
+| `--text-display` | 76 | **Cifra protagonista**, sólo un número por pantalla |
 
 ## Espaciado
 

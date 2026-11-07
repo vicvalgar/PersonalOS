@@ -3,33 +3,137 @@
 
 {% block contenido %}
 {% if datos and datos.dias %}
-  {% set hoy = datos.dias[0] %}
-  <h1>{{ datos.lugar }}</h1>
-  <p class="sub">
-    {{ hoy.descripcion }} · {{ hoy.t_max|round|int }}° / {{ hoy.t_min|round|int }}°
-    {% if hoy.llueve %}· lluvia {{ hoy.lluvia_mm|round(1) }} mm{% endif %}
-    · viento {{ hoy.viento_kmh|round|int }} km/h
-  </p>
+{#- Dirección 03, «Tarjetas por día» (design/clima/): hoy en una tarjeta ancha
+    con su escena y los seis días siguientes en tarjetas, cada una con la suya.
+    Las escenas son trazo fino sin relleno: --text-primary para el dibujo y
+    --accent sólo para el sol y las gotas. Sin imágenes ni fuentes externas. -#}
+{% set MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] %}
+{% set MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
+                       'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'] %}
+{#- La nube de la dirección 03, en una caja de 96×72 y centrada con translate. -#}
+{% set NUBE = 'M20 50c-6 0-10-4-10-9s4-9 10-9c1.5-6 7-10 13-10 7.5 0 13.5 5.2 14.8 12.5 6 .5 10 5 10 10.5 0 6-5 10-11 10H20z' %}
+{% set hoy = datos.dias[0] %}
 
-  <h2>Próximos 7 días</h2>
-  <div class="card">
-    {% for d in datos.dias %}
-      <div class="fila {% if loop.first %}hoy{% endif %}">
-        <span class="dia">{{ d.dia_semana|capitalize }}</span>
-        <span class="desc">
-          {{ d.descripcion }}
-          {% if d.llueve %}<span class="lluvia">· {{ d.lluvia_mm|round(1) }} mm</span>{% endif %}
-          · {{ d.viento_kmh|round|int }} km/h
-        </span>
-        <span class="temp">{{ d.t_max|round|int }}° / {{ d.t_min|round|int }}°</span>
-      </div>
-    {% endfor %}
+{% macro fecha_corta(fecha) -%}
+{{ fecha[8:10]|int }} {{ MESES[fecha[5:7]|int - 1] }}
+{%- endmacro %}
+
+{#- Una escena por condición. `anunciada` sólo en la tarjeta de hoy: en las
+    demás el nombre del día y la condición ya están en texto, así que el dibujo
+    es decorativo y se oculta a los lectores de pantalla. -#}
+{% macro escena(descripcion, anunciada=false) -%}
+{% set d = descripcion|lower %}
+{% if 'tormenta' in d %}{% set tipo = 'tormenta' %}
+{% elif 'niebla' in d %}{% set tipo = 'niebla' %}
+{% elif 'nieve' in d or 'granizo' in d or 'escarcha' in d %}{% set tipo = 'nieve' %}
+{% elif 'parcialmente' in d %}{% set tipo = 'sol-nubes' %}
+{% elif 'llovizna' in d %}{% set tipo = 'llovizna' %}
+{% elif 'fuerte' in d or 'intensa' in d %}{% set tipo = 'lluvia-fuerte' %}
+{% elif 'lluvia' in d or 'chubasco' in d %}{% set tipo = 'lluvia' %}
+{% elif 'nublado' in d %}{% set tipo = 'nublado' %}
+{% elif 'despejado' in d %}{% set tipo = 'sol' %}
+{#- Sin dato reconocible, una nube: el sol afirmaría un cielo que no consta. -#}
+{% else %}{% set tipo = 'nublado' %}{% endif %}
+<svg viewBox="0 0 96 72" fill="none" stroke="var(--text-primary)" stroke-width="2.2" stroke-linecap="round"{% if anunciada %} role="img" aria-label="{{ descripcion }}"{% else %} aria-hidden="true"{% endif %}>
+  {%- if tipo == 'sol' %}
+  <circle cx="48" cy="34" r="13" stroke="var(--accent)"/>
+  <g stroke="var(--accent)">
+    <line x1="48" y1="10" x2="48" y2="16"/>
+    <line x1="48" y1="52" x2="48" y2="58"/>
+    <line x1="24" y1="34" x2="30" y2="34"/>
+    <line x1="66" y1="34" x2="72" y2="34"/>
+    <line x1="31" y1="17" x2="35" y2="21"/>
+    <line x1="61" y1="47" x2="65" y2="51"/>
+    <line x1="31" y1="51" x2="35" y2="47"/>
+    <line x1="61" y1="21" x2="65" y2="17"/>
+  </g>
+  {%- elif tipo == 'sol-nubes' %}
+  <circle cx="34" cy="26" r="11" stroke="var(--accent)"/>
+  <path d="{{ NUBE }}" transform="translate(14 4)"/>
+  {%- elif tipo == 'nublado' %}
+  <path d="{{ NUBE }}" transform="translate(14 4)"/>
+  <path d="M74 40c4-4 10-4 14 0 3.5 3.5 3.5 9 0 12.5" opacity="0.45"/>
+  {%- elif tipo == 'niebla' %}
+  <path d="{{ NUBE }}" transform="translate(14 4)"/>
+  <g opacity="0.45">
+    <line x1="28" y1="62" x2="68" y2="62"/>
+    <line x1="36" y1="69" x2="76" y2="69"/>
+  </g>
+  {%- elif tipo == 'nieve' %}
+  <path d="{{ NUBE }}" transform="translate(14 4)"/>
+  <circle cx="36" cy="61" r="2"/>
+  <circle cx="48" cy="67" r="2"/>
+  <circle cx="60" cy="61" r="2"/>
+  {%- elif tipo == 'llovizna' %}
+  <path d="{{ NUBE }}" transform="translate(14 4)"/>
+  <g stroke="var(--accent)">
+    <line x1="38" y1="58" x2="36" y2="65"/>
+    <line x1="56" y1="58" x2="54" y2="65"/>
+  </g>
+  {%- elif tipo == 'lluvia' %}
+  <path d="{{ NUBE }}" transform="translate(14 4)"/>
+  <g stroke="var(--accent)">
+    <line x1="34" y1="58" x2="31" y2="68"/>
+    <line x1="48" y1="58" x2="45" y2="68"/>
+    <line x1="62" y1="58" x2="59" y2="68"/>
+  </g>
+  {%- elif tipo == 'lluvia-fuerte' %}
+  <path d="{{ NUBE }}" transform="translate(14 4)"/>
+  <g stroke="var(--accent)">
+    <line x1="28" y1="57" x2="24" y2="70"/>
+    <line x1="40" y1="57" x2="36" y2="70"/>
+    <line x1="52" y1="57" x2="48" y2="70"/>
+    <line x1="64" y1="57" x2="60" y2="70"/>
+    <line x1="76" y1="57" x2="72" y2="70"/>
+  </g>
+  {%- else %}
+  <path d="{{ NUBE }}" transform="translate(14 4)"/>
+  <g stroke="var(--accent)">
+    <line x1="28" y1="57" x2="24" y2="70"/>
+    <line x1="40" y1="57" x2="36" y2="70"/>
+    <line x1="52" y1="57" x2="48" y2="70"/>
+    <line x1="64" y1="57" x2="60" y2="70"/>
+  </g>
+  <path d="M50 56l-6 9h7l-3 8"/>
+  {%- endif %}
+</svg>
+{%- endmacro %}
+
+<p class="etiqueta">{{ datos.lugar }}</p>
+<h1>Clima</h1>
+<p class="sub">Siete días, cada uno con su escena.</p>
+
+<div class="card hoy">
+  <div class="hoy-datos">
+    <p class="etiqueta">Hoy · {{ hoy.dia_semana }} {{ hoy.fecha[8:10]|int }} de {{ MESES_LARGOS[hoy.fecha[5:7]|int - 1] }}</p>
+    <p class="hoy-grados">{{ hoy.t_max|round|int }}<span class="unidad">°</span></p>
+    <p class="hoy-cond">{{ hoy.descripcion }}</p>
+    <p class="hoy-meta">mín {{ hoy.t_min|round|int }}° · viento {{ hoy.viento_kmh|round|int }} km/h{% if hoy.lluvia_mm > 0 %} · lluvia {{ hoy.lluvia_mm|round(1) }} mm{% endif %}</p>
   </div>
+  <div class="hoy-escena">{{ escena(hoy.descripcion, true) }}</div>
+</div>
 
-  <p class="meta">
-    celda {{ datos.celda }} · {% if datos.desde_cache %}desde caché{% else %}recién consultado{% endif %}
-    · Open-Meteo · sin modelo
-  </p>
+<div class="rejilla-dias">
+  {% for d in datos.dias[1:] %}
+  <article class="card tarjeta-dia">
+    <div class="tarjeta-cabeza">
+      <span class="tarjeta-nombre">{{ d.dia_semana|capitalize }}</span>
+      <span class="tarjeta-fecha">{{ fecha_corta(d.fecha) }}</span>
+    </div>
+    <div class="tarjeta-escena">{{ escena(d.descripcion) }}</div>
+    <p class="tarjeta-cond">{{ d.descripcion }}</p>
+    <div class="tarjeta-pie">
+      <span class="tarjeta-temp">{{ d.t_max|round|int }}° <span class="minima">{{ d.t_min|round|int }}°</span></span>
+      {% if d.lluvia_mm > 0 %}<span class="tarjeta-lluvia">{{ d.lluvia_mm|round(1) }} mm</span>{% else %}<span class="tarjeta-lluvia cero">—</span>{% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</div>
+
+<p class="meta">
+  celda {{ datos.celda }} · {% if datos.desde_cache %}desde caché{% else %}recién consultado{% endif %}
+  · Open-Meteo · sin modelo
+</p>
 
 {% elif datos and datos.error %}
   <h1>Clima</h1>

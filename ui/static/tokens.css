@@ -8,6 +8,9 @@
 
   --text-xs: 12px;  --text-sm: 13px;  --text-base: 15px; --text-md: 17px;
   --text-lg: 22px;  --text-xl: 28px;  --text-2xl: 34px;
+  /* Cifra protagonista de una pantalla (la temperatura del clima). No es un
+     tamaño de texto: no se usa para leer, sólo para un número que manda. */
+  --text-display: 76px;
 
   --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
   --space-6: 24px; --space-8: 32px; --space-12: 48px;
@@ -183,8 +186,6 @@ h2 {
 .fila .temp { font-family: var(--font-mono); font-size: var(--text-sm); white-space: nowrap; }
 .fila .lluvia { color: var(--accent); }
 
-.hoy { background: var(--bg-base); }
-
 .meta {
   margin-top: var(--space-6);
   font-size: var(--text-xs);
@@ -306,7 +307,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   margin-bottom: var(--space-6);
 }
 .cabecera-grupo h1 { margin: var(--space-1) 0 0; }
-.grupo-etiqueta {
+.grupo-etiqueta, .etiqueta {
   margin: 0;
   font-size: var(--text-xs);
   font-weight: 600;
@@ -496,3 +497,110 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   gap: var(--space-2);
 }
 .lista-personas li { display: flex; align-items: center; gap: var(--space-2); }
+
+/* --- Clima: tarjetas por día -------------------------------------------------
+   Dirección 03, «Tarjetas por día» (design/clima/). Hoy va en una tarjeta ancha
+   con su escena y los seis días siguientes en tarjetas, cada una con la suya.
+   Las escenas son trazo fino sin relleno: --text-primary para el dibujo y
+   --accent sólo para el sol y las gotas. Reutiliza .card, .vacio y .meta; lo
+   propio es la tarjeta de hoy, la rejilla y el pie de cada tarjeta. */
+
+.hoy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  overflow: hidden;
+  margin-bottom: var(--space-6);
+}
+
+.hoy-datos {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: var(--space-6) var(--space-8);
+}
+
+/* La escena comparte el tono de la tarjeta: la separa la línea, no el marco. */
+.hoy-escena {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  border-left: 1px solid var(--separator);
+}
+.hoy-escena svg { width: 100%; max-width: 300px; height: auto; }
+/* El trazo se queda en 2,2 px al crecer la escena: el dibujo es el mismo. */
+.hoy-escena svg * { vector-effect: non-scaling-stroke; }
+
+.hoy-grados {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-display);
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.hoy-grados .unidad {
+  font-size: var(--text-lg);
+  color: var(--text-secondary);
+  vertical-align: super;
+}
+.hoy-cond { margin: var(--space-2) 0 0; font-size: var(--text-lg); font-weight: 500; }
+.hoy-meta {
+  margin: var(--space-3) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.rejilla-dias {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.tarjeta-dia {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  transition: box-shadow var(--dur-fast) var(--ease-spring);
+}
+.tarjeta-dia:hover { box-shadow: var(--shadow-md); }
+
+.tarjeta-cabeza {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.tarjeta-nombre { font-weight: 600; }
+.tarjeta-fecha {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.tarjeta-escena { display: flex; align-items: center; justify-content: center; padding: var(--space-2) 0; }
+.tarjeta-escena svg { width: 96px; height: 72px; }
+
+.tarjeta-cond { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+
+.tarjeta-pie {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.tarjeta-temp {
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+.tarjeta-temp .minima { font-size: var(--text-sm); color: var(--text-secondary); }
+.tarjeta-lluvia { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--accent); }
+.tarjeta-lluvia.cero { color: var(--text-tertiary); }
+
+@media (max-width: 900px) {
+  .hoy { grid-template-columns: minmax(0, 1fr); }
+  .hoy-escena { border-left: 0; border-top: 1px solid var(--separator); }
+  .rejilla-dias { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

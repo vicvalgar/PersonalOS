@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "03-tarjetas-por-dia.html",
+  "handoffs": {
+    "03-tarjetas-por-dia.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-11-07T22:55:57.063Z",
+      "startedAt": "2026-11-07T22:56:04.810Z",
+      "implementedAt": null,
+      "note": "Implementando la dirección elegida: escena de hoy + seis tarjetas por día, con las escenas SVG de línea fina."
+    }
+  }
+}
