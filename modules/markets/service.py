@@ -177,8 +177,20 @@ class Cartera:
     posiciones: list[Posicion] = field(default_factory=list)
     avisos: list[str] = field(default_factory=list)
 
+    def coste_total_eur(self, tipos: dict[str, Decimal] | None = None) -> Decimal | None:
+        """Coste sumado en euros. Sin tipo de cambio devuelve None, no 1:1."""
+        tipos = tipos if tipos is not None else {"EUR": Decimal("1")}
+        total = Decimal("0")
+        for p in self.posiciones:
+            en_eur = a_eur(p.coste, p.moneda, tipos)
+            if en_eur is None:
+                return None
+            total += en_eur
+        return a_centimos(total)
+
     @property
     def coste_total(self) -> Decimal:
+        """Suma sin convertir. Sólo vale si todas las posiciones son en euros."""
         return a_centimos(sum((p.coste for p in self.posiciones), Decimal("0")))
 
     def valor_total(self, precios: dict[str, Decimal],

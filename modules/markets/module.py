@@ -76,7 +76,7 @@ class Cartera(ModuloBase):
                     }
                     for p in c.posiciones
                 ],
-                "coste_total": str(c.coste_total),
+                "coste_total": str(c.coste_total_eur(tipos) or ""),
                 "valor_total": str(c.valor_total(pr, tipos) or ""),
                 "avisos": c.avisos,
             }
@@ -172,7 +172,8 @@ class Cartera(ModuloBase):
             if faltan_divisas:
                 avisos.append(f"sin tipo de cambio para {', '.join(faltan_divisas)}")
             if valor is not None:
-                service.guardar_valoracion(conn, fuente.hoy(), valor, cartera_.coste_total)
+                coste_eur = cartera_.coste_total_eur(tipos) or Decimal('0')
+                service.guardar_valoracion(conn, fuente.hoy(), valor, coste_eur)
             else:
                 avisos.append("faltan precios: no se guardó la valoración del día")
 
