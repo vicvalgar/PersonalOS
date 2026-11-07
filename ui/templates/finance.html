@@ -1,0 +1,406 @@
+{% extends "base.html" %}
+{% block titulo %}Finance · VictorIA{% endblock %}
+
+{% block contenido %}
+<h1>Finance</h1>
+<p class="sub">
+  Cuentas, movimientos y gastos compartidos. Los saldos y los pendientes se
+  calculan, no se guardan: corregir un movimiento los recalcula solos. Todo esto
+  es <code>private</code> y no sale del equipo.
+</p>
+
+<h2>Cuentas</h2>
+{% if datos.cuentas %}
+  <div class="card">
+    <div class="fila cabecera">
+      <span class="dia">Cuenta</span>
+      <span class="desc">Tipo · moneda</span>
+      <span class="temp">Saldo</span>
+    </div>
+    {% for c in datos.cuentas %}
+      <div class="fila">
+        <span class="dia">{{ c.nombre }}</span>
+        <span class="desc">{{ c.tipo }} · {{ c.moneda }}</span>
+        <span class="temp">{{ c.saldo|dinero(c.moneda) }}</span>
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay cuentas</strong>
+      Creá la primera abajo: el saldo se calcula con sus movimientos.
+    </div>
+  </div>
+{% endif %}
+
+<form class="card formulario" data-api="/api/finance/cuentas">
+  <div class="dos">
+    <label>Nombre
+      <input name="nombre" required placeholder="Nómina">
+    </label>
+    <label>Moneda
+      <input name="moneda" value="EUR" maxlength="3">
+    </label>
+  </div>
+  <div class="dos">
+    <label>Tipo
+      <select name="tipo">
+        <option value="corriente">Corriente</option>
+        <option value="ahorro">Ahorro</option>
+        <option value="efectivo">Efectivo</option>
+        <option value="tarjeta">Tarjeta</option>
+      </select>
+    </label>
+    <label>&nbsp;
+      <button type="submit" class="btn primary">Crear cuenta</button>
+    </label>
+  </div>
+  <div class="acciones">
+    <span class="meta" role="status"></span>
+  </div>
+</form>
+
+<h2>Movimientos <span class="cuenta">{{ datos.periodo }}</span></h2>
+{% if datos.cuentas %}
+  <form class="card formulario" data-api="/api/finance/movimientos">
+    <div class="dos">
+      <label>Cuenta
+        <select name="cuenta_id" required>
+          {% for c in datos.cuentas %}
+            <option value="{{ c.id }}">{{ c.nombre }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Fecha
+        <input name="fecha" type="date" required>
+      </label>
+    </div>
+
+    <div class="dos">
+      <label>Tipo
+        <select name="tipo">
+          <option value="gasto">Gasto</option>
+          <option value="ingreso">Ingreso</option>
+        </select>
+      </label>
+      <label>Importe
+        <input name="importe" required placeholder="12,34" inputmode="decimal">
+      </label>
+    </div>
+
+    <div class="dos">
+      <label>Categoría (opcional)
+        <select name="categoria_id">
+          <option value="">Sin categoría</option>
+          {% if datos.categorias %}
+            <optgroup label="Gastos">
+              {% for c in datos.categorias if c.tipo == 'gasto' %}
+                <option value="{{ c.id }}">{{ c.nombre }}</option>
+              {% endfor %}
+            </optgroup>
+            <optgroup label="Ingresos">
+              {% for c in datos.categorias if c.tipo == 'ingreso' %}
+                <option value="{{ c.id }}">{{ c.nombre }}</option>
+              {% endfor %}
+            </optgroup>
+          {% endif %}
+        </select>
+      </label>
+      <label>Nota
+        <input name="nota" placeholder="café con Ana">
+      </label>
+    </div>
+
+    <div class="acciones">
+      <button type="submit" class="btn primary">Registrar</button>
+      <span class="meta" role="status"></span>
+    </div>
+  </form>
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Para registrar un movimiento hace falta una cuenta</strong>
+      Creá una arriba y volvé a este formulario.
+    </div>
+  </div>
+{% endif %}
+
+{% if datos.transacciones %}
+  <div class="card">
+    <div class="fila cabecera">
+      <span class="dia">Fecha</span>
+      <span class="desc">Cuenta · tipo · detalle</span>
+      <span class="temp">Importe</span>
+    </div>
+    {% for t in datos.transacciones %}
+      <div class="fila">
+        <span class="dia">{{ t.fecha }}</span>
+        <span class="desc">
+          {{ datos.nombres_cuenta.get(t.cuenta_id, 'cuenta borrada') }} · {{ t.tipo }}
+          {%- if t.categoria_id %} · {{ datos.nombres_categoria.get(t.categoria_id, 'sin categoría') }}{% endif %}
+          {%- if t.nota %} · {{ t.nota }}{% endif %}
+        </span>
+        <span class="temp">{{ t.importe|dinero(t.moneda) }}</span>
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay movimientos este mes</strong>
+      Los meses anteriores no se borran: sólo no se listan acá.
+    </div>
+  </div>
+{% endif %}
+
+<h2>Resumen del mes <span class="cuenta">{{ datos.periodo }}</span></h2>
+<div class="card">
+  <div class="fila">
+    <span class="dia">Ingresos</span>
+    <span class="desc">lo que entró este mes</span>
+    <span class="temp">{{ datos.totales.ingresos|dinero }}</span>
+  </div>
+  <div class="fila">
+    <span class="dia">Gastos</span>
+    <span class="desc">lo que salió este mes</span>
+    <span class="temp">{{ datos.totales.gastos|dinero }}</span>
+  </div>
+  <div class="fila total">
+    <span class="dia">Neto</span>
+    <span class="desc">ingresos menos gastos</span>
+    <span class="temp">{{ datos.totales.neto|dinero }}</span>
+  </div>
+</div>
+
+<h2>Compartido</h2>
+<p class="sub">
+  El reparto es a partes iguales y los céntimos que sobran van por mayor resto.
+  Una liquidación no es un gasto: sólo mueve el pendiente.
+</p>
+
+{% if datos.grupos %}
+  {% for g in datos.grupos %}
+    <div class="card">
+      <div class="fila cabecera">
+        <span class="dia">{{ g.nombre }}</span>
+        <span class="desc">{{ g.miembros|length }} miembro(s) · {{ g.moneda }}</span>
+        <span class="temp">Pendiente</span>
+      </div>
+      {% for fila in g.saldos %}
+        <div class="fila" data-miembro="{{ fila.miembro.nombre }}">
+          <span class="dia">{{ fila.miembro.nombre }}</span>
+          <span class="desc">
+            pagó {{ fila.saldo.pagado|dinero(g.moneda) }} · le toca {{ fila.saldo.parte|dinero(g.moneda) }} ·
+            {%- if fila.saldo.pendiente > 0 %} le deben
+            {%- elif fila.saldo.pendiente < 0 %} debe
+            {%- else %} en paz{% endif %}
+          </span>
+          <span class="temp">{{ fila.saldo.pendiente|dinero(g.moneda) }}</span>
+        </div>
+      {% else %}
+        <div class="vacio">
+          <strong>El grupo todavía no tiene miembros</strong>
+          Agregá el primero abajo para poder repartir gastos.
+        </div>
+      {% endfor %}
+    </div>
+
+    {% if g.gastos %}
+      <div class="card">
+        <div class="fila cabecera">
+          <span class="dia">Fecha</span>
+          <span class="desc">Pagó · estado · nota</span>
+          <span class="temp">Importe</span>
+        </div>
+        {% for gasto in g.gastos %}
+          <div class="fila">
+            <span class="dia">{{ gasto.fecha }}</span>
+            <span class="desc">
+              pagó {{ g.nombres.get(gasto.pagador_id, 'quien ya no está') }} · {{ gasto.estado }}
+              {%- if gasto.nota %} · {{ gasto.nota }}{% endif %}
+            </span>
+            <span class="temp">{{ gasto.importe|dinero(g.moneda) }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endfor %}
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay grupos</strong>
+      Creá uno abajo y agregale miembros para repartir gastos.
+    </div>
+  </div>
+{% endif %}
+
+<h2>Nuevo grupo</h2>
+<form class="card formulario" data-api="/api/finance/grupos">
+  <div class="dos">
+    <label>Nombre
+      <input name="nombre" required placeholder="Piso">
+    </label>
+    <label>Moneda
+      <input name="moneda" value="EUR" maxlength="3">
+    </label>
+  </div>
+  <div class="acciones">
+    <button type="submit" class="btn primary">Crear grupo</button>
+    <span class="meta" role="status"></span>
+  </div>
+</form>
+
+{% if datos.grupos %}
+  <h2>Nuevo miembro</h2>
+  <form class="card formulario" data-api="/api/finance/miembros">
+    <div class="dos">
+      <label>Grupo
+        <select name="grupo_id" required>
+          {% for g in datos.grupos %}
+            <option value="{{ g.id }}">{{ g.nombre }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Nombre
+        <input name="nombre" required placeholder="Luis">
+      </label>
+    </div>
+    <div class="acciones">
+      <button type="submit" class="btn primary">Agregar miembro</button>
+      <span class="meta" role="status"></span>
+    </div>
+  </form>
+
+  {% if datos.grupos|selectattr('miembros')|list %}
+    <h2>Gasto compartido</h2>
+    <form class="card formulario" data-api="/api/finance/gastos">
+      <div class="dos">
+        <label>Grupo
+          <select name="grupo_id" required>
+            {% for g in datos.grupos %}
+              <option value="{{ g.id }}">{{ g.nombre }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Pagador
+          <select name="pagador_id" required>
+            {% for g in datos.grupos %}
+              <optgroup label="{{ g.nombre }}">
+                {% for m in g.miembros %}
+                  <option value="{{ m.id }}">{{ m.nombre }}</option>
+                {% endfor %}
+              </optgroup>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+
+      <div class="dos">
+        <label>Fecha
+          <input name="fecha" type="date" required>
+        </label>
+        <label>Importe
+          <input name="importe" required placeholder="120" inputmode="decimal">
+        </label>
+      </div>
+
+      <label>Nota
+        <input name="nota" placeholder="compra del súper">
+      </label>
+
+      <div class="acciones">
+        <button type="submit" class="btn primary">Registrar y repartir</button>
+        <span class="meta" role="status"></span>
+      </div>
+    </form>
+
+    <h2>Liquidación</h2>
+    <form class="card formulario" data-api="/api/finance/liquidaciones">
+      <div class="dos">
+        <label>Grupo
+          <select name="grupo_id" required>
+            {% for g in datos.grupos %}
+              <option value="{{ g.id }}">{{ g.nombre }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Fecha
+          <input name="fecha" type="date" required>
+        </label>
+      </div>
+
+      <div class="dos">
+        <label>Paga
+          <select name="de_id" required>
+            {% for g in datos.grupos %}
+              <optgroup label="{{ g.nombre }}">
+                {% for m in g.miembros %}
+                  <option value="{{ m.id }}">{{ m.nombre }}</option>
+                {% endfor %}
+              </optgroup>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Cobra
+          <select name="a_id" required>
+            {% for g in datos.grupos %}
+              <optgroup label="{{ g.nombre }}">
+                {% for m in g.miembros %}
+                  <option value="{{ m.id }}">{{ m.nombre }}</option>
+                {% endfor %}
+              </optgroup>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+
+      <div class="dos">
+        <label>Importe
+          <input name="importe" required placeholder="90" inputmode="decimal">
+        </label>
+        <label>Nota
+          <input name="nota" placeholder="transferencia">
+        </label>
+      </div>
+
+      <div class="acciones">
+        <button type="submit" class="btn primary">Registrar liquidación</button>
+        <span class="meta" role="status"></span>
+      </div>
+    </form>
+  {% endif %}
+{% endif %}
+
+<p class="meta">
+  Importes en unidades menores; <code>a_centimos</code> convierte y <code>formatear</code> muestra ·
+  reparto por mayor resto · sin modelo · datos <code>private</code>, no salen del equipo
+</p>
+
+<script>
+const hoy = new Date().toISOString().slice(0, 10);
+document.querySelectorAll('input[type=date]').forEach(i => { if (!i.value) i.value = hoy; });
+
+document.querySelectorAll('form[data-api]').forEach(form => {
+  const estado = form.querySelector('.meta');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const cuerpo = Object.fromEntries(new FormData(form).entries());
+    estado.textContent = 'guardando…';
+    try {
+      const r = await fetch(form.dataset.api, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cuerpo),
+      });
+      const j = await r.json();
+      if (!r.ok || !j.ok) { estado.textContent = j.error || 'no se pudo guardar'; return; }
+      estado.textContent = 'guardado';
+      setTimeout(() => location.reload(), 400);
+    } catch (err) {
+      estado.textContent = 'error de red';
+    }
+  });
+});
+</script>
+{% endblock %}

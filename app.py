@@ -9,18 +9,24 @@ Si un módulo falta, el dashboard sigue funcionando (ADR 003, regla 1).
 
 from __future__ import annotations
 
+import calendar
+import sqlite3
 from contextlib import contextmanager
+from datetime import date
 from pathlib import Path
+from typing import Callable
 
 from fastapi import Body, FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from core import config as cfg
 from core import db
 from core import router as rt
+from core.money import ErrorDinero, formatear, repartir_igual
 from modules.designer import service as dsp
+from modules.finance import service as fin
 from modules import registry
 
 RAIZ = Path(__file__).resolve().parent
@@ -49,12 +55,24 @@ modulos = registry.construir(conexion, config)
 
 # Las tablas del router son de un servicio del core, no de un módulo: el log de
 # llamadas externas tiene que existir aunque no haya ningún módulo que lo use.
-with abrir_conexion() as _c:
+with conexion() as _c:
     db.inicializar(_c, registry.tablas_de(modulos) + rt.TABLAS)
 
 app = FastAPI(title="VictorIA", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=UI / "static"), name="static")
 plantillas = Jinja2Templates(directory=str(UI / "templates"))
+
+
+def _dinero(centimos: int, moneda: str = "EUR") -> str:
+    """Filtro de plantilla: unidades menores a texto, sin cuentas en el HTML.
+
+    La aritmética de dinero vive en `core/money.py`, no en Jinja: la plantilla
+    recibe el entero ya derivado y sólo lo muestra.
+    """
+    return formatear(centimos, moneda)
+
+
+plantillas.env.filters["dinero"] = _dinero
 
 
 def _avisos() -> list[str]:
@@ -259,6 +277,228 @@ def api_cartera_mapear(cuerpo: dict = Body(...)):
         str(cuerpo.get("clase", "accion")).strip(),
         str(cuerpo.get("moneda", "EUR")).strip(),
     )
+
+
+# --- Finance -----------------------------------------------------------------
+#
+# Auditoría §8: por Telegram sólo se registra; los saldos, los historiales y los
+# detalles se quedan en esta página. Los importes llegan como texto y los
+# convierte el servicio con `core.money.a_centimos`: acá no hay aritmética de
+# dinero, sólo llamadas al servicio.
+
+
+def _modulo_finance():
+    return next((m for m in modulos if m.nombre == "finance"), None)
+
+
+def _campo(cuerpo: dict, clave: str, defecto: str = "") -> str:
+    """Un campo del formulario, siempre cadena: el navegador manda texto."""
+    valor = cuerpo.get(clave)
+    return defecto if valor is None else str(valor).strip()
+
+
+def _accion_finance(accion: Callable[[object], dict]):
+    """Ejecuta una escritura de Finance y traduce el error de dominio a 400.
+
+    Un error de dominio es un mensaje para el usuario, no un 500: la página lo
+    muestra tal cual y nunca ve un traceback.
+
+    `IntegrityError` entra acá porque el servicio deja escapar las colisiones de
+    nombre único de la base (un grupo o un miembro repetido) en vez de lanzar
+    `ErrorFinanzas`. Los `RAISE(ABORT, ...)` de los triggers ya vienen en
+    castellano y se muestran tal cual.
+    """
+    try:
+        with conexion() as conn:
+            return {"ok": True, **accion(conn)}
+    except (fin.ErrorFinanzas, ErrorDinero) as error:
+        return JSONResponse(status_code=400, content={"ok": False, "error": str(error)})
+    except sqlite3.IntegrityError as error:
+        detalle = str(error)
+        if "UNIQUE constraint failed" in detalle:
+            detalle = "ya existe un registro con ese nombre"
+        return JSONResponse(status_code=400, content={"ok": False, "error": detalle})
+
+
+def _datos_finance(conn) -> dict:
+    """Todo lo que la página necesita, ya derivado por el servicio.
+
+    La plantilla no consulta ni suma (S3): recibe los saldos y los pendientes
+    calculados. Los importes viajan como enteros en unidades menores.
+    """
+    hoy = date.today()
+    periodo = hoy.strftime("%Y-%m")
+    ultimo = calendar.monthrange(hoy.year, hoy.month)[1]
+
+    cuentas = fin.cuentas(conn)
+    categorias = fin.categorias(conn)
+    grupos = []
+    for grupo in fin.grupos(conn):
+        miembros = fin.miembros(conn, grupo.id)
+        saldos = fin.saldos(conn, grupo.id)
+        grupos.append(
+            {
+                "id": grupo.id,
+                "nombre": grupo.nombre,
+                "moneda": grupo.moneda,
+                "miembros": miembros,
+                "nombres": {m.id: m.nombre for m in miembros},
+                "saldos": [
+                    {"miembro": m, "saldo": saldos[m.id]}
+                    for m in miembros
+                    if m.id in saldos
+                ],
+                "gastos": fin.gastos_compartidos(conn, grupo.id),
+            }
+        )
+
+    return {
+        "periodo": periodo,
+        "cuentas": cuentas,
+        "nombres_cuenta": {c.id: c.nombre for c in cuentas},
+        "transacciones": fin.transacciones(
+            conn, desde=f"{periodo}-01", hasta=f"{periodo}-{ultimo:02d}"
+        ),
+        "categorias": categorias,
+        "nombres_categoria": {c.id: c.nombre for c in categorias},
+        "totales": fin.total_mes(conn, periodo),
+        "grupos": grupos,
+    }
+
+
+@app.get("/modulo/finance", response_class=HTMLResponse)
+def vista_finance(request: Request):
+    if _modulo_finance() is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+    with conexion() as conn:
+        datos = _datos_finance(conn)
+    return plantillas.TemplateResponse(
+        request, "finance.html", _contexto(request, activo="finance", datos=datos)
+    )
+
+
+@app.post("/api/finance/cuentas")
+def api_finance_cuenta(cuerpo: dict = Body(...)):
+    if _modulo_finance() is None:
+        return {"ok": False, "error": "módulo no disponible"}
+
+    def accion(conn):
+        ident = fin.crear_cuenta(
+            conn,
+            _campo(cuerpo, "nombre"),
+            _campo(cuerpo, "tipo", "corriente"),
+            _campo(cuerpo, "moneda", "EUR"),
+        )
+        return {"id": ident}
+
+    return _accion_finance(accion)
+
+
+@app.post("/api/finance/movimientos")
+def api_finance_movimiento(cuerpo: dict = Body(...)):
+    if _modulo_finance() is None:
+        return {"ok": False, "error": "módulo no disponible"}
+
+    def accion(conn):
+        nueva = fin.registrar(
+            conn,
+            _campo(cuerpo, "cuenta_id"),
+            _campo(cuerpo, "fecha"),
+            _campo(cuerpo, "tipo", "gasto"),
+            _campo(cuerpo, "importe"),
+            categoria_id=_campo(cuerpo, "categoria_id") or None,
+            nota=_campo(cuerpo, "nota"),
+        )
+        return {"nueva": nueva}
+
+    return _accion_finance(accion)
+
+
+@app.post("/api/finance/grupos")
+def api_finance_grupo(cuerpo: dict = Body(...)):
+    if _modulo_finance() is None:
+        return {"ok": False, "error": "módulo no disponible"}
+
+    def accion(conn):
+        ident = fin.crear_grupo(
+            conn, _campo(cuerpo, "nombre"), _campo(cuerpo, "moneda", "EUR")
+        )
+        return {"id": ident}
+
+    return _accion_finance(accion)
+
+
+@app.post("/api/finance/miembros")
+def api_finance_miembro(cuerpo: dict = Body(...)):
+    if _modulo_finance() is None:
+        return {"ok": False, "error": "módulo no disponible"}
+
+    def accion(conn):
+        ident = fin.crear_miembro(
+            conn, _campo(cuerpo, "grupo_id"), _campo(cuerpo, "nombre")
+        )
+        return {"id": ident}
+
+    return _accion_finance(accion)
+
+
+@app.post("/api/finance/gastos")
+def api_finance_gasto(cuerpo: dict = Body(...)):
+    """Gasto compartido repartido a partes iguales entre los miembros del grupo.
+
+    Se crea en borrador, se reparte y se cierra: los tres pasos son el camino
+    que exige la invariante de la base (S2, decisión L3). El importe se lee de
+    vuelta del servicio, ya en unidades menores, para que el reparto no haga
+    aritmética propia.
+    """
+    if _modulo_finance() is None:
+        return {"ok": False, "error": "módulo no disponible"}
+
+    def accion(conn):
+        grupo_id = _campo(cuerpo, "grupo_id")
+        gasto_id = fin.crear_gasto_compartido(
+            conn,
+            grupo_id,
+            _campo(cuerpo, "pagador_id"),
+            _campo(cuerpo, "fecha"),
+            _campo(cuerpo, "importe"),
+            nota=_campo(cuerpo, "nota"),
+        )
+        if gasto_id is None:
+            raise fin.ErrorFinanzas("ese gasto ya estaba registrado")
+
+        gasto = fin.gasto_compartido(conn, gasto_id)
+        miembros = fin.miembros(conn, grupo_id)
+        partes = repartir_igual(gasto.importe, len(miembros))
+        fin.repartir_gasto(
+            conn, gasto_id, {m.id: parte for m, parte in zip(miembros, partes)}
+        )
+        fin.cerrar_gasto(conn, gasto_id)
+        return {"id": gasto_id, "reparto": partes}
+
+    return _accion_finance(accion)
+
+
+@app.post("/api/finance/liquidaciones")
+def api_finance_liquidacion(cuerpo: dict = Body(...)):
+    if _modulo_finance() is None:
+        return {"ok": False, "error": "módulo no disponible"}
+
+    def accion(conn):
+        ident = fin.liquidar(
+            conn,
+            _campo(cuerpo, "grupo_id"),
+            _campo(cuerpo, "de_id"),
+            _campo(cuerpo, "a_id"),
+            _campo(cuerpo, "fecha"),
+            _campo(cuerpo, "importe"),
+            _campo(cuerpo, "nota"),
+        )
+        return {"id": ident}
+
+    return _accion_finance(accion)
 
 
 @app.get("/api/bandeja")

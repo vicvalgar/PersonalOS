@@ -1,0 +1,219 @@
+"""UI web de Finance: la página, sus formularios y sus estados vacíos.
+
+Auditoría §8: por Telegram sólo se registra; saldos, historiales y detalles se
+quedan en la web. Estos tests recorren la página como la recorre el usuario.
+
+La base es de mentira: `VICTORIA_DATA_DIR` apunta a un directorio temporal antes
+de importar `app`, así que `data/victoria.db` no se toca nunca.
+"""
+
+import os
+import re
+import shutil
+import tempfile
+from datetime import date
+
+import pytest
+
+_DIR_TEMPORAL = tempfile.mkdtemp(prefix="victoria-finance-ui-")
+os.environ["VICTORIA_DATA_DIR"] = _DIR_TEMPORAL
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+import app as shell  # noqa: E402
+from core import db, router as rt  # noqa: E402
+from modules import registry  # noqa: E402
+from modules.finance import service as fin  # noqa: E402
+
+HOY = date.today().isoformat()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def directorio_temporal():
+    """El directorio temporal se borra al terminar el módulo."""
+    yield
+    shutil.rmtree(_DIR_TEMPORAL, ignore_errors=True)
+
+
+@pytest.fixture
+def cliente(tmp_path, monkeypatch):
+    """Un cliente con una base recién creada: cada test arranca de cero.
+
+    Se apunta `RUTA_DB` a un archivo del propio test, así que ni la base real ni
+    la del arranque del módulo se tocan.
+    """
+    monkeypatch.setattr(shell, "RUTA_DB", tmp_path / "victoria.db")
+    conn = shell.abrir_conexion()
+    try:
+        db.inicializar(conn, registry.tablas_de(shell.modulos) + rt.TABLAS)
+    finally:
+        conn.close()
+    with TestClient(shell.app) as c:
+        yield c
+
+
+def _pendiente(html: str, nombre: str) -> str:
+    """El pendiente que la página muestra para un miembro del grupo."""
+    encontrado = re.search(
+        r'data-miembro="' + re.escape(nombre) + r'">.*?<span class="temp">([^<]+)</span>',
+        html,
+        re.S,
+    )
+    assert encontrado, f"la página no muestra el saldo de {nombre}"
+    return encontrado.group(1).strip()
+
+
+# --- La página vacía ---------------------------------------------------------
+
+def test_la_pagina_se_renderiza_sin_datos(cliente):
+    r = cliente.get("/modulo/finance")
+
+    assert r.status_code == 200
+    html = r.text
+    assert "Todavía no hay cuentas" in html
+    assert "Todavía no hay movimientos este mes" in html
+    assert "Todavía no hay grupos" in html
+    assert "no salen del equipo" in html, "la página tiene que declarar que es private"
+
+
+# --- Cuentas y movimientos ---------------------------------------------------
+
+def test_crear_cuenta_la_deja_en_la_pagina_con_saldo_cero(cliente):
+    r = cliente.post(
+        "/api/finance/cuentas", json={"nombre": "Nómina", "tipo": "corriente", "moneda": "EUR"}
+    )
+
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
+
+    html = cliente.get("/modulo/finance").text
+    assert "Nómina" in html
+    assert "0,00 €" in html
+    assert "Todavía no hay cuentas" not in html
+
+
+def test_un_gasto_de_12_34_deja_el_saldo_en_menos_12_34(cliente):
+    cuenta = cliente.post("/api/finance/cuentas", json={"nombre": "Nómina"}).json()["id"]
+
+    r = cliente.post(
+        "/api/finance/movimientos",
+        json={"cuenta_id": cuenta, "fecha": HOY, "tipo": "gasto", "importe": "12,34", "nota": "café"},
+    )
+
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
+
+    html = cliente.get("/modulo/finance").text
+    assert "-12,34 €" in html, "el saldo de la cuenta tiene que restar el gasto"
+    assert "12,34 €" in html, "el movimiento del mes tiene que aparecer en su tabla"
+
+
+def test_un_error_de_dominio_devuelve_400_y_no_cambia_nada(cliente):
+    cuenta = cliente.post("/api/finance/cuentas", json={"nombre": "Nómina"}).json()["id"]
+    antes = cliente.get("/modulo/finance").text
+
+    cero = cliente.post(
+        "/api/finance/movimientos",
+        json={"cuenta_id": cuenta, "fecha": HOY, "tipo": "gasto", "importe": "0"},
+    )
+    assert cero.status_code == 400
+    assert cero.json()["ok"] is False
+    assert "mayor que cero" in cero.json()["error"]
+
+    mal_fecha = cliente.post(
+        "/api/finance/movimientos",
+        json={"cuenta_id": cuenta, "fecha": "2026-13-45", "tipo": "gasto", "importe": "10"},
+    )
+    assert mal_fecha.status_code == 400
+    assert "fecha no válida" in mal_fecha.json()["error"]
+
+    sin_cuenta = cliente.post(
+        "/api/finance/movimientos",
+        json={"cuenta_id": "no-existe", "fecha": HOY, "tipo": "gasto", "importe": "10"},
+    )
+    assert sin_cuenta.status_code == 400
+    assert "la cuenta no existe" in sin_cuenta.json()["error"]
+
+    despues = cliente.get("/modulo/finance").text
+    assert despues == antes, "un error de dominio no puede dejar rastro en la página"
+    assert "Traceback" not in despues
+
+
+# --- Compartido: el caso de aceptación del módulo (S10) ----------------------
+
+def _grupo_con_dos_miembros(cliente) -> tuple[str, str, str]:
+    grupo = cliente.post("/api/finance/grupos", json={"nombre": "Piso"}).json()["id"]
+    ana = cliente.post(
+        "/api/finance/miembros", json={"grupo_id": grupo, "nombre": "Ana"}
+    ).json()["id"]
+    luis = cliente.post(
+        "/api/finance/miembros", json={"grupo_id": grupo, "nombre": "Luis"}
+    ).json()["id"]
+    return grupo, ana, luis
+
+
+def test_un_grupo_repetido_devuelve_400_y_la_pagina_sigue_en_pie(cliente):
+    assert cliente.post("/api/finance/grupos", json={"nombre": "Piso"}).status_code == 200
+
+    repetido = cliente.post("/api/finance/grupos", json={"nombre": "Piso"})
+
+    assert repetido.status_code == 400
+    assert repetido.json()["ok"] is False
+    assert "ya existe" in repetido.json()["error"]
+    assert cliente.get("/modulo/finance").status_code == 200
+
+
+def test_el_gasto_compartido_repartido_igual_llega_a_la_pagina(cliente):
+    """120 € entre dos, a partes iguales: 60 cada uno, y 60 pendientes."""
+    grupo, ana, luis = _grupo_con_dos_miembros(cliente)
+
+    gasto = cliente.post(
+        "/api/finance/gastos",
+        json={"grupo_id": grupo, "pagador_id": luis, "fecha": HOY, "importe": "120"},
+    )
+    assert gasto.status_code == 200, gasto.text
+    assert sum(gasto.json()["reparto"]) == 12000, "el reparto suma el importe exacto (S2)"
+
+    html = cliente.get("/modulo/finance").text
+    assert _pendiente(html, "Luis") == "60,00 €", "Luis adelantó 120 y le toca 60"
+    assert _pendiente(html, "Ana") == "-60,00 €", "Ana debe su mitad"
+
+    liquidacion = cliente.post(
+        "/api/finance/liquidaciones",
+        json={"grupo_id": grupo, "de_id": ana, "a_id": luis, "fecha": HOY, "importe": "60"},
+    )
+    assert liquidacion.status_code == 200, liquidacion.text
+
+    html = cliente.get("/modulo/finance").text
+    assert _pendiente(html, "Luis") == "0,00 €"
+    assert _pendiente(html, "Ana") == "0,00 €"
+
+
+def test_el_caso_de_120_30_90_de_la_auditoria_se_ve_en_la_pagina(cliente):
+    """S10 literal: Ana adelanta 120, su parte son 30 y Luis le debe 90.
+
+    El formulario de la página reparte a partes iguales, así que un reparto 30/90
+    no sale de la página: se carga por el servicio. Lo que se comprueba acá es
+    que la página muestra el caso de la auditoría tal cual y que una liquidación
+    de 90 € lo deja en paz.
+    """
+    grupo, ana, luis = _grupo_con_dos_miembros(cliente)
+
+    with shell.conexion() as conn:
+        gasto = fin.crear_gasto_compartido(conn, grupo, ana, HOY, "120")
+        fin.repartir_gasto(conn, gasto, {ana: 3000, luis: 9000})
+        fin.cerrar_gasto(conn, gasto)
+
+    html = cliente.get("/modulo/finance").text
+    assert _pendiente(html, "Ana") == "90,00 €", "adelantó 120 y su parte son 30"
+    assert _pendiente(html, "Luis") == "-90,00 €", "debe su parte de 90"
+
+    liquidacion = cliente.post(
+        "/api/finance/liquidaciones",
+        json={"grupo_id": grupo, "de_id": luis, "a_id": ana, "fecha": HOY, "importe": "90"},
+    )
+    assert liquidacion.status_code == 200, liquidacion.text
+
+    html = cliente.get("/modulo/finance").text
+    assert _pendiente(html, "Ana") == "0,00 €"
+    assert _pendiente(html, "Luis") == "0,00 €"
