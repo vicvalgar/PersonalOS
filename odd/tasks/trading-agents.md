@@ -222,3 +222,24 @@ porqué— pero deja de mentir por omisión.
 máximo y mínimo (T1b). El sentimiento (Reddit, StockTwits) es frágil y puede no responder: el
 informe dirá «sin datos» en vez de inventarlo. El coste se mide y se muestra, porque nuestro módulo
 sí registra tokens aunque TradingAgents no lo haga.
+
+**L10** (T6 y T6b entregados): la auditoría de cifras y la de citas.
+
+La de cifras (`verificacion.py`) resuelve la notación española —`320,272 millones` son
+320.272.000.000, `30,52` son treinta coma cinco dos— y dice `sin_respaldo`, nunca `falsa`: no
+puede saber si un número es verdad, sólo si está respaldado. En la corrida real marcó cuatro
+figuras y **las cuatro eran falsas alarmas**: `200` es el nombre de una ventana en «falta de datos
+sobre la SMA 200».
+
+La de citas (`citas.py`) nació de un hueco que se midió: el oso escribió que el sentimiento incluía
+«un mensaje bajista explícito (**«let the flush begin»**)» mientras el informe tenía **cero
+mensajes y un 403**. Sin un dígito en la frase, la auditoría de cifras la dejaba pasar. La de citas
+la marca: `sin_respaldo: 1`.
+
+**La lección, que es la de todo el módulo**: una auditoría de dígitos ve **el cuánto**; el modelo
+inventa **el porqué**. Hicieron falta dos capas, y la segunda no estaba en el plan hasta que la
+primera corrida real la pidió.
+
+**Un error mío, corregido**: la exclusión de nombres de ventana se llevaba por delante `RSI 30,52`,
+que es el **valor** del RSI, no la ventana. Las ventanas son enteras (14, 20, 50, 200); un número
+con parte decimal es un valor. Ahora `RSI 30,52` se audita y `RSI 14` no.

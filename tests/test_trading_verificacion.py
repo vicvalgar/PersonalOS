@@ -14,6 +14,11 @@ feliz:
     `30.5219` porque es el mismo número redondeado, y no respalda a `32`.
   - **Las fechas y los años no se auditan.** `2026` en «6 de noviembre de 2026»
     no es una cifra del análisis.
+  - **Los nombres de ventana tampoco.** `200` en «falta de datos sobre la SMA
+    200» es el nombre de una ventana y no una cifra: en la corrida real de NVDA
+    las cuatro cifras marcadas eran todas esto. La lista de lo que se excluye es
+    cerrada y está escrita en el docstring del módulo; un `200` de verdad se
+    sigue auditando.
   - **Nunca lanza**: una entrada mala da un `error` en español y la forma de
     siempre.
 
@@ -184,6 +189,53 @@ def test_un_ano_con_escala_si_se_audita():
     assert cifra["valor"] == Decimal("2026000000")
 
 
+# --- Nombres de ventana y cuentas de días -----------------------------------
+
+
+def test_un_numero_precedido_por_el_nombre_de_un_indicador_no_se_audita():
+    # La frase de la corrida real de NVDA: el 200 no es una cifra, es el nombre
+    # de la ventana.
+    assert v.cifras("falta de datos sobre la SMA 200") == []
+    assert v.cifras("el EMA 20 cruza el SMA-50") == []
+    assert v.cifras("el RSI 14 está alto") == []
+    assert v.cifras("el MACD 12 no confirma") == []
+    assert v.cifras("Bollinger 20") == []
+
+
+def test_un_numero_seguido_de_sesiones_periodos_o_dias_no_se_audita():
+    assert v.cifras("la media de 200 sesiones") == []
+    assert v.cifras("en los últimos 90 días") == []
+    assert v.cifras("en 12 períodos") == []
+    assert v.cifras("en 12 periodos") == []
+
+
+def test_un_200_de_verdad_se_sigue_auditando():
+    # El precio, el importe y el porcentaje no son nombres de ventana.
+    (cifra,) = v.cifras("cerró en $200")
+    assert cifra["valor"] == Decimal("200")
+    (cifra,) = v.cifras("200 millones de dólares")
+    assert cifra["valor"] == Decimal("200000000")
+    (cifra,) = v.cifras("subió 200 %")
+    assert cifra["valor"] == Decimal("200")
+
+
+def test_el_nombre_del_indicador_no_se_come_la_cifra_que_lo_sigue():
+    # «RSI» nombra el indicador; 30,52 es su valor y se audita.
+    (cifra,) = v.cifras("el RSI está en 30,52")
+    assert cifra["valor"] == Decimal("30.52")
+
+
+def test_una_palabra_parecida_a_un_indicador_no_excluye_nada():
+    # La lista es cerrada y la palabra se mira entera: «suma» no es «SMA».
+    (cifra,) = v.cifras("la suma 200 no es un nombre de ventana")
+    assert cifra["valor"] == Decimal("200")
+
+
+def test_un_numero_pegado_al_nombre_del_indicador_sigue_siendo_un_identificador():
+    # «SMA200» no es una cifra de 200: va pegado a letras y se descarta entero.
+    assert v.cifras("SMA200") == []
+
+
 # --- verificar: el respaldo -------------------------------------------------
 
 
@@ -211,6 +263,15 @@ def test_una_cifra_que_no_esta_en_los_informes_no_tiene_respaldo():
     (cifra,) = resultado["cifras"]
     assert cifra["respaldada"] is False
     assert cifra["donde"] == ""
+
+
+def test_un_nombre_de_ventana_no_llega_a_la_auditoria():
+    # La falsa alarma de la corrida real: no hay nada que marcar porque no hay
+    # ninguna cifra que auditar.
+    resultado = v.verificar("falta de datos sobre la SMA 200", INFORMES)
+    assert resultado["cifras"] == []
+    assert resultado["total"] == 0
+    assert resultado["sin_respaldo"] == 0
 
 
 def test_el_redondeo_dentro_de_la_tolerancia_cuenta_como_respaldo():
@@ -335,3 +396,17 @@ def test_cifras_nunca_lanza():
 @pytest.mark.parametrize("texto", ["", "sin números", "…", "2026", "6 de mayo de 2026"])
 def test_textos_sin_cifras_auditables(texto):
     assert v.verificar(texto, INFORMES)["total"] == 0
+
+
+def test_el_valor_de_un_indicador_se_audita_aunque_el_nombre_vaya_pegado():
+    """`RSI 30,52` es el valor del RSI, no el nombre de la ventana.
+
+    Las ventanas son enteras (14, 20, 50, 200); un número con parte decimal es
+    un valor. Sin esta salvedad la exclusión de nombres de ventana se llevaba
+    por delante una de las cifras que más importa auditar.
+    """
+    assert [c["texto"] for c in v.cifras("RSI 30,52")] == ["30,52"]
+    assert [c["texto"] for c in v.cifras("RSI 30.52")] == ["30.52"]
+    # Y la ventana entera sigue fuera, que es para lo que existe la exclusión.
+    assert v.cifras("RSI 14") == []
+    assert v.cifras("SMA 200") == []

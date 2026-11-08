@@ -71,6 +71,26 @@ El precio de esa comodidad: un precio de 2050 se leería como año y no se
 auditaría. Es el precio de no marcar como inventado cada año que se nombra, y
 está escrito para que se pueda discutir.
 
+**Los nombres de ventana y las cuentas de días tampoco se auditan**, y esta lista
+es cerrada, no un principio general:
+
+  - un número **inmediatamente precedido** por el nombre de un indicador —`SMA`,
+    `EMA`, `RSI`, `MACD`, `Bollinger`—, con espacio o con guion (`SMA 200`,
+    `SMA-200`);
+  - un número **inmediatamente seguido** de `sesiones`, `períodos` (o `periodos`)
+    o `días` (o `dias`): `200 sesiones`, `90 días`.
+
+En los dos casos el número es el **nombre de una ventana o una cuenta**, no una
+cifra del análisis. En la corrida real de NVDA las cuatro cifras marcadas eran
+todas esto: «falta de datos sobre la SMA 200» no dice doscientos nada, nombra la
+ventana de 200 sesiones. La palabra se mira entera: «suma 200» no es `SMA 200` y
+se sigue auditando, y `SMA200` ni siquiera llega acá porque el número va pegado a
+letras.
+
+El precio de esta segunda comodidad: «hace 200 días» deja de auditarse aunque sea
+una cifra. Es el mismo trueque que el de los años, y está escrito para que se
+pueda discutir.
+
 **La tolerancia es de redondeo, no de opinión.** `30,52` respalda a `30.5219`
 porque es el mismo número redondeado; `32` no lo respalda. Es **relativa** al
 valor del informe y por defecto del 1 % (`Decimal("0.01")`), configurable. Un
@@ -189,6 +209,11 @@ _SIGNOS = {"-": "-", "−": "-", "–": "-", "+": ""}
 
 # El símbolo de moneda, pegado al número por delante.
 _MONEDAS = "$€£¥"
+
+# Los nombres de ventana y las cuentas de días: ver el docstring del módulo. Las
+# dos listas son cerradas y en minúscula, que es como se comparan.
+_INDICADORES = frozenset({"sma", "ema", "rsi", "macd", "bollinger"})
+_CUENTAS = frozenset({"sesiones", "períodos", "periodos", "días", "dias"})
 
 
 # --- La forma de la salida ---------------------------------------------------
@@ -364,6 +389,46 @@ def _en_tramo(inicio: int, fin: int, tramos: list[tuple[int, int]]) -> bool:
     return any(inicio >= desde and fin <= hasta for desde, hasta in tramos)
 
 
+def _nombre_o_cuenta(texto: str, inicio: int, fin: int, crudo: str = "") -> bool:
+    """Si el número es el nombre de una ventana o una cuenta de días.
+
+    La lista es la cerrada de `_INDICADORES` y `_CUENTAS` (ver el docstring del
+    módulo): un número pegado por delante al nombre de un indicador o por detrás
+    a `sesiones`, `períodos` o `días`. Se mira la palabra entera, no un trozo:
+    «suma 200» no es `SMA 200`.
+
+    Un número **con parte decimal es un valor, no un nombre de ventana**: las
+    ventanas son enteras (14, 20, 50, 200). Sin esta salvedad, `RSI 30,52` se
+    descartaba junto con `RSI 14`, y el valor del RSI es una de las cifras que
+    más importa auditar.
+    """
+    if "." in crudo or "," in crudo:
+        return False
+    # Por delante: el nombre del indicador, con espacio o con guion.
+    hasta = inicio
+    while hasta > 0 and texto[hasta - 1].isspace():
+        hasta -= 1
+    if hasta > 0 and texto[hasta - 1] in "-–":
+        hasta -= 1
+    if hasta != inicio:
+        desde = hasta
+        while desde > 0 and texto[desde - 1].isalnum():
+            desde -= 1
+        if texto[desde:hasta].casefold() in _INDICADORES:
+            return True
+
+    # Por detrás: la cuenta de sesiones, períodos o días.
+    desde = fin
+    while desde < len(texto) and texto[desde].isspace():
+        desde += 1
+    if desde == fin:
+        return False
+    hasta = desde
+    while hasta < len(texto) and texto[hasta].isalpha():
+        hasta += 1
+    return texto[desde:hasta].casefold() in _CUENTAS
+
+
 def _es_ano(crudo: str, escala: str, prefijo: str, sufijo: str) -> bool:
     """Un entero de cuatro dígitos entre 1900 y 2100 es un año, no una cifra.
 
@@ -413,6 +478,8 @@ def cifras(texto: str) -> list[dict]:
         if _en_tramo(inicio, fin, tramos):
             continue
         if _en_url(texto, inicio, fin):
+            continue
+        if _nombre_o_cuenta(texto, inicio, fin, crudo):
             continue
 
         with localcontext() as ctx:
