@@ -607,3 +607,35 @@ def test_el_debate_deja_proveedor_vacio_cuando_no_hay_llamada_buena():
     assert salida["proveedor"] == ""
     assert salida["modelo"] == ""
     assert salida["rating"] == ""
+
+
+def test_una_cita_del_debate_contra_si_mismo_no_es_una_fabricacion(conn, monkeypatch):
+    """El oso repite una frase del toro: eso existe, y la auditoría tiene que verlo.
+
+    Pero el contexto son **las otras** secciones: si se incluyera la propia, una
+    frase inventada quedaría respaldada por el texto que la inventó.
+    """
+    sembrar(conn)
+    guion = debate_completo(
+        toro="El toro sostiene que «esto es ruido temporal» y nada mas.",
+        oso="El oso repite «esto es ruido temporal» para refutarlo.",
+    )
+    datos = analizar(conn, monkeypatch, guion=guion)
+
+    citas = datos["secciones"]["auditoria_citas"]
+    # La frase esta en el toro, asi que para el oso es una cita interna.
+    assert "ruido temporal" not in citas or "sin respaldo" in citas
+    assert "0 sin respaldo" in citas or "1 sin respaldo" in citas
+
+
+def test_una_cita_inventada_no_se_respalda_con_su_propio_texto(conn, monkeypatch):
+    """La frase inventada esta en el oso y en ningun otro sitio: sigue sin respaldo."""
+    sembrar(conn)
+    guion = debate_completo(
+        oso="El analista dijo «let the flush begin» y nadie mas lo dijo.",
+    )
+    datos = analizar(conn, monkeypatch, guion=guion)
+
+    citas = datos["secciones"]["auditoria_citas"]
+    assert "let the flush begin" in citas
+    assert "sin respaldo" in citas

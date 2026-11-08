@@ -529,7 +529,8 @@ def _plural(n: int, singular: str, plural: str) -> str:
 
 def _una_auditoria(textos: dict, informes: dict, *, titulo: str, campo: str,
                    etiqueta: tuple[str, str], funcion,
-                   omitidas: tuple[str, str] | None = None) -> str:
+                   omitidas: tuple[str, str] | None = None,
+                   con_otros_textos: bool = False) -> str:
     """Una auditoría sobre cada texto del debate, con su veredicto por texto.
 
     El detalle importa: decir «2 sin respaldo» sin decir cuáles obliga a leer el
@@ -541,6 +542,12 @@ def _una_auditoria(textos: dict, informes: dict, *, titulo: str, campo: str,
 
     `omitidas` nombra el contador de lo que no se auditó (las citas demasiado
     cortas): el lector tiene que saber que se saltaron, no que pasaron.
+
+    `con_otros_textos` resuelve la cita interna: el oso repite una frase del toro
+    y eso no es una fabricación. Pero el contexto es **las otras** secciones, no
+    la propia: si se incluyera la suya, una frase inventada quedaría «respaldada»
+    por el mismo texto que la inventó, y la auditoría dejaría de ver justo lo que
+    existe para ver.
     """
     if not any(texto.strip() for texto in textos.values()):
         return f"{titulo}: no hay debate que auditar."
@@ -551,7 +558,12 @@ def _una_auditoria(textos: dict, informes: dict, *, titulo: str, campo: str,
         if not texto.strip():
             lineas.append(f"- {clave}: sin texto.")
             continue
-        resultado = funcion(texto, informes)
+        contexto = informes
+        if con_otros_textos:
+            contexto = {**informes, **{
+                otra: cuerpo for otra, cuerpo in textos.items() if otra != clave
+            }}
+        resultado = funcion(texto, contexto)
         total += int(resultado.get("total") or 0)
         sin_respaldo += int(resultado.get("sin_respaldo") or 0)
         saltadas += int(resultado.get("omitidas") or 0)
@@ -595,12 +607,18 @@ def _auditar(textos: dict, informes: dict) -> tuple[str, str]:
         etiqueta=("cifra auditada", "cifras auditadas"),
         funcion=verificacion.verificar,
     )
+    # El debate se cita a sí mismo: el oso repite una frase del toro, el gestor
+    # repite una del oso. Eso no es una fabricación, es una cita interna. Se
+    # resuelve contra **las otras** secciones, nunca contra la propia: si el oso
+    # se citara a sí mismo, una frase inventada quedaría respaldada por quien la
+    # inventó y la auditoría se volvería ciega.
     citas_ = _una_auditoria(
         textos, informes,
         titulo="Auditoría de citas", campo="citas",
         etiqueta=("cita auditada", "citas auditadas"),
         funcion=citas.verificar_citas,
         omitidas=("omitida por corta", "omitidas por cortas"),
+        con_otros_textos=True,
     )
     return cifras, citas_
 
