@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "chosen": "03-tarjetas-por-dia.html",
+  "chosen": "05-dia-completo.html",
   "handoffs": {
     "03-tarjetas-por-dia.html": {
       "status": "implemented",
@@ -9,6 +9,15 @@
       "startedAt": "2026-11-07T22:56:04.810Z",
       "implementedAt": "2026-11-08T00:01:37.776Z",
       "note": "Color aplicado: sol ámbar, lluvia azul, nieve azul pálido; nubes, niebla, tormenta y rayo siguen en tinta. 440 tests en verde.",
+      "previewUrl": "http://127.0.0.1:8011/modulo/clima"
+    },
+    "05-dia-completo.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-11-08T01:12:31.475Z",
+      "startedAt": null,
+      "implementedAt": "2026-11-08T01:12:31.475Z",
+      "note": "Implementado: la tarjeta abierta ocupa la rejilla y muestra la franja de 24 h con temperatura y lluvia, los seis datos del día, y tooltip al pasar la flecha o al enfocar (hora · % · mm). 476 tests en verde.",
       "previewUrl": "http://127.0.0.1:8011/modulo/clima"
     }
   }
