@@ -104,3 +104,23 @@ Riesgos que hay que tener presentes en T5:
 **L8** (revisión nativa del commit de T1): aprobada con un hallazgo informativo — `numpy` se
 importa en `scripts/variantes_kokoro.py` y en `service._wav`, y no estaba declarado. Corregido
 en `requirements.txt`. No reabre la revisión: es trabajo posterior, no un bloqueo.
+
+**L9** (T4 entregado, commit `5044f6a`): tres tablas (`reader_documento`, `reader_parrafo`,
+`reader_estado`), seis funciones de estado y la clase `Lector`, registrada en `registry.py`.
+La velocidad es **TEXT con dos decimales validados en `Decimal`**, nunca `float`: la misma
+regla que el dinero. `avanzar` recorta a `[0, total-1]`. `estado` de un documento sin fila
+devuelve párrafo 0 y `"1.00"` **sin escribir nada**: leer no crea estado. `guardar` se niega a
+guardar una extracción con `error` o sin párrafos. 29 tests; 583 en la suite.
+
+Límites declarados por el worker, no tapados: `guardar` **no es idempotente** (dos envíos del
+mismo formulario crean dos documentos, así que la pantalla tiene que redirigir después del
+POST), `origen` es opcional porque las tres `extraer_*` no lo devuelven, y no hay columna de
+pausa: la pausa es del `<audio>` nativo y lo que persiste es posición y velocidad.
+
+**L10** (arreglo de seguridad, commit `5c00251`): `extraer_url` pasaba la URL del usuario
+directo a `urllib.request.urlopen`, que **acepta `file://`**. `extraer_url("file:///C:/...")`
+habría leído un archivo local y lo habría devuelto como artículo. Ahora el esquema se valida en
+la entrada, antes de llamar al transporte, y sólo se aceptan `http` y `https`.
+
+Lo encontré leyendo el código, no la revisión: la lente `risk` del commit anterior lo aprobó
+**sin hallazgos**. Vale decirlo: la revisión es una mirada de afuera, no una garantía.
