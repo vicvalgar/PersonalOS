@@ -79,6 +79,12 @@ Rojo, naranja y verde del sistema. **Sólo para estado**, nunca decorativos.
 | `--color-warning` | Advertencia, degradado |
 | `--color-success` | Confirmación |
 
+Como letra no dan AA en tema claro —`--color-success` queda en 2,22:1 y
+`--color-danger` en 3,55:1 sobre `--bg-base`—, así que el estado va en el borde,
+en el punto o en la marca, y el texto se queda en los tres niveles de siempre.
+En tema oscuro sí pasarían (9,46:1 y 5,92:1 sobre negro), pero la regla es la
+misma en los dos para no tener dos comportamientos.
+
 ### Fondos
 
 | Token | Claro | Oscuro | Uso |
@@ -87,6 +93,28 @@ Rojo, naranja y verde del sistema. **Sólo para estado**, nunca decorativos.
 | `--bg-raised` | `#F2F2F7` | `#1C1C1E` | Capa elevada, listas |
 
 Las capas se distinguen por nivel, no por borde.
+
+### Tintes
+
+Dos fondos teñidos, y sólo dos: el bloque que debe tener presencia y el que
+espera una decisión. No son colores nuevos: cada uno es un `color-mix` de un
+token con `--bg-base`, así que el tema oscuro los resuelve solo y no se repiten
+en los bloques oscuros de `tokens.css`.
+
+| Token | Definición | Resultado claro | Resultado oscuro | Uso |
+| --- | --- | --- | --- | --- |
+| `--tinte-acento` | `color-mix(in srgb, var(--accent) 10%, var(--bg-base))` | `#E6F2FF` | `#010D1A` | Fondo del bloque que debe tener presencia |
+| `--tinte-aviso` | `color-mix(in srgb, var(--color-warning) 10%, var(--bg-base))` | `#FFF4E6` | `#1A0F00` | Fondo del bloque que espera una decisión |
+
+Las dos columnas de resultado son la mezcla ya resuelta, no tokens nuevos. Al
+10 % el texto sigue pasando AA encima: `--text-primary` da 14,85:1 y 15,47:1 en
+claro y 16,47:1 y 15,99:1 en oscuro; `--text-secondary`, 6,90:1 y 7,04:1 en
+claro y 8,63:1 y 8,50:1 en oscuro; `--text-tertiary`, 4,61:1 y 4,67:1 en claro y
+4,65:1 y 4,66:1 en oscuro.
+
+El tinte no sustituye al estado: el color de estado sigue yendo en el borde, en
+el punto o en la marca. Y se tiñe como mucho dos bloques por pantalla — si se
+tiñen todos, ninguno destaca.
 
 ### Texto
 

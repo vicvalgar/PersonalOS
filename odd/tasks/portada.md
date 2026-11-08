@@ -57,6 +57,14 @@ introducir colores nuevos». No se copia código ni estilo visual.
 balanceado. La elección queda pendiente del usuario en el canvas; los otros dos son
 alternativas.
 
+**L6** (usuario, literal): «Columna diaria pero con más coloretes que está soso»
+
+Decisión de T3: dirección **01 · Columna diaria**, con una pasada de color. El sistema no
+admite colores nuevos, así que el color entra por dos tintes construidos con `color-mix`
+sobre tokens existentes (`--tinte-acento`, `--tinte-aviso`) más la paleta del cielo en la
+escena y el verde/rojo semántico en la variación del día. El bloque de notas queda neutro:
+si se tiñe todo, la página se vuelve una feria y ningún bloque destaca.
+
 **L5** (hallazgo del diseño, corregido): `--cielo-lluvia` se estaba usando como **texto**
 en `.cara-prob` y `.completo-lluvia` de la pantalla del clima, con 4,38:1 sobre blanco y
 2,54:1 en tema oscuro: falla AA, y contradice la regla del propio sistema («el cielo es

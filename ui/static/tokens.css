@@ -33,6 +33,16 @@
   --text-tertiary: rgba(0,0,0,0.55);
   --separator: rgba(0,0,0,0.10);
 
+  /* Dos tintes de fondo, y sólo dos: el bloque que debe tener presencia y el que
+     espera una decisión. No son colores nuevos, son una mezcla de un token con
+     --bg-base. Al 10 % los dos son lo bastante suaves para que el texto siga
+     pasando AA encima: --text-primary da 14,85:1 y 15,47:1 en claro y 16,47:1 y
+     15,99:1 en oscuro; --text-secondary, 6,90:1 y 7,04:1 en claro y 8,63:1 y
+     8,50:1 en oscuro. El tinte nunca sustituye al estado: el color de estado
+     sigue yendo en el borde, en el punto o en la marca, no en la letra. */
+  --tinte-acento: color-mix(in srgb, var(--accent) 10%, var(--bg-base));
+  --tinte-aviso: color-mix(in srgb, var(--color-warning) 10%, var(--bg-base));
+
   /* Un color por persona en los gastos compartidos. Los cuatro pasan AA sobre
      los dos fondos claros, con contrastes de 5,56, 5,43, 7,03 y 6,29. */
   --persona-1: #B4432A;
@@ -63,6 +73,10 @@ html[data-theme="dark"] {
   --text-tertiary: rgba(255,255,255,0.46);
   --separator: rgba(255,255,255,0.14);
 
+  /* --tinte-acento y --tinte-aviso no se repiten aquí: se mezclan con el
+     --accent, el --color-warning y el --bg-base de este tema, así que el oscuro
+     ya los resuelve solo (#010D1A y #1A0F00). */
+
   /* Los mismos cuatro matices, aclarados hasta pasar AA sobre negro. */
   --persona-1: #D46147;
   --persona-2: #AB7B00;
@@ -85,6 +99,8 @@ html[data-theme="dark"] {
     --text-secondary: rgba(255,255,255,0.66);
     --text-tertiary: rgba(255,255,255,0.46);
     --separator: rgba(255,255,255,0.14);
+
+    /* Los tintes tampoco se repiten aquí: se derivan de los tokens del tema. */
 
     /* Los mismos cuatro matices, aclarados hasta pasar AA sobre negro. */
     --persona-1: #D46147;
