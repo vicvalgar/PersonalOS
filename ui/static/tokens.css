@@ -21,6 +21,11 @@
   --color-danger: #FF3B30;
   --color-warning: #FF9500;
   --color-success: #34C759;
+  /* El borde de un estado es un componente, no texto: WCAG 1.4.11 le pide 3:1
+     contra el fondo. El naranja de relleno como borde daba 2,20:1 sobre blanco
+     y 1,97:1 sobre --bg-raised, así que el aviso se veía igual que un bloque
+     cualquiera. Este tono, más oscuro, da 5,02:1 y 4,50:1. */
+  --borde-aviso: #B45309;
 
   --bg-base: #FFFFFF;
   --bg-raised: #F2F2F7;
@@ -66,6 +71,9 @@
 
 html[data-theme="dark"] {
   --accent: #0A84FF;
+  /* Sobre negro el naranja de relleno ya pasa de sobra (7,74:1), así que el
+     borde conserva el color de advertencia original. */
+  --borde-aviso: #FF9500;
   --bg-base: #000000;
   --bg-raised: #1C1C1E;
   --text-primary: rgba(255,255,255,0.92);
@@ -93,6 +101,7 @@ html[data-theme="dark"] {
 @media (prefers-color-scheme: dark) {
   html:not([data-theme="light"]) {
     --accent: #0A84FF;
+    --borde-aviso: #FF9500;
     --bg-base: #000000;
     --bg-raised: #1C1C1E;
     --text-primary: rgba(255,255,255,0.92);
@@ -187,7 +196,7 @@ h2 {
 
 .aviso {
   background: var(--bg-raised);
-  border-left: 3px solid var(--color-warning);
+  border-left: 3px solid var(--borde-aviso);
   border-radius: var(--radius-control);
   padding: var(--space-3) var(--space-4);
   margin-bottom: var(--space-4);
@@ -1224,7 +1233,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .pendientes li + li { border-top: 1px solid var(--separator); }
 /* Lo que pide una decisión lleva el borde de advertencia del sistema: el color
    es estado, no decoración, y nunca va detrás de texto. */
-.pendientes .avisa { border-left-color: var(--color-warning); }
+.pendientes .avisa { border-left-color: var(--borde-aviso); }
 .pendientes .num {
   font-family: var(--font-mono);
   font-size: var(--text-lg);

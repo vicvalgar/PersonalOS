@@ -78,12 +78,22 @@ Rojo, naranja y verde del sistema. **Sólo para estado**, nunca decorativos.
 | `--color-danger` | Error, destructivo |
 | `--color-warning` | Advertencia, degradado |
 | `--color-success` | Confirmación |
+| `--borde-aviso` | Borde de 3 px del bloque que espera una decisión |
 
 Como letra no dan AA en tema claro —`--color-success` queda en 2,22:1 y
 `--color-danger` en 3,55:1 sobre `--bg-base`—, así que el estado va en el borde,
 en el punto o en la marca, y el texto se queda en los tres niveles de siempre.
 En tema oscuro sí pasarían (9,46:1 y 5,92:1 sobre negro), pero la regla es la
 misma en los dos para no tener dos comportamientos.
+
+**El borde tiene su propio token.** Un borde de estado es el límite de un
+componente, y WCAG 1.4.11 le pide **3:1** contra el fondo, no 4,5:1. El naranja
+de relleno no llega: `#FF9500` da 2,20:1 sobre blanco y 1,97:1 sobre
+`--bg-raised`, así que el aviso se veía igual que un bloque cualquiera.
+`--borde-aviso` es `#B45309` en claro (5,02:1 y 4,50:1) y `#FF9500` en oscuro,
+donde ya pasa de sobra (9,55:1 y 7,74:1). El naranja sigue siendo el color de
+relleno; el borde usa el tono que se ve. `tests/test_tokens_contraste.py` mide
+los dos, en los dos temas.
 
 ### Fondos
 
