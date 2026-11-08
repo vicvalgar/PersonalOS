@@ -8,17 +8,52 @@
   declara como pendiente, no se rellena.
 </p>
 
+{#- El brief guarda el Mermaid; acá se dibuja la misma cadena lineal en SVG, con
+    los números ya calculados por el servicio: la plantilla no hace aritmética.
+    El dibujo se anuncia una sola vez con role="img" y su aria-label, y las
+    formas van en un grupo aria-hidden para que no se lean dos veces. -#}
+{% macro dibujo(d) -%}
+<div class="dibujo">
+  {%- if d.piezas %}
+  <svg class="dibujo-svg" width="{{ d.ancho }}" height="{{ d.alto }}"
+       viewBox="0 0 {{ d.ancho }} {{ d.alto }}"
+       role="img" aria-label="{{ d.etiqueta }}" focusable="false">
+    <g aria-hidden="true">
+      {%- for f in d.flechas %}
+      <line class="dibujo-flecha" x1="{{ f.x1 }}" y1="{{ f.y }}" x2="{{ f.x2 }}" y2="{{ f.y }}"/>
+      <path class="dibujo-flecha" d="M-6 -4 L0 0 L-6 4" transform="translate({{ f.x2 }} {{ f.y }})"/>
+      {%- endfor %}
+      {%- for pieza in d.piezas %}
+      <rect class="dibujo-caja{% if pieza.ia %} ia{% endif %}"
+            x="{{ pieza.x }}" y="{{ d.caja.y }}"
+            width="{{ pieza.ancho }}" height="{{ d.caja.alto }}"/>
+      {%- for linea in pieza.lineas %}
+      <text class="dibujo-nombre" x="{{ pieza.cx }}" y="{{ linea.y }}" text-anchor="middle">{{ linea.texto }}</text>
+      {%- endfor %}
+      {%- endfor %}
+    </g>
+  </svg>
+  {%- else %}
+  <p class="dibujo-vacio">pendiente: el brief no tiene piezas</p>
+  {%- endif %}
+  {%- if d.hay_ia %}
+  <p class="dibujo-leyenda">Trazo discontinuo: piezas que necesitan IA.</p>
+  {%- endif %}
+</div>
+{%- endmacro %}
+
 {% if datos.lista %}
   <h2>Ya creados <span class="cuenta">{{ datos.lista|length }}</span></h2>
-  <div class="card">
-    {% for p in datos.lista %}
+  {% for p in datos.lista %}
+    <div class="card proyecto">
       <div class="fila">
         <span class="dia">{{ p.titulo }}</span>
         <span class="desc">Proyectos/{{ p.slug }}/brief.md</span>
         <span class="temp"></span>
       </div>
-    {% endfor %}
-  </div>
+      {{ dibujo(p.dibujo) }}
+    </div>
+  {% endfor %}
 {% endif %}
 
 <h2>Nuevo proyecto</h2>

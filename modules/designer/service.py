@@ -109,6 +109,143 @@ def diagrama(brief: Brief) -> str:
     return "\n".join(lineas)
 
 
+# --- Dibujo ------------------------------------------------------------------
+
+# El brief guarda el Mermaid y la pantalla dibuja la misma cadena lineal en SVG,
+# sin JavaScript y sin dependencias. La geometría se resuelve acá porque la
+# plantilla no hace aritmética: recibe las cajas ya colocadas y sólo las escribe.
+#
+# La cadena larga se desplaza en horizontal con un ancho mínimo por caja, igual
+# que la franja de 24 horas del clima. Envolver en filas rompería el orden de las
+# flechas, que es justo lo que el dibujo tiene que decir.
+
+ALTO_CAJA = 48
+SEPARACION = 28
+MARGEN = 8
+ANCHO_MIN = 120
+ANCHO_MAX = 200
+RELLENO_CAJA = 24
+ANCHO_CARACTER = 7.2  # ancho medio de un carácter a 13 px
+INTERLINEA = 15
+MAXIMO_LINEAS = 2
+
+
+def _envolver(texto: str, limite: int) -> list[str]:
+    """Parte un nombre en líneas de como mucho `limite` caracteres.
+
+    Dos líneas como máximo: la tercera se corta con puntos suspensivos. El nombre
+    entero sigue en el brief y en la etiqueta accesible del dibujo.
+    """
+    palabras: list[str] = []
+    for palabra in texto.split():
+        while len(palabra) > limite:
+            palabras.append(palabra[:limite])
+            palabra = palabra[limite:]
+        if palabra:
+            palabras.append(palabra)
+
+    lineas: list[str] = []
+    for palabra in palabras:
+        if lineas and len(lineas[-1]) + 1 + len(palabra) <= limite:
+            lineas[-1] = f"{lineas[-1]} {palabra}"
+        else:
+            lineas.append(palabra)
+
+    if len(lineas) > MAXIMO_LINEAS:
+        lineas = lineas[:MAXIMO_LINEAS]
+        lineas[-1] = lineas[-1][: limite - 1].rstrip() + "…"
+    return lineas or [""]
+
+
+def _num(valor: float) -> int | float:
+    """Un número para el dibujo: entero si lo es, con un decimal si no."""
+    return int(valor) if float(valor).is_integer() else round(valor, 1)
+
+
+def _etiqueta(piezas: list[Pieza]) -> str:
+    """El nombre accesible del dibujo: las piezas, en orden, y cuáles usan IA."""
+    if not piezas:
+        return f"Diagrama del proyecto: {PENDIENTE}, sin piezas"
+    nombres = ", ".join(f"{p.nombre} (con IA)" if p.ia else p.nombre for p in piezas)
+    return f"Diagrama del proyecto: {nombres}"
+
+
+def dibujo(brief: Brief) -> dict:
+    """Los datos que necesita el dibujo de la cadena. Ni HTML ni SVG.
+
+    Una caja por pieza, en el orden del brief, y una flecha por hueco. Las cajas
+    son iguales: la cadena se lee como una secuencia de pasos, no como bloques de
+    tamaños distintos.
+    """
+    limite = int((ANCHO_MAX - RELLENO_CAJA) / ANCHO_CARACTER)
+    lineas = [_envolver(p.nombre, limite) for p in brief.piezas]
+    largo = max((len(l) for ls in lineas for l in ls), default=0)
+    ancho = min(ANCHO_MAX, max(ANCHO_MIN, round(largo * ANCHO_CARACTER + RELLENO_CAJA)))
+    paso = ancho + SEPARACION
+    centro = MARGEN + ALTO_CAJA / 2
+
+    cajas: list[dict] = []
+    flechas: list[dict] = []
+    for i, (pieza, propias) in enumerate(zip(brief.piezas, lineas)):
+        x = MARGEN + i * paso
+        cajas.append({
+            "nombre": pieza.nombre,
+            "ia": pieza.ia,
+            "x": x,
+            "ancho": ancho,
+            "cx": _num(x + ancho / 2),
+            "lineas": [
+                {
+                    "texto": texto,
+                    "y": _num(centro + (j - (len(propias) - 1) / 2) * INTERLINEA + 4.5),
+                }
+                for j, texto in enumerate(propias)
+            ],
+        })
+        if i:
+            flechas.append({"x1": x - SEPARACION + 4, "x2": x - 4, "y": _num(centro)})
+
+    return {
+        "caja": {"y": MARGEN, "alto": ALTO_CAJA},
+        "piezas": cajas,
+        "flechas": flechas,
+        "ancho": MARGEN * 2 + len(cajas) * ancho + max(0, len(cajas) - 1) * SEPARACION,
+        "alto": MARGEN * 2 + ALTO_CAJA,
+        "hay_ia": any(p.ia for p in brief.piezas),
+        "etiqueta": _etiqueta(brief.piezas),
+    }
+
+
+def piezas_de(markdown: str) -> list[Pieza]:
+    """Las piezas de la tabla de la sección 4 de un brief ya escrito.
+
+    El brief se edita en Obsidian, así que la pantalla dibuja lo que el archivo
+    dice hoy y no lo que se dijo al crearlo.
+    """
+    piezas: list[Pieza] = []
+    dentro = False
+    for linea in markdown.splitlines():
+        limpia = linea.strip()
+        if limpia.startswith("## "):
+            dentro = limpia.startswith("## 4.")
+            continue
+        if not dentro or not limpia.startswith("|"):
+            continue
+        celdas = [c.strip() for c in limpia.strip("|").split("|")]
+        if len(celdas) < 3:
+            continue
+        nombre = celdas[0]
+        # La cabecera, la línea de guiones y la fila de un brief sin piezas.
+        if not nombre or nombre.lower() == "pieza" or set(nombre) <= {"-", ":"}:
+            continue
+        if nombre.lower().startswith(PENDIENTE):
+            continue
+        piezas.append(
+            Pieza(nombre=nombre, hace=celdas[1], ia=celdas[2].lower().startswith("s"))
+        )
+    return piezas
+
+
 # --- Markdown ----------------------------------------------------------------
 
 def a_markdown(brief: Brief, cuando: date | None = None) -> str:
@@ -212,10 +349,15 @@ def listar(raiz_vault: Path) -> list[dict]:
         brief = d / "brief.md"
         if not d.is_dir() or not brief.is_file():
             continue
+        texto = brief.read_text(encoding="utf-8", errors="replace")
         titulo = d.name
-        for linea in brief.read_text(encoding="utf-8", errors="replace").splitlines():
+        for linea in texto.splitlines():
             if linea.startswith("# "):
                 titulo = linea[2:].strip()
                 break
-        salida.append({"slug": d.name, "titulo": titulo})
+        salida.append({
+            "slug": d.name,
+            "titulo": titulo,
+            "dibujo": dibujo(Brief(nombre=titulo, piezas=piezas_de(texto))),
+        })
     return salida

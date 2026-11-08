@@ -36,7 +36,11 @@ class Designer(ModuloBase):
         return self._vaults[0] if self._vaults else None
 
     def queries(self):
-        return {"listar": self.listar, "diagrama": service.diagrama}
+        return {
+            "listar": self.listar,
+            "diagrama": service.diagrama,
+            "dibujo": service.dibujo,
+        }
 
     def commands(self):
         return {"crear": self.crear}

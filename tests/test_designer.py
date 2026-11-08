@@ -66,6 +66,94 @@ def test_el_diagrama_escapa_corchetes():
     assert "[" not in s.diagrama(b).split("A[")[1].split("]")[0]
 
 
+# --- Dibujo: los datos que la pantalla necesita para dibujar ------------------
+
+# El brief guarda el Mermaid; la pantalla dibuja la misma cadena lineal en SVG.
+# El servicio devuelve datos (piezas, posiciones, flechas), nunca HTML.
+
+def test_el_dibujo_conserva_el_orden_de_las_piezas():
+    d = s.dibujo(brief_completo())
+
+    assert [p["nombre"] for p in d["piezas"]] == ["Lista", "Correo"]
+    assert d["piezas"][0]["x"] < d["piezas"][1]["x"], "se dibujan de izquierda a derecha"
+
+
+def test_el_dibujo_marca_las_piezas_que_necesitan_ia():
+    d = s.dibujo(brief_completo())
+
+    assert [p["ia"] for p in d["piezas"]] == [False, True]
+    assert d["hay_ia"] is True
+
+
+def test_un_dibujo_sin_piezas_no_tiene_cajas_ni_flechas():
+    d = s.dibujo(s.Brief(nombre="X"))
+
+    assert d["piezas"] == []
+    assert d["flechas"] == []
+    assert d["hay_ia"] is False
+    assert "sin piezas" in d["etiqueta"], "el hueco se declara, no se dibuja vacío"
+
+
+def test_una_sola_pieza_no_lleva_flechas():
+    d = s.dibujo(s.Brief(nombre="X", piezas=[s.Pieza("Lista")]))
+
+    assert len(d["piezas"]) == 1
+    assert d["flechas"] == []
+
+
+def test_hay_una_flecha_por_cada_hueco_entre_piezas():
+    b = s.Brief(nombre="X", piezas=[s.Pieza("A"), s.Pieza("B"), s.Pieza("C")])
+    d = s.dibujo(b)
+
+    assert len(d["flechas"]) == 2
+    for izquierda, derecha, flecha in zip(d["piezas"], d["piezas"][1:], d["flechas"]):
+        assert izquierda["x"] + izquierda["ancho"] <= flecha["x1"] < flecha["x2"] <= derecha["x"]
+
+
+def test_la_etiqueta_nombra_las_piezas_en_orden():
+    d = s.dibujo(brief_completo())
+
+    assert d["etiqueta"] == "Diagrama del proyecto: Lista, Correo (con IA)"
+
+
+def test_el_dibujo_no_se_sale_de_su_ancho():
+    b = s.Brief(nombre="X", piezas=[s.Pieza(f"Pieza {i}") for i in range(6)])
+    d = s.dibujo(b)
+    ultima = d["piezas"][-1]
+
+    assert d["piezas"][0]["x"] > 0
+    assert ultima["x"] + ultima["ancho"] < d["ancho"]
+
+
+def test_un_nombre_largo_se_parte_en_dos_lineas_y_no_ensancha_la_caja():
+    largo = "Redacción del primer correo a partir de la empresa y el CV"
+    d = s.dibujo(s.Brief(nombre="X", piezas=[s.Pieza(largo), s.Pieza("Lista")]))
+    primera = d["piezas"][0]
+
+    assert len(primera["lineas"]) == 2
+    assert primera["lineas"][-1]["texto"].endswith("…")
+    assert primera["ancho"] <= 200
+    assert primera["ancho"] == d["piezas"][1]["ancho"], "la cadena son cajas iguales"
+
+
+def test_una_palabra_mas_larga_que_la_caja_no_deja_lineas_vacias():
+    d = s.dibujo(s.Brief(nombre="X", piezas=[s.Pieza("L" * 48)]))
+    lineas = d["piezas"][0]["lineas"]
+
+    assert len(lineas) == 2
+    assert all(linea["texto"] for linea in lineas)
+
+
+def test_las_piezas_se_recuperan_del_brief_escrito():
+    b = brief_completo()
+
+    assert s.piezas_de(s.a_markdown(b)) == b.piezas
+
+
+def test_un_brief_sin_piezas_no_devuelve_piezas():
+    assert s.piezas_de(s.a_markdown(s.Brief(nombre="Vacío"))) == []
+
+
 # --- Huecos: se declaran, no se rellenan -------------------------------------
 
 def test_un_brief_vacio_declara_todos_los_huecos():
@@ -144,6 +232,15 @@ def test_listar_devuelve_los_creados(tmp_path):
 
 def test_listar_sin_carpeta_devuelve_vacio(tmp_path):
     assert s.listar(tmp_path) == []
+
+
+def test_listar_trae_el_dibujo_de_cada_proyecto(tmp_path):
+    s.crear(tmp_path, brief_completo())
+
+    d = s.listar(tmp_path)[0]["dibujo"]
+
+    assert [p["nombre"] for p in d["piezas"]] == ["Lista", "Correo"]
+    assert d["hay_ia"] is True
 
 
 # --- Contrato de módulo ------------------------------------------------------

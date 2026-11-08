@@ -915,3 +915,62 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   .composicion-carril,
   .composicion-valor { display: none; }
 }
+
+/* --- Designer: el diagrama del brief -----------------------------------------
+   El brief guarda el Mermaid y la pantalla dibuja la misma cadena lineal en SVG:
+   una caja por pieza, en orden, y una flecha por hueco. Trazo fino como las
+   escenas del clima, sin relleno de color: --text-secondary para la caja y la
+   flecha, --text-primary para el nombre. La pieza que necesita IA lleva el trazo
+   discontinuo del `classDef ia` del Mermaid, y la leyenda lo dice con palabras:
+   el dibujo no inventa un color ni depende de distinguir un matiz.
+
+   La cadena larga se desplaza en horizontal con un ancho mínimo por caja, igual
+   que la franja de 24 horas del clima. Envolver en filas rompería el orden de
+   las flechas, que es justo lo que el dibujo tiene que decir. El ancho lo
+   calcula el servicio: aquí no hay cuentas. */
+
+.proyecto + .proyecto { margin-top: var(--space-4); }
+
+/* El SVG conserva su tamaño: si la cadena no cabe, se desplaza. Estirarlo para
+   que entre encogería las cajas hasta volver el texto ilegible. */
+.dibujo {
+  padding: var(--space-4);
+  border-top: 1px solid var(--separator);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.dibujo-svg { display: block; max-width: none; height: auto; }
+
+.dibujo-caja {
+  rx: var(--radius-control);
+  fill: var(--bg-base);
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.dibujo-caja.ia {
+  stroke: var(--text-primary);
+  stroke-dasharray: 4 3;
+}
+
+.dibujo-nombre {
+  fill: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+}
+
+.dibujo-flecha {
+  fill: none;
+  stroke: var(--text-tertiary);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.dibujo-vacio { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.dibujo-leyenda {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
