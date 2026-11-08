@@ -319,3 +319,30 @@ módulo a sólo datos públicos sin cambiar una línea.
 **Q11 sigue abierta**: el modelo local nunca se eligió («un denso ≤ 8B que quepa entero en VRAM»).
 Importa para comparar: un 8B aconsejando sobre la cartera será peor que Mistral-large, y eso no es
 un defecto del local, es la diferencia de tamaño.
+
+**L14** (relajación del ADR 003, decidida al implementar T10): `modules/trading` **importa
+`modules.markets.service`** en un solo lugar —el ayudante que lee la posición— para reutilizar
+`cartera()`, `precios()` y `composicion()`.
+
+**Por qué se relaja.** El ADR 003 regla 2 prohíbe los imports cruzados y dice que, si dos módulos
+necesitan hablarse, *«lo que falta es un servicio en `core/`»*. Las tres salidas eran:
+
+- **1A (elegida)**: un import perezoso, en una sola función, documentado. Rompe la letra del ADR,
+  no su espíritu: una dirección, sin ciclo, y **cero duplicación**.
+- **1B (descartada)**: replicar la lectura y la derivación. Habría creado una **segunda**
+  implementación del coste medio ponderado, la conversión a euros y el reparto por mayor resto.
+  Dos implementaciones de las reglas del dinero se separan con el tiempo, y el peso podría diferir
+  en una décima del que muestra la pantalla de Cartera. Es exactamente el bug silencioso que este
+  proyecto evita.
+- **1C (la correcta, diferida)**: crear `core/cartera.py` como servicio compartido, como el ADR
+  prescribe, y que `markets` y `trading` lo usen. **Es un refactor del núcleo monetario** y no debe
+  ser el efecto secundario de agregar una función: merece su propia tarea, sus tests y su
+  revisión.
+
+**Deuda declarada, no escondida**: 1C queda pendiente. Mientras tanto hay un import cruzado, uno,
+en una función, y está escrito acá.
+
+**Y una corrección de test**: `tests/test_trading_modulo.py` fijaba `len(guardadas) == 10`. Al
+agregar la sección `consejo` pasan a ser 11. En vez de cambiar el número por 11 —que volvería a
+quedar obsoleto— el test pasa a comprobar contra `len(service.SECCIONES)`: que se guarden **todas
+las secciones que el módulo declara**, no las que alguien contó una vez.
