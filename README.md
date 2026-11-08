@@ -26,3 +26,14 @@ Este paquete define VictorIA y le dice al agente cómo trabajar. Está pensado p
 1. Abrir la carpeta con el agente y pedirle que lea `00_INSTRUCCIONES_AGENTE.md`.
 2. Dejar que genere `docs/AUDITORIA_AGENTE.md` y responder a sus preguntas.
 3. Cuando se cierren las decisiones, el agente empieza la Fase 0.
+
+## Arrancar la app
+
+Doble clic en **`iniciar.bat`**. Levanta el servidor en `http://127.0.0.1:8000/` y abre el navegador solo.
+
+- Si ya estaba corriendo, no arranca una segunda: sólo abre la pestaña.
+- Para parar, cerrá la ventana negra o pulsá `Ctrl+C`.
+- Si el puerto 8000 choca con otra cosa, cambiá `PUERTO` al principio de `iniciar.bat`.
+- Si el servidor no arranca, la ventana queda abierta con el error a la vista.
+
+Para que quede a mano: clic derecho en `iniciar.bat` → *Enviar a* → *Escritorio (crear acceso directo)*.
