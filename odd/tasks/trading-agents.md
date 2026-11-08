@@ -243,3 +243,30 @@ primera corrida real la pidió.
 **Un error mío, corregido**: la exclusión de nombres de ventana se llevaba por delante `RSI 30,52`,
 que es el **valor** del RSI, no la ventana. Las ventanas son enteras (14, 20, 50, 200); un número
 con parte decimal es un valor. Ahora `RSI 30,52` se audita y `RSI 14` no.
+
+**L11** (T7 a T8 entregados): el módulo, las auditorías y la pantalla.
+
+- **T7** (`64b0e79`): `service.analizar()` orquesta los cuatro analistas, el debate y las dos
+  auditorías; guarda el informe y sus diez secciones en `trading_informe` / `trading_seccion`.
+  **Una etapa que falla es un dato**: en la corrida real StockTwits devolvió 403 y el informe
+  siguió con las otras tres, que es el camino de fallo funcionando en producción y no en un fake.
+  `debate()` gana `proveedor` y `modelo`, aditivo, para que la pantalla pueda decir quién lo
+  generó.
+- **T7b** (`fbda665`): la auditoría de citas marcaba como «sin respaldo» frases que eran el debate
+  citándose a sí mismo. **Mi primer arreglo la volvió ciega**: incluir el debate en el contraste
+  hacía que la cita inventada quedara «respaldada por el texto que la inventó», y lo cazó un test
+  existente. La regla correcta: el contexto son **las otras** secciones, nunca la propia.
+- **T8** (`7994266`): la pantalla, sin JavaScript. El aviso de coste va **antes** del botón. Las
+  auditorías van **inmediatamente después del debate**, no en una nota al pie: son la razón de
+  existir del módulo. Una etapa que falló se marca «falló» en su tarjeta, para que un 403 no se
+  lea como «hoy no hay noticias».
+
+**Dos acoplamientos declarados**: `historial_precios` se **replica** en el servicio en vez de
+importarse, porque el ADR 003 prohíbe imports cruzados; acopla al esquema de otro módulo en vez de
+a su código, que es el menor de dos acoplamientos pero sigue siendo acoplamiento. Y `citas.py`
+compara sólo contra los informes de los analistas: la resolución de las citas internas vive en el
+servicio, no en la librería.
+
+**Lección de método, la cuarta de la sesión**: el worker de T8 **se colgó al final pero había
+terminado el trabajo**. Un worker colgado no es un worker que no hizo nada; hay que mirar el árbol
+antes de rehacerlo.
