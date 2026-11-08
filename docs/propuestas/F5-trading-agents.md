@@ -81,6 +81,21 @@ Modelo local para lo que toca posiciones, modelo externo para el análisis de me
 roadmap ya dijo que el entregable es un informe con coste medido — no un asesor que conoce
 tu patrimonio.
 
+### Decidido: modelo A, con Mistral
+
+El usuario eligió el **modelo A** y pidió probarlo con **Mistral** («usamos mistral al menos
+para probarlo si es útil»). Mistral ya está en `providers.yaml` para `internal` y `public`,
+así que no hay configuración nueva.
+
+**Lo que eso significa, escrito para que no se olvide:** el agente ve **tickers, precios,
+indicadores y tipos de cambio**. No ve cantidades, ni el coste, ni el total, ni el nombre de
+lo que tenés. Mistral es un proveedor externo: si el prompt llevara una posición, ese dato
+saldría del equipo y violaría la regla dura 1. El router no lo permite, y el módulo tampoco
+debe intentarlo.
+
+Si en algún momento el informe tiene que hablar de **tu** cartera y no de los instrumentos,
+la única salida es el modelo B: un LLM local. Eso es otra decisión, y no está tomada.
+
 ## Lo que entra
 
 1. Un módulo removible `modules/trading/`, sin imports cruzados (ADR 003).
@@ -104,11 +119,11 @@ tu patrimonio.
 
 | ID | Decisión | Propuesta por defecto | Bloquea |
 | --- | --- | --- | --- |
-| **P6** | **Modelo de privacidad: A, B o C** | **A** | **F5 entero** |
+| **P6** | Modelo de privacidad: A, B o C | **Decidido: A** — sólo datos públicos. Ver arriba | — |
 | **P7** | ¿Qué herramientas además de precios? ¿Noticias? ¿Fundamentales? | Sólo lo que ya está en la base: precios, histórico, tipos. Nada nuevo que descargar | Nada |
 | **P8** | ¿Cuándo corre? | A pedido, con un botón. Nunca solo | Nada |
 | **P9** | ¿Dónde vive el informe? | En SQLite, con fecha y coste. No en el vault: no es conocimiento, es una corrida | Nada |
-| **P10** | ¿Qué proveedor usa? | El que el router elija para `public`, con el modelo grande. Se mide y se compara | Nada |
+| **P10** | ¿Qué proveedor usa? | **Decidido: Mistral**, que ya sirve `internal` y `public` en `providers.yaml`. Se mide y se compara | — |
 
 ## Dependencias y coste
 

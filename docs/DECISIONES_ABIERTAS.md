@@ -21,7 +21,6 @@ Cada entrada tiene una **propuesta por defecto**. Mientras el usuario no decida,
 | **Q8** | ¿Fitness entra en el roadmap o se corta? | F6+, después de que el dashboard sea usable a diario | Bajo | Nada |
 | **Q9** | ¿Licencia del repositorio? | Repo privado; licencia a decidir cuando haya código que compartir | Bajo | Nada |
 | **Q10** | ¿Idioma de la interfaz? | Español en UI y documentación; inglés en identificadores y código | Bajo | F1 (UI) |
-| **Q14** | ¿Qué modelo de privacidad usa F5: sólo datos públicos, LLM local, o híbrido? Ver `docs/propuestas/F5-trading-agents.md` | Sólo datos públicos (modelo A): el agente ve tickers y precios, nunca cantidades ni el total | **Alto** | **F5 entero** |
 | **Q15** | ¿Reader descarga la URL o recibe el HTML pegado? Ver `docs/propuestas/F6-reader-tts.md` | Descarga, con User-Agent propio y plazo corto, igual que el clima | Bajo | Nada |
 
 Las decisiones de alcance de cada propuesta están numeradas **P1–P5** (F6) y **P6–P10**
@@ -34,6 +33,7 @@ compartido.
 | --- | --- | --- | --- |
 | **C2** | Roadmap: Opción B (Study y Designer antes que Finance), **con Finance antes que Designer** | 2026-11-06 | `docs/AUDITORIA_AGENTE.md` §1 |
 | **C8** | Se eliminan fechas y horas del roadmap. Clases de tamaño S/M/L/XL y puertas por demo | 2026-11-06 | `docs/AUDITORIA_AGENTE.md` §1 |
+| **Q14** | F5 usa el **modelo A**: el agente ve tickers, precios e indicadores, nunca cantidades ni el total. Proveedor: **Mistral**, que ya sirve `internal` y `public`. Si el informe tiene que hablar de la cartera, hace falta un LLM local (modelo B), y eso no está decidido | 2026-11-08 | `docs/propuestas/F5-trading-agents.md` |
 | **C9** | Fase 0 se parte en F0a (entorno, repo, ADRs, plantillas) y F0b (un experimento por sesión) | 2026-11-06 | `docs/AUDITORIA_AGENTE.md` §1 |
 | **D1** | Tres planos de datos; el portátil reconstruye en vez de migrar; detección de conflictos de Syncthing | 2026-11-06 | `docs/adr/001-tres-planos-de-datos.md` |
 | **D2** | Router de IA con clasificación declarada, fallo cerrado y suite de fuga como primer artefacto de F1 | 2026-11-06 | `docs/adr/002-router-de-ia-fallo-cerrado.md` |
