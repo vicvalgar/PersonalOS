@@ -202,3 +202,23 @@ el precio no diga, se borra.
 
 Tareas: **T1** indicadores técnicos desde el histórico · **T2** fundamentales de SEC EDGAR ·
 **T3** el módulo y su registro · **T4** la pantalla del informe · **T5** verificación y cierre.
+
+**L9** (usuario, literal): «No dejes nada fuera. por favor, quiero integrarlo integramente». Se
+integra **todo**: los cuatro analistas, el debate, el riesgo y el gestor.
+
+**El problema que esto trae, y cómo se resuelve.** El debate inventa cifras —medido en L7: `P/E`,
+`Blackwell` y `90 %` aparecen 0 veces en los analistas y varias en el debate, y la regla de prompt
+lo empeoró—. Integrarlo tal cual sería integrar la invención.
+
+La solución es una capa que TradingAgents **no tiene**: **verificación de cifras**. Cada número que
+aparece en el debate se contrasta contra los informes de los analistas. Si está, se muestra normal;
+si no está, se marca como no respaldado. El argumento queda completo y el lector ve qué tiene
+respaldo y qué no.
+
+Eso convierte la invención de oculta en visible. No la elimina —el modelo sigue rellenando el
+porqué— pero deja de mentir por omisión.
+
+**Alcance ampliado**: ATR necesita OHLC y hoy sólo guardamos cierres, así que hay que guardar
+máximo y mínimo (T1b). El sentimiento (Reddit, StockTwits) es frágil y puede no responder: el
+informe dirá «sin datos» en vez de inventarlo. El coste se mide y se muestra, porque nuestro módulo
+sí registra tokens aunque TradingAgents no lo haga.
