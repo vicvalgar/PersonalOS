@@ -5,6 +5,7 @@
 **Versiones:** `gentle-pi` 4.6.0 · `gentle-shell` 4.6.0-1.5.0 · contrato `gentle-ai.review-integration/v2` · esquema de estado `v9`
 **Plataforma:** Windows 11, Pi en Gentle Shell
 **Severidad:** alta — bloquea la única salida limpia de un linaje de revisión atascado
+**Publicado:** [#3023](https://github.com/Gentleman-Programming/gentle-shell/issues/3023) — 2026-11-08
 
 ## Qué pasa
 
