@@ -3,13 +3,14 @@
   "chosen": "01-columna-diaria.html",
   "handoffs": {
     "01-columna-diaria.html": {
-      "status": "in_progress",
+      "status": "implemented",
       "queued": true,
       "sentAt": "2026-11-08T02:21:23.846Z",
       "startedAt": "2026-11-08T02:21:38.566Z",
-      "implementedAt": null,
+      "implementedAt": "2026-11-08T02:29:09.562Z",
       "feature": "odd/tasks/portada.md",
-      "note": "Implementando la portada: raíz de la app con clima, cartera, notas y decisiones, leyendo de los módulos existentes."
+      "note": "Implementada: la raíz renderiza la portada con los cuatro bloques leyendo de los módulos. 523 tests en verde; verificado en vivo con datos reales.",
+      "previewUrl": "http://127.0.0.1:8011/"
     }
   }
 }
