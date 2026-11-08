@@ -39,6 +39,11 @@ de cada pedido; `llamadas` cuenta los pedidos hechos al router, incluidos los
 rechazados, porque un rechazo también es una llamada que el lector tiene que
 poder ver.
 
+**El debate dice quién lo escribió.** `proveedor` y `modelo` salen del
+`Resultado` del router, no de una constante: si el router degrada a otro
+proveedor, el informe lo muestra en vez de atribuirlo al que se pidió. Se guarda
+el del último pedido que contestó bien; si ninguno lo hizo, los dos son `""`.
+
 Sin dependencias nuevas y sin imports cruzados entre módulos (ADR 003): sólo
 `core`, la biblioteca estándar y el router.
 """
@@ -100,6 +105,8 @@ def _vacio() -> dict:
         "riesgo": "",
         "decision": "",
         "rating": "",
+        "proveedor": "",
+        "modelo": "",
         "uso": {"entrada": 0, "salida": 0, "llamadas": 0},
         "error": "",
     }
@@ -365,6 +372,18 @@ def _llamar(router: Any, salida: dict, *, pregunta: str, contexto: str,
     salida["uso"]["entrada"] += int(getattr(uso, "prompt_tokens", 0) or 0)
     salida["uso"]["salida"] += int(getattr(uso, "completion_tokens", 0) or 0)
 
+    if getattr(resultado, "ok", False):
+        # Quién generó el texto, tal como lo informa el router: el informe tiene
+        # que poder decir de dónde salió. Se guarda el último que contestó bien;
+        # una llamada fallida no borra el proveedor que sí respondió, y si
+        # ninguna contesta las dos claves se quedan en "".
+        proveedor = str(getattr(resultado, "proveedor", "") or "").strip()
+        modelo = str(getattr(resultado, "modelo", "") or "").strip()
+        if proveedor:
+            salida["proveedor"] = proveedor
+        if modelo:
+            salida["modelo"] = modelo
+
     if not getattr(resultado, "ok", False):
         motivo = str(getattr(resultado, "error", "") or "").strip()
         return "", f"el router rechazó el pedido: {motivo or 'sin motivo'}"
@@ -412,9 +431,10 @@ def debate(informes: dict, *, router: Any = None, rondas: int = 1,
     `rondas` es cuántos intercambios toro/oso; `2 * rondas + 2` pedidos.
 
     Nunca lanza. Devuelve `toro`, `oso`, `riesgo`, `decision`, `rating` (uno de
-    los cinco o `""`), `uso` (medido, sumado por pedido) y `error` (`""` en
-    éxito). Si falla cualquiera de las tres primeras etapas, la decisión no se
-    pide y el `rating` queda en `""`.
+    los cinco o `""`), `proveedor` y `modelo` (los del último `Resultado` que
+    contestó bien, `""` si ninguno), `uso` (medido, sumado por pedido) y `error`
+    (`""` en éxito). Si falla cualquiera de las tres primeras etapas, la decisión
+    no se pide y el `rating` queda en `""`.
     """
     salida = _vacio()
     errores: list[str] = []

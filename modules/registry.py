@@ -17,6 +17,7 @@ from .designer.module import Designer
 from .finance.module import Finance
 from .markets.module import Cartera
 from .reader.module import Lector
+from .trading.module import Analisis
 from .weather.module import Clima
 
 
@@ -29,6 +30,7 @@ def construir(conn_provider: Callable[[], object], config=None) -> list[Modulo]:
         Cartera(conn_provider),
         Finance(conn_provider),
         Lector(conn_provider),
+        Analisis(conn_provider),
     ]
 
     activos: list[Modulo] = []
