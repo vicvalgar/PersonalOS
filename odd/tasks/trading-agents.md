@@ -3,8 +3,8 @@
 Un informe de mercado generado con LLM, sobre datos **públicos**, con el coste medido y a la
 vista. El alcance aprobado está en `docs/propuestas/F5-trading-agents.md`; esto es su ejecución.
 
-Estado: **cerrado — la puerta falló**. T1 corrió y el informe no sirve. No se construye el
-módulo. Ver L4.
+Estado: **reabierto — segunda corrida de la puerta (T1b)**. La primera falló, pero por el
+prompt y no por el modelo: ver L5.
 
 ## Specs
 
@@ -91,3 +91,32 @@ esta base.
 **Lo que sí se aprendió, y vale para el resto del proyecto**: un LLM con un ticker y un precio
 **no** sabe qué empresa es, y lo rellena con seguridad. Cualquier módulo futuro que pase
 identificadores a un modelo tiene que pasar también la identidad, o no pedirle que la nombre.
+
+**L5** (usuario, literal): «Me gustaría probar F5 por favor con un LLM». Se reabre con una
+segunda corrida de la puerta.
+
+**El diagnóstico de L4 estaba incompleto, y la culpa fue mía.** Dije «el gate falla» y lo
+atribuí al modelo. Revisando las dos invenciones, las dos son huecos del prompt:
+
+1. **La identidad de la empresa.** El prompt llevaba el ticker y nada más. Un ticker es un
+   identificador opaco: el modelo lo rellenó con la empresa equivocada. **Yahoo ya devuelve el
+   nombre** en `meta.longName` —verificado: ASPI → «ASP Isotopes Inc.», AAPL → «Apple Inc.»,
+   CVX → «Chevron Corporation»—, así que la identidad estaba a un campo de distancia y no se le
+   pasó.
+2. **La serie del tipo de cambio.** El prompt llevaba **un** tipo del BCE y el modelo afirmó que
+   «no muestra variaciones en el período». El BCE publica 90 días de historia
+   (`eurofxref-hist-90d.xml`): verificado, 65 días, EUR/USD de 1,1555 a 1,1165, **+3,49 %**. La
+   afirmación no era sólo indemostrable: era falsa por 3,49 puntos.
+
+O sea que la primera corrida no midió «¿sirve un LLM para esto?». Midió «¿qué hace un LLM cuando
+le faltan datos?», y la respuesta es la correcta y esperable: los inventa.
+
+**T1b** rearma la puerta con los datos completos —nombre y mercado por ticker desde Yahoo, serie
+del BCE con su variación— y una línea en el prompt que prohíbe rellenar huecos. El veredicto se
+decide con la misma vara: **si vuelve a inventar con los datos completos, entonces sí es el
+modelo y F5 se cierra de verdad**; si el informe aporta algo que la pantalla de precios no
+muestra, F5 sigue.
+
+La lección de método queda escrita: **un gate que falla hay que diagnosticarlo antes de
+declararlo muerto.** «El modelo inventó» y «el prompt no le dio el dato» se ven igual en la
+salida y son problemas distintos, con soluciones distintas.
