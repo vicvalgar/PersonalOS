@@ -55,6 +55,18 @@
         <dt>Llamadas</dt>
         <dd>{{ datos.informe.llamadas }}</dd>
       </div>
+      {#- Las dos que dicen qué pasó con la cartera. Alguien que abre un informe
+          viejo tiene que poder saber si sus posiciones estaban dentro, y si
+          salieron del equipo. Un informe anterior al consejo dice «no incluida»,
+          que es la verdad: no se pidió. -#}
+      <div>
+        <dt>Cartera</dt>
+        <dd>{% if datos.informe.cartera_incluida %}incluida{% else %}no incluida{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Escalado</dt>
+        <dd>{% if datos.informe.escalado %}sí, salió a Mistral{% elif datos.informe.cartera_incluida %}no salió del equipo{% else %}no se pidió{% endif %}</dd>
+      </div>
     </dl>
     {#- La advertencia va pegada al rating, no en una nota al pie: es una
         opinión de un modelo sobre datos públicos, no un consejo. -#}
@@ -93,6 +105,30 @@
       {% endfor %}
     </div>
   {% endfor %}
+
+  {% if datos.consejo %}
+    {#- El consejo sobre la cartera: la única sección que puede llevar datos
+        `private` (L13), y por eso lleva su insignia con el modo en que se
+        obtuvo. Sin la cartera pedida no se pinta nada: una tarjeta vacía se
+        leería como «el modelo no tenía nada que decir», que es otra cosa. -#}
+    <h2>{{ datos.consejo.titulo }}</h2>
+    <div class="card trading-seccion trading-consejo{% if datos.consejo.fallo %} trading-fallo{% endif %}">
+      <h3 class="trading-seccion-titulo">{{ datos.consejo.titulo }}
+        {%- if datos.consejo.escalado %}
+          <span class="trading-marca">salió a Mistral</span>
+        {%- elif datos.consejo.fallo %}
+          <span class="trading-marca trading-marca-local">no salió del equipo</span>
+        {%- else %}
+          <span class="trading-marca trading-marca-local">modelo local</span>
+        {%- endif %}
+      </h3>
+      {% for linea in datos.consejo.lineas %}
+        <p class="trading-linea">{{ linea }}</p>
+      {% else %}
+        <p class="trading-linea trading-vacia">Sin texto: el consejo no llegó a generarse.</p>
+      {% endfor %}
+    </div>
+  {% endif %}
 
   {#- Las dos auditorías, inmediatamente después del debate: lo que el debate
       afirma y no está en los informes de los analistas se marca con el borde de
@@ -133,6 +169,36 @@
         <input id="trading-ticker" type="text" name="ticker" value="{{ datos.ticker }}"
                placeholder="AAPL" required>
       </label>
+
+      {#- La cartera y el escalado. Son dos casillas y no una porque son dos
+          decisiones: incluir la posición y mandarla afuera. Las dos van
+          apagadas por defecto, así que quien pulsa sin tocar nada obtiene el
+          informe de sólo datos públicos. -#}
+      <div class="trading-cartera">
+        <label class="trading-casilla" for="trading-cartera">
+          <input id="trading-cartera" type="checkbox" name="incluir_cartera" value="1">
+          <span>Incluir mi posición en este ticker</span>
+        </label>
+
+        {#- El aviso, antes del botón y como texto visible: no es una nota al pie
+            ni un tooltip. Dice qué sale, a dónde va y qué queda registrado, en
+            ese orden, porque es el orden en que se necesita saberlo. -#}
+        <div class="trading-cartera-aviso">
+          <p><strong>Si marcás «Incluir mi posición», esto es lo que pasa:</strong></p>
+          <p><strong>Qué sale del equipo:</strong> la cantidad, el coste medio, el valor actual y el peso de tu posición. No es el ticker, que es público: es la posición — cuánto tenés, a cuánto te salió y cuánto pesa en tu cartera.</p>
+          <p><strong>A dónde va:</strong> a los servidores de Mistral, porque ahora mismo no hay un modelo local disponible. Si el modelo local está levantado, el pedido va ahí y nada de esto sale de tu equipo.</p>
+          <p><strong>Queda registrado:</strong> la corrida se anota en el registro con su modo y la clasificación que se sobrescribió, y el informe guarda que salió a Mistral — el campo se llama «escalado». Lo vas a ver en la cabecera del informe.</p>
+        </div>
+
+        <label class="trading-casilla trading-casilla-dependiente" for="trading-escalar">
+          <input id="trading-escalar" type="checkbox" name="escalar" value="1">
+          <span>Permitir que salga a Mistral si el modelo local no está</span>
+        </label>
+        <p class="trading-dependencia">
+          Incluir tu posición y mandarla afuera son dos decisiones distintas. Esta segunda casilla sólo cuenta si marcás la primera: sin la posición dentro no hay nada que enviar.
+        </p>
+      </div>
+
       <div class="acciones">
         <button class="btn primary" type="submit">Analizar</button>
       </div>

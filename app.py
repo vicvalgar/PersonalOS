@@ -1072,6 +1072,16 @@ def _formulario(crudo: bytes) -> dict[str, str]:
     return {clave: valores[0] for clave, valores in pares.items()}
 
 
+def _marcado(campos: dict[str, str], nombre: str) -> bool:
+    """Una casilla del formulario: ausente es apagada, presente es marcada.
+
+    El navegador manda el campo sólo si está marcado, con el `value` de la
+    casilla («1» acá). Se mira la presencia y no el texto: un `0` también es una
+    casilla marcada, y leerlo como apagada sería adivinar la intención.
+    """
+    return bool(campos.get(nombre, "").strip())
+
+
 def _entero(valor: object, que: str) -> int:
     """Un número de la URL o del formulario, o un error en español.
 
@@ -1377,6 +1387,11 @@ SECCIONES_AUDITORIA = (
     ("auditoria_cifras", "Auditoría de cifras"),
     ("auditoria_citas", "Auditoría de citas"),
 )
+# El consejo sobre la cartera va entre el debate y las auditorías: es lo último
+# que se produce y lo único que puede llevar datos `private` (L13). No se pinta
+# si el usuario no pidió la cartera, porque una tarjeta vacía se leería como «el
+# modelo no tenía nada que decir».
+SECCION_CONSEJO = ("consejo", "El consejo sobre tu cartera")
 
 # «1 sin respaldo» y no «0 sin respaldo»: la marca es para lo que no tiene
 # respaldo, no para lo que sí. Se lee el mismo número que lee el usuario; no se
@@ -1398,7 +1413,10 @@ def _fallos(error: str) -> set[str]:
     trozo de más, que no coincide con ninguna sección y se ignora: el fallo ya
     quedó marcado por el primer trozo.
     """
-    conocidas = {clave for clave, _ in SECCIONES_ANALISTAS + SECCIONES_DEBATE}
+    conocidas = {
+        clave
+        for clave, _ in SECCIONES_ANALISTAS + SECCIONES_DEBATE + (SECCION_CONSEJO,)
+    }
     fallos: set[str] = set()
     for trozo in (error or "").split("; "):
         nombre = trozo.split(":", 1)[0].strip()
@@ -1470,6 +1488,7 @@ def _datos_trading(informe_id: int | None = None) -> dict:
         "ticker": "",
         "analistas": [],
         "debate": [],
+        "consejo": None,
         "auditorias": [],
     }
     modulo = _modulo_trading()
@@ -1506,6 +1525,12 @@ def _datos_trading(informe_id: int | None = None) -> dict:
         _seccion(clave, titulo, secciones, fallos)
         for clave, titulo in SECCIONES_DEBATE
     ]
+    if informe.get("cartera_incluida"):
+        consejo = _seccion(*SECCION_CONSEJO, secciones, fallos)
+        # La insignia lee el informe, no el texto: `escalado` es lo que quedó
+        # guardado cuando el pedido salió del equipo, y es lo que hay que decir.
+        consejo["escalado"] = bool(informe.get("escalado"))
+        datos["consejo"] = consejo
     datos["auditorias"] = []
     for clave, titulo in SECCIONES_AUDITORIA:
         cabecera, lineas = _lineas_auditoria(str(secciones.get(clave) or ""))
@@ -1562,7 +1587,14 @@ async def analizar_trading(request: Request):
 
     campos = _formulario(await request.body())
     ticker = campos.get("ticker", "").strip()
-    resultado = _modulo_trading().commands()["analizar"](ticker)
+    # Dos decisiones y en este orden: incluir la posición y, sólo con ella dentro,
+    # dejar que salga del equipo. `escalar` sin `incluir_cartera` se descarta acá,
+    # en el servidor: la casilla apagada por CSS es la señal visual, no el guard.
+    incluir_cartera = _marcado(campos, "incluir_cartera")
+    escalar = incluir_cartera and _marcado(campos, "escalar")
+    resultado = _modulo_trading().commands()["analizar"](
+        ticker, incluir_cartera=incluir_cartera, escalar=escalar
+    )
     if not resultado.get("ok"):
         datos = _datos_trading()
         datos["error"] = resultado.get("error") or "No se pudo completar el análisis"

@@ -15,6 +15,11 @@ Lo que se prueba es lo que puede romperse en silencio:
     debate: son la razón del módulo.
   - Una etapa caída se lee como caída, no como «hoy no hay datos».
   - Un id que no existe dice qué pasa, en vez de un 500.
+  - La cartera y el escalado son dos casillas apagadas por defecto, el aviso de
+    lo que sale del equipo se lee **antes** de pulsar, y `escalar` sin
+    `incluir_cartera` se descarta en el servidor.
+  - El consejo pinta su insignia —«salió a Mistral» o «modelo local»— y no se
+    pinta si el usuario no incluyó la cartera.
   - La pantalla no tiene una línea de JavaScript y su bloque de estilos no añade
     ni un color literal ni un token nuevo.
 """
@@ -180,7 +185,8 @@ class TransporteQueNiega:
         raise urllib.error.HTTPError(url, self.codigo, "Forbidden", {}, None)
 
 
-def ok(texto: str, entrada: int = 10, salida: int = 20) -> Resultado:
+def ok(texto: str, entrada: int = 10, salida: int = 20,
+       clasificacion: str = "public") -> Resultado:
     """Un resultado bueno, con su uso medido y quién lo generó."""
     return Resultado(
         ok=True,
@@ -188,22 +194,41 @@ def ok(texto: str, entrada: int = 10, salida: int = 20) -> Resultado:
         uso=Uso(prompt_tokens=entrada, completion_tokens=salida),
         proveedor="mistral",
         modelo="mistral-large-latest",
-        clasificacion="public",
+        clasificacion=clasificacion,
     )
 
 
+def rechazo(motivo: str = "no hay ningún proveedor local disponible para 'private'",
+            ) -> Resultado:
+    """Un rechazo del router: `ok=False`, sin uso y con su motivo."""
+    return Resultado(ok=False, error=f"RECHAZADO: {motivo}", clasificacion="private")
+
+
+CONSEJO = "Con los informes y tu posición: mantené y no amplíes."
+
+
 class RouterFalso:
-    """Un router con guion: devuelve lo que se le dio, en orden, y se acuerda."""
+    """Un router con guion: devuelve lo que se le dio, en orden, y se acuerda.
+
+    Guarda también el `Escalado` de cada pedido: el consejo sobre la cartera es
+    el único que puede salir del equipo, y hay que poder afirmar cuándo salió.
+    """
 
     def __init__(self, guion: list):
         self.guion = list(guion)
         self.peticiones: list = []
+        self.escalados: list = []
 
-    def enviar(self, peticion):
+    def enviar(self, peticion, *, escalado=None):
         self.peticiones.append(peticion)
+        self.escalados.append(escalado)
         if not self.guion:
             raise AssertionError("llamada de más al router")
         return self.guion.pop(0)
+
+    def del_consejo(self) -> list:
+        """Los pedidos del consejo: los que declaran `private` (L13)."""
+        return [p for p in self.peticiones if p.clasificacion == "private"]
 
 
 def debate_completo(toro: str = "El cierre sostiene el argumento alcista.",
@@ -226,7 +251,9 @@ def instalar(monkeypatch, *, guion=None, sentimiento_transporte=None) -> RouterF
 
     El router se inyecta en `_router_por_defecto`, que es lo que el debate usa
     cuando nadie le pasa uno: la ruta de la app no lo pasa, así que ésta es la
-    costura por la que el test evita la red y el LLM sin tocar el ABI.
+    costura por la que el test evita la red y el LLM sin tocar el ABI. Se parchea
+    también el del servicio, que es el que construye el router del consejo sobre
+    la cartera cuando nadie se lo pasa.
     """
     sec = TransporteFalso({
         "company_tickers.json": json.dumps(TICKERS_SEC),
@@ -241,6 +268,7 @@ def instalar(monkeypatch, *, guion=None, sentimiento_transporte=None) -> RouterF
     monkeypatch.setattr(sentimiento, "TransporteHTTP", lambda: twits)
     router = RouterFalso(debate_completo() if guion is None else guion)
     monkeypatch.setattr(d, "_router_por_defecto", lambda: router)
+    monkeypatch.setattr(s, "_router_por_defecto", lambda conn=None: router)
     return router
 
 
@@ -254,6 +282,24 @@ def _analizar(cliente, ticker: str = "AAPL"):
         data={"ticker": ticker},
         follow_redirects=False,
     )
+
+
+def _analizar_con_cartera(cliente, ticker: str = "AAPL", *, escalar: bool = True):
+    """El POST con la casilla de la posición marcada, y la del escalado si se pide."""
+    campos = {"ticker": ticker, "incluir_cartera": "1"}
+    if escalar:
+        campos["escalar"] = "1"
+    return cliente.post(
+        "/modulo/trading/analizar", data=campos, follow_redirects=False
+    )
+
+
+def _informe_con_cartera(cliente, ticker: str = "AAPL", *,
+                         escalar: bool = True) -> str:
+    """Corre el análisis con la cartera incluida y devuelve su HTML."""
+    respuesta = _analizar_con_cartera(cliente, ticker, escalar=escalar)
+    assert respuesta.status_code == 303, respuesta.text
+    return _pantalla(cliente, respuesta.headers["location"].rsplit("=", 1)[1])
 
 
 def _informe(cliente, ticker: str = "AAPL") -> str:
@@ -470,3 +516,161 @@ def test_el_bloque_de_estilos_marca_lo_que_no_tiene_respaldo():
     assert "border-left-color: var(--borde-aviso)" in bloque
     assert "background: var(--tinte-aviso)" in bloque
     assert "border-left: 3px solid var(--borde-aviso)" in bloque
+
+
+# --- La cartera y el escalado: dos decisiones y un aviso ---------------------
+#
+# La posición del usuario es lo único que puede salir del equipo (L13). Por eso
+# hay dos casillas y no una —incluirla es una decisión, mandarla afuera es otra—
+# y por eso el aviso va escrito al lado, antes del botón: no es una nota al pie
+# ni un tooltip, es texto que se lee antes de pulsar.
+
+
+def test_el_formulario_trae_las_dos_casillas_apagadas(cliente):
+    html = _pantalla(cliente)
+
+    assert 'name="incluir_cartera"' in html
+    assert 'name="escalar"' in html
+    assert "Incluir mi posición en este ticker" in html
+    assert "Permitir que salga a Mistral si el modelo local no está" in html
+    # Apagadas por defecto: sin tocar nada, el informe es de sólo datos públicos.
+    casillas = re.findall(r"<input[^>]*type=\"checkbox\"[^>]*>", html)
+    assert len(casillas) == 2, casillas
+    for casilla in casillas:
+        assert "checked" not in casilla, casilla
+
+
+def test_el_aviso_de_la_cartera_se_lee_antes_de_pulsar(cliente):
+    html = _pantalla(cliente)
+
+    inicio = html.index("trading-cartera-aviso")
+    aviso = html[inicio:html.index("</div>", inicio)]
+
+    # Qué sale: la posición, con sus cuatro cifras. No el ticker.
+    for dato in ("cantidad", "coste medio", "valor actual", "peso"):
+        assert dato in aviso, f"el aviso no dice que sale {dato}"
+    assert "No es el ticker" in aviso
+    # A dónde va, y por qué.
+    assert "servidores de Mistral" in aviso
+    assert "no hay un modelo local" in aviso
+    # Que queda registrado, con su modo y la clasificación sobrescrita.
+    for rastro in ("registro", "modo", "clasificación", "escalado"):
+        assert rastro in aviso, f"el aviso no dice que queda {rastro}"
+    # Y va antes del botón, no después.
+    assert inicio < html.index('type="submit"')
+
+
+def test_las_dos_casillas_son_dos_decisiones_distintas(cliente):
+    html = _pantalla(cliente)
+
+    # El texto lo dice con palabras: incluir la posición no es mandarla afuera.
+    assert "dos decisiones distintas" in html
+    # La segunda casilla depende de la primera, y se dice.
+    assert "sólo cuenta si marcás la primera" in html
+
+
+def test_enviar_con_la_cartera_pasa_las_dos_banderas(cliente, monkeypatch):
+    sembrar()
+    instalar(monkeypatch, guion=debate_completo() + [ok(CONSEJO)])
+    modulo = shell._modulo_trading()
+    original = modulo.analizar
+    recibidas: dict = {}
+
+    def espia(ticker, **kw):
+        recibidas["ticker"] = ticker
+        recibidas.update(kw)
+        return original(ticker, **kw)
+
+    monkeypatch.setattr(modulo, "analizar", espia)
+
+    respuesta = _analizar_con_cartera(cliente)
+
+    assert respuesta.status_code == 303, respuesta.text
+    assert recibidas["ticker"] == "AAPL"
+    assert recibidas["incluir_cartera"] is True
+    assert recibidas["escalar"] is True
+
+
+def test_sin_la_cartera_el_escalado_no_se_activa_aunque_llegue_marcado(
+    cliente, monkeypatch
+):
+    sembrar()
+    router = instalar(monkeypatch)
+
+    respuesta = cliente.post(
+        "/modulo/trading/analizar",
+        data={"ticker": "AAPL", "escalar": "1"},
+        follow_redirects=False,
+    )
+
+    assert respuesta.status_code == 303, respuesta.text
+    html = _pantalla(cliente, respuesta.headers["location"].rsplit("=", 1)[1])
+    # El informe dice la verdad: no se pidió la cartera y nada se escaló.
+    assert "no incluida" in html
+    assert "no se pidió" in html
+    # Y la prueba de fondo: no salió ni un pedido `private`.
+    assert router.del_consejo() == []
+    assert router.escalados == [None] * 4
+
+
+def test_un_informe_escalado_dice_que_salio_a_mistral(cliente, monkeypatch):
+    sembrar()
+    # El local no está: el router rechaza el pedido `private` y el reintento
+    # explícito —con su `Escalado`— sale.
+    instalar(monkeypatch, guion=debate_completo() + [rechazo(), ok(CONSEJO)])
+
+    html = _informe_con_cartera(cliente)
+
+    # La insignia de la tarjeta y la cabecera del informe lo dicen con palabras.
+    assert "salió a Mistral" in html
+    assert html.count("salió a Mistral") >= 2
+    assert CONSEJO in html
+    # Sigue sin una línea de JavaScript.
+    assert "<script" not in html.lower()
+
+
+def test_un_consejo_del_modelo_local_no_dice_que_salio(cliente, monkeypatch):
+    sembrar()
+    instalar(monkeypatch, guion=debate_completo() + [ok(CONSEJO, clasificacion="private")])
+
+    html = _informe_con_cartera(cliente)
+
+    assert CONSEJO in html
+    assert "modelo local" in html
+    assert "salió a Mistral" not in html
+
+
+def test_un_informe_sin_cartera_no_pinta_el_consejo(cliente, monkeypatch):
+    sembrar()
+    instalar(monkeypatch)
+
+    html = _informe(cliente)
+
+    # Una tarjeta de consejo vacía se leería como «el modelo no tenía nada que
+    # decir», que es otra cosa: no se pinta.
+    assert "El consejo sobre tu cartera" not in html
+    assert "trading-consejo" not in html
+    assert "modelo local" not in html
+
+
+def test_la_cabecera_del_informe_dice_si_la_cartera_estuvo(cliente, monkeypatch):
+    sembrar()
+    instalar(monkeypatch)
+
+    html = _informe(cliente)
+
+    # Alguien que abre un informe viejo tiene que poder saber si sus posiciones
+    # estaban dentro.
+    assert "<dt>Cartera</dt>" in html
+    assert "no incluida" in html
+    assert "<dt>Escalado</dt>" in html
+    assert "no se pidió" in html
+
+
+def test_el_bloque_de_estilos_apaga_la_segunda_casilla_sin_la_primera():
+    """La dependencia es CSS; el guard de verdad es del servidor."""
+    bloque = _bloque_del_analisis()
+
+    assert ":has(" in bloque
+    assert 'input[name="incluir_cartera"]:not(:checked)' in bloque
+    assert ".trading-casilla-dependiente" in bloque

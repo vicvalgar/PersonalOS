@@ -1503,6 +1503,61 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   color: var(--text-primary);
 }
 
+/* La cartera y el escalado: dos casillas y, entre ellas, el aviso de lo que
+   sale del equipo. El aviso es texto visible al lado de la casilla y va antes
+   del botón: no es una nota al pie ni un tooltip. Lleva el aviso del sistema
+   porque es el único sitio de la pantalla donde el usuario manda datos suyos. */
+.formulario .trading-casilla {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-base);
+  color: var(--text-primary);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.formulario .trading-casilla input {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--accent);
+}
+.trading-cartera-aviso {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--tinte-aviso);
+  border-left: 3px solid var(--borde-aviso);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.trading-cartera-aviso p { margin: 0; }
+.trading-cartera-aviso p + p { margin-top: var(--space-2); }
+.trading-cartera-aviso strong { color: var(--text-primary); }
+.trading-dependencia {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+/* La segunda casilla depende de la primera, sin JavaScript: `:has()` mira el
+   estado del formulario y la apaga mientras la de la cartera esté vacía. Es la
+   señal visual; el guard de verdad está en la ruta, que descarta `escalar` sin
+   `incluir_cartera` — una casilla apagada por CSS se puede marcar con el
+   teclado, y el servidor no puede confiar en el navegador. */
+.formulario:has(input[name="incluir_cartera"]:not(:checked)) .trading-casilla-dependiente {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* La insignia del consejo: el escalado lleva el aviso del sistema y el modelo
+   local se queda en el separador, que es el estado normal. */
+.trading-marca-local {
+  border-color: var(--separator);
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+}
+
 /* Los informes guardados: el ticker es la puerta para reabrirlo y el coste va al
    lado en mono, como en el Lector. */
 .trading-lista { list-style: none; margin: 0; padding: 0; }
