@@ -124,3 +124,40 @@ la entrada, antes de llamar al transporte, y sólo se aceptan `http` y `https`.
 
 Lo encontré leyendo el código, no la revisión: la lente `risk` del commit anterior lo aprobó
 **sin hallazgos**. Vale decirlo: la revisión es una mirada de afuera, no una garantía.
+
+**L11** (T5 entregado, commit `f43fe8d`): cuatro rutas HTML y el endpoint de audio. El
+reproductor es un `<audio>` nativo y todos los controles son formularios que hacen POST y
+redirigen con **303**, porque `guardar` no es idempotente. Un fallo de extracción, un documento
+inexistente, un `?documento=abc` y una velocidad fuera de rango se pintan como mensaje en
+español: ninguno es un 500. El tipo de fuente se elige explícitamente (`url`, `pdf`, `nota`) y
+**no se adivina por la extensión**. 22 tests; 606 en la suite.
+
+La caché de audio va en `data/models/kokoro/cache/<sha256>.wav`, con clave del texto limpio, la
+voz y la velocidad normalizada. Escritura a `.tmp` y `Path.replace`, así nunca se sirve un WAV a
+medio escribir. `Cache-Control: no-store` porque la URL no lleva la velocidad.
+
+Dos desvíos de la letra, ambos justificados: **`base.html` no necesitó cambios** (el nav se
+genera de los módulos registrados, así que el enlace apareció solo; se fijó con un test en vez
+de duplicar la entrada a mano), y **la pantalla sin documento lista los documentos guardados**,
+porque sin eso S4 («retomar donde quedaste») era inalcanzable.
+
+**L12** (T6 cerrada — verificación con material real): no en tests, en la app levantada.
+
+| Fuente | Resultado |
+| --- | --- |
+| Nota real con frontmatter y `[[wiki-link]]` | título «La prueba del lector», primer párrafo limpio, «1 de 2», cero `<script>` |
+| Audio del párrafo 0 | **2,55 s** la primera vez, **12 ms** la segunda (caché), WAV RIFF 6,59 s a 24 kHz |
+| PDF real de dos páginas | 2 párrafos correctos, sin error |
+| `https://es.wikipedia.org/wiki/Obsidiana` | **129 párrafos**, título correcto, sin error |
+
+Riesgos que quedan declarados y no tapados:
+
+- **`autoplay` con sonido lo bloquean los navegadores** sin un gesto del usuario. El primer
+  párrafo puede pedir un clic en play. No se arregla sin JavaScript, y S5 lo prohíbe. El aviso
+  de espera está en la pantalla.
+- **La síntesis es síncrona**: el endpoint es `def`, así que FastAPI lo corre en el threadpool y
+  no bloquea el event loop, pero una petición ocupa un hilo varios segundos la primera vez.
+- **La lista de documentos hace una consulta de estado por documento** (N+1). Irrelevante con
+  pocos; se resuelve con un JOIN si crece.
+- **`python-multipart` no está en `requirements.txt`** y el formulario se lee con `parse_qs` para
+  no depender de él. Si algún día se usa `Form(...)`, hay que declararlo.
