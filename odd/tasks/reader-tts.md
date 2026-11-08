@@ -161,3 +161,23 @@ Riesgos que quedan declarados y no tapados:
   pocos; se resuelve con un JOIN si crece.
 - **`python-multipart` no está en `requirements.txt`** y el formulario se lee con `parse_qs` para
   no depender de él. Si algún día se usa `Form(...)`, hay que declararlo.
+
+**L13** (usuario, alcance): «Este lector será sobre todo de artículos por lo que la 1 sabes.
+Artículos, no papers». El Reader es para **artículos**, no para papers académicos: la
+comprensión de papers sigue siendo el experimento U1 (D11), fuera de este módulo.
+
+**L14** (filtro de ruido, tras L13): `extraer_url` no filtraba nada y leía en voz alta el
+infobox, los encabezados y las referencias. Medido en `es.wikipedia.org/wiki/Obsidiana`: 129
+párrafos, 54 de menos de 60 caracteres, 14 filas de tabla. Tres cambios:
+
+1. `include_tables=False` y `favor_precision=True` en trafilatura: 129 → 86, tablas a cero.
+2. Se descartan las referencias al pie: la flecha de vuelta (`↑`) y la numeración (`1 2 Autor`).
+3. **Una viñeta con prosa se queda sin la viñeta.** La primera versión borraba toda viñeta
+   corta y se llevó puesta la sección «en la cultura popular» entera —63 renglones con
+   Minecraft, Juego de Tronos y Duolingo—: 23 párrafos no era limpio, era mutilado. La regla
+   ahora mira dos cosas: una viñeta **corta y sin punto final** es navegación («Anexo:Tipos de
+   rocas»); una viñeta con prosa es contenido y se lee.
+
+Resultado en el mismo artículo: **129 → 38 párrafos, cero ruido, cultura popular conservada**.
+En `Vidrio`: 132 párrafos, cero ruido; sube respecto de la versión mutilada porque ahora
+conserva las viñetas con contenido. 609 tests.

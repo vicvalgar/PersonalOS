@@ -377,3 +377,82 @@ def test_una_url_que_no_es_http_no_lee_el_disco():
         assert "http" in datos["error"], url
 
     assert llamadas == [], "el transporte no se llama con un esquema que no es http"
+
+
+# --- Lo que no es prosa no se lee en voz alta --------------------------------
+
+def test_la_tabla_de_un_articulo_no_se_lee():
+    """El infobox no es prosa: leerlo en voz alta es ruido, no contenido."""
+    html = b"""<html><body><article>
+      <table>
+        <tr><td>Obsidiana</td><td></td></tr>
+        <tr><td>Categoria</td><td>Mineraloide</td></tr>
+        <tr><td>Dureza</td><td>5-6 Mohs</td></tr>
+      </table>
+      <p>La obsidiana es un vidrio volcanico que se forma al enfriarse la lava muy
+      rapido, tanto que los atomos no alcanzan a ordenarse en cristales.</p>
+      <p>Su color es oscuro, aunque puede variar segun las impurezas que tenga
+      dentro, del verde muy oscuro al claro y hasta el rojizo.</p>
+    </article></body></html>"""
+    datos = service.extraer_url(
+        "https://ejemplo.test/obsidiana", transporte=lambda *a, **k: html)
+
+    assert datos["error"] == ""
+    assert len(datos["parrafos"]) == 2, datos["parrafos"]
+    assert all("|" not in p for p in datos["parrafos"]), datos["parrafos"]
+
+
+def test_las_listas_de_enlaces_no_se_leen():
+    """Las listas de «Anexo:», «Industria lítica» y compañía no son el artículo."""
+    html = b"""<html><body><article>
+      <p>La obsidiana se ha usado desde la prehistoria para fabricar herramientas
+      cortantes, y su comercio movio rutas enteras durante milenios.</p>
+      <ul>
+        <li>Anexo:Tipos de rocas</li>
+        <li>Industria litica</li>
+        <li>Talla litica experimental</li>
+      </ul>
+    </article></body></html>"""
+    datos = service.extraer_url(
+        "https://ejemplo.test/x", transporte=lambda *a, **k: html)
+
+    assert len(datos["parrafos"]) == 1, datos["parrafos"]
+    assert datos["parrafos"][0].startswith("La obsidiana")
+
+
+def test_una_marca_de_referencia_no_se_lee():
+    """La flecha de vuelta de una nota al pie se leería como «flecha arriba»."""
+    datos = service.extraer_url(
+        "https://ejemplo.test/y",
+        transporte=lambda *a, **k: (
+            b"<html><body><article><p>La obsidiana es un vidrio natural de origen "
+            b"volcanico que se rompe con fractura concoidea.</p></article></body></html>"),
+    )
+    assert len(datos["parrafos"]) == 1
+
+    # Y la marca suelta, que trafilatura deja en su propio renglón.
+    assert service._parrafos("Una frase real del articulo.\n\u2191\n- \u2191 Technics. oswaldsmillaudio.com") == [
+        "Una frase real del articulo."
+    ]
+
+
+def test_una_vineta_con_prosa_se_queda_sin_la_vineta():
+    """La sección «en la cultura popular» viene como lista y es contenido.
+
+    Mirar sólo la longitud de la viñeta borraba esa sección entera: 63 renglones
+    del artículo de la obsidiana, con Minecraft y Juego de Tronos dentro.
+    """
+    limpios = service._parrafos(
+        "La obsidiana es un vidrio volcanico.\n"
+        "- En el videojuego Minecraft, la obsidiana es uno de los materiales mas duros.\n"
+        "- Anexo:Tipos de rocas\n"
+        "- En la aplicacion de idiomas Duolingo, es una de las ligas alcanzables.\n"
+        "- \u2191 D Harper. obsidian. Etymology online. 2012-06-17\n"
+        "- 1 2 Obsidian. Mindat.org"
+    )
+
+    assert limpios == [
+        "La obsidiana es un vidrio volcanico.",
+        "En el videojuego Minecraft, la obsidiana es uno de los materiales mas duros.",
+        "En la aplicacion de idiomas Duolingo, es una de las ligas alcanzables.",
+    ]

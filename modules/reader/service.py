@@ -73,6 +73,16 @@ _DOS_DECIMALES = Decimal("0.01")
 ENLACE_OBSIDIAN = re.compile(r"!?\[\[([^\[\]]+)\]\]")
 # Marca de encabezado Markdown: `#`, `##`... y el espacio que la sigue.
 ENCABEZADO = re.compile(r"^#{1,6}\s+")
+# `trafilatura` deja las listas como renglones con viñeta. Una viñeta puede ser
+# dos cosas muy distintas y hay que separarlas: prosa («- En el videojuego
+# Minecraft, la obsidiana es...») o ruido («- Anexo:Tipos de rocas»).
+VINETA = re.compile(r"^[-*•]\s+")
+# Referencia al pie: la flecha de vuelta o la numeración «1 2 Autor...».
+REFERENCIA = re.compile(r"^(?:\u2191|\d+\s+\d+\s)")
+# Un renglón que termina una frase es prosa; uno que no, es una etiqueta.
+FIN_DE_FRASE = re.compile(r"[.!?…:]\s*$")
+# Debajo de esto, una viñeta sin punto final es navegación, no contenido.
+CORTO = 60
 
 # El motor de Kokoro pesa 326 MB y tarda ~1 s en cargar: se carga una vez por
 # proceso y se reutiliza. `None` significa «todavía no».
@@ -135,8 +145,25 @@ def _parrafos(texto: str, titulo: str = "") -> list[str]:
     limpios = []
     for linea in texto.splitlines():
         linea = ENCABEZADO.sub("", linea.strip()).strip()
-        if linea and linea != titulo:
-            limpios.append(linea)
+        if not linea or linea == titulo:
+            continue
+        if linea.startswith("\u2191"):
+            continue
+
+        vineta = VINETA.match(linea)
+        if vineta:
+            resto = linea[vineta.end():].strip()
+            if REFERENCIA.match(resto):
+                continue
+            # Una viñeta corta y sin punto final es una etiqueta de navegación.
+            # Una viñeta con prosa se queda, sin la viñeta: la sección «en la
+            # cultura popular» de un artículo viene así y es contenido de verdad.
+            # Mirar sólo la longitud borraría esa sección entera.
+            if len(resto) < CORTO and not FIN_DE_FRASE.search(resto):
+                continue
+            linea = resto
+
+        limpios.append(linea)
     return limpios
 
 
@@ -202,8 +229,16 @@ def extraer_url(url: str, *, transporte=None, timeout: float = PLAZO) -> dict:
         # `trafilatura` decide qué es artículo y qué es menú, cabecera o pie.
         import trafilatura
 
+        # `favor_precision` y `include_tables=False` no son preferencias: son la
+        # diferencia entre leer un artículo y leer su infobox. En un artículo de
+        # Wikipedia bajan de 129 párrafos a 86, y los de menos de 60 caracteres
+        # de 54 a 11. El resto lo quita `_parrafos`.
         crudo_json = trafilatura.extract(
-            html, output_format="json", with_metadata=True
+            html,
+            output_format="json",
+            with_metadata=True,
+            include_tables=False,
+            favor_precision=True,
         )
     except Exception as exc:  # noqa: BLE001 - una página hostil no rompe la app
         return _vacio(fuente, f"No se pudo extraer el texto: {type(exc).__name__}")
