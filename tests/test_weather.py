@@ -52,7 +52,12 @@ def payload_completo() -> dict:
     dato que falta.
     """
     p = payload_falso()
+    fechas = p["daily"]["time"]
     p["daily"]["precipitation_probability_max"] = [5, 10, 80, 95, 99, 0, 100]
+    p["daily"]["sunrise"] = [f"{f}T07:52" for f in fechas]
+    p["daily"]["sunset"] = [f"{f}T18:14" for f in fechas]
+    p["daily"]["uv_index_max"] = [4.5, 5.2, 3.1, 2.7, 6.4, 1.3, 4.9]
+    p["daily"]["wind_gusts_10m_max"] = [18.0, 22.4, 45.1, 52.6, 70.3, 11.2, 15.8]
     hoy = datetime.now().date()
     manana = hoy + timedelta(days=1)
     p["hourly"] = {
@@ -65,6 +70,9 @@ def payload_completo() -> dict:
         ],
         "temperature_2m": [14.2, 13.8, 13.5, 21.0, 22.4],
         "precipitation_probability": [0, 10, 20, 40, 55],
+        "apparent_temperature": [13.6, 12.9, 12.4, 22.1, 23.8],
+        "relative_humidity_2m": [78, 81, 84, 52, 48],
+        "wind_gusts_10m": [8.4, 9.1, 10.3, 26.5, 28.9],
     }
     return p
 
@@ -89,7 +97,18 @@ def test_la_peticion_pide_la_probabilidad_diaria_y_las_horas():
     assert consulta["hourly"][0].split(",") == [
         "temperature_2m",
         "precipitation_probability",
+        "apparent_temperature",
+        "relative_humidity_2m",
+        "wind_gusts_10m",
     ]
+
+
+def test_la_peticion_pide_sol_uv_y_rachas_del_dia():
+    consulta = parse_qs(urlparse(service._url(37.4, -6.1)).query)
+    diario = consulta["daily"][0].split(",")
+
+    for nombre in ("sunrise", "sunset", "uv_index_max", "wind_gusts_10m_max"):
+        assert nombre in diario, f"falta {nombre} en la petición diaria"
 
 
 # --- Caché -------------------------------------------------------------------
@@ -258,6 +277,94 @@ def test_un_payload_viejo_sin_los_campos_nuevos_sigue_parseando():
     assert dias[4].lluvia_mm == 22.0, "los campos de siempre no cambian"
 
 
+# --- Sol, UV, rachas, sensación, humedad -------------------------------------
+
+def test_el_sol_el_uv_y_las_rachas_del_dia_llegan_a_cada_dia():
+    dias = service.interpretar(payload_completo())
+    fechas = payload_falso()["daily"]["time"]
+
+    assert [d.amanecer for d in dias] == [f"{f}T07:52" for f in fechas]
+    assert [d.atardecer for d in dias] == [f"{f}T18:14" for f in fechas]
+    assert [d.uv_max for d in dias] == [4.5, 5.2, 3.1, 2.7, 6.4, 1.3, 4.9]
+    assert [d.racha_kmh for d in dias] == [18.0, 22.4, 45.1, 52.6, 70.3, 11.2, 15.8]
+    assert dias[4].racha_kmh == 70.3
+    assert dias[4].viento_kmh == 40.2, "la racha no sustituye al viento sostenido"
+
+
+def test_un_sol_un_uv_o_una_racha_nulos_quedan_sin_dato_y_no_corren_los_demas():
+    p = payload_completo()
+    p["daily"]["sunrise"][2] = None
+    p["daily"]["sunset"][2] = None
+    p["daily"]["uv_index_max"][3] = None
+    p["daily"]["wind_gusts_10m_max"][3] = None
+
+    dias = service.interpretar(p)
+
+    assert dias[2].amanecer is None and dias[2].atardecer is None
+    assert dias[2].uv_max == 3.1, "el nulo no corre el valor de al lado"
+    assert dias[3].uv_max is None and dias[3].racha_kmh is None
+    assert dias[4].uv_max == 6.4 and dias[4].racha_kmh == 70.3
+    assert dias[3].amanecer == f"{dias[3].fecha}T07:52"
+
+
+def test_las_horas_traen_sensacion_humedad_y_racha_en_su_sitio():
+    dias = service.interpretar(payload_completo())
+
+    assert [(h.hora, h.sensacion, h.humedad, h.racha_kmh) for h in dias[0].horas] == [
+        (0, 13.6, 78, 8.4),
+        (1, 12.9, 81, 9.1),
+        (2, 12.4, 84, 10.3),
+    ]
+    assert [(h.hora, h.sensacion, h.humedad, h.racha_kmh) for h in dias[1].horas] == [
+        (13, 22.1, 52, 26.5),
+        (14, 23.8, 48, 28.9),
+    ]
+
+
+def test_una_sensacion_una_humedad_o_una_racha_nulas_no_desplazan_las_horas():
+    p = payload_completo()
+    p["hourly"]["apparent_temperature"][0] = None
+    p["hourly"]["relative_humidity_2m"][1] = None
+    p["hourly"]["wind_gusts_10m"][2] = None
+
+    dias = service.interpretar(p)
+
+    assert [(h.hora, h.sensacion, h.humedad, h.racha_kmh) for h in dias[0].horas] == [
+        (0, None, 78, 8.4),
+        (1, 12.9, None, 9.1),
+        (2, 12.4, 84, None),
+    ], "cada hora conserva su sitio: un nulo no corre las demás"
+    assert [(h.temperatura, h.prob_lluvia) for h in dias[0].horas] == [
+        (14.2, 0),
+        (13.8, 10),
+        (13.5, 20),
+    ]
+
+
+def test_una_lista_de_sensacion_mas_corta_no_corre_las_demas_horas():
+    p = payload_completo()
+    p["hourly"]["apparent_temperature"] = [13.6]
+    p["hourly"]["relative_humidity_2m"] = [78]
+
+    dias = service.interpretar(p)
+
+    assert [h.sensacion for h in dias[0].horas] == [13.6, None, None]
+    assert [h.humedad for h in dias[0].horas] == [78, None, None]
+    assert [h.racha_kmh for h in dias[0].horas] == [8.4, 9.1, 10.3]
+
+
+def test_un_payload_viejo_sin_sol_uv_rachas_sensacion_ni_humedad_sigue_parseando():
+    dias = service.interpretar(payload_falso())
+
+    assert len(dias) == 7
+    assert [d.amanecer for d in dias] == [None] * 7, "sin dato, no una cadena vacía"
+    assert [d.atardecer for d in dias] == [None] * 7
+    assert [d.uv_max for d in dias] == [None] * 7, "sin dato, no un cero de UV"
+    assert [d.racha_kmh for d in dias] == [None] * 7, "sin dato, no un cero de racha"
+    assert dias[4].lluvia_mm == 22.0, "los campos de siempre no cambian"
+    assert dias[4].viento_kmh == 40.2
+
+
 def test_los_campos_de_siempre_siguen_igual_con_el_payload_nuevo():
     dias = service.interpretar(payload_completo())
 
@@ -296,6 +403,22 @@ def test_el_modulo_expone_las_horas_y_la_probabilidad_por_dia(conn):
         (0, 14.2, 0),
         (1, 13.8, 10),
         (2, 13.5, 20),
+    ]
+
+
+def test_el_modulo_expone_el_sol_el_uv_las_rachas_y_la_sensacion_por_hora(conn):
+    m = Clima(lambda: nullcontext(conn))
+
+    r = m.prevision(buscador=lambda lat, lon: payload_completo())
+
+    dia = r["dias"][0]
+    assert dia.amanecer == f"{dia.fecha}T07:52"
+    assert dia.atardecer == f"{dia.fecha}T18:14"
+    assert (dia.uv_max, dia.racha_kmh) == (4.5, 18.0)
+    assert [(h.hora, h.sensacion, h.humedad, h.racha_kmh) for h in dia.horas] == [
+        (0, 13.6, 78, 8.4),
+        (1, 12.9, 81, 9.1),
+        (2, 12.4, 84, 10.3),
     ]
 
 

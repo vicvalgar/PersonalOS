@@ -51,13 +51,25 @@ class Clima(ModuloBase):
 
         Cada día es un `service.Dia` con los campos de siempre (`fecha`,
         `dia_semana`, `descripcion`, `llueve`, `t_max`, `t_min`, `lluvia_mm`,
-        `viento_kmh`) más dos nuevos, sin una segunda API al lado:
+        `viento_kmh`) más estos, sin una segunda API al lado:
 
           - `prob_lluvia`: el máximo del día en porcentaje (0–100), o `None`
             cuando Open-Meteo no lo da.
+          - `amanecer` y `atardecer`: la salida y la puesta de sol tal cual
+            las da Open-Meteo, fecha y hora local (`"2026-11-06T07:52"`), o
+            `None` si no hay dato.
+          - `uv_max`: el índice UV máximo del día, o `None`.
+          - `racha_kmh`: la racha máxima del día en km/h, distinta de
+            `viento_kmh` (viento sostenido), o `None`.
           - `horas`: las horas de ese día, en orden, cada una un
-            `service.Hora(hora, temperatura, prob_lluvia)` con `hora` de 0 a
-            23. Vacío si no hay dato horario.
+            `service.Hora(hora, temperatura, prob_lluvia, sensacion, humedad,
+            racha_kmh)` con `hora` de 0 a 23, la sensación térmica en grados,
+            la humedad en porcentaje y la racha de esa hora en km/h. Vacío si
+            no hay dato horario.
+
+        Ningún dato que falte se convierte en cero: es `None`, para que la
+        pantalla distinga «no consta» de «cero UV» o «sin rachas». Una caché
+        anterior a estos campos se lee igual y los deja todos en `None`.
 
         El proveedor entrega un gestor de contexto: el módulo no cierra nada.
         """

@@ -84,14 +84,20 @@ def describir(codigo: int) -> tuple[str, bool]:
 class Hora:
     """Una hora del día, ya en hora local.
 
-    `hora` va de 0 a 23. `temperatura` y `prob_lluvia` son `None` cuando
-    Open-Meteo no da el dato: un nulo no es un cero, y la pantalla necesita
-    distinguir «no consta» de «no llueve».
+    `hora` va de 0 a 23. `temperatura`, `prob_lluvia`, `sensacion`, `humedad`
+    y `racha_kmh` son `None` cuando Open-Meteo no da el dato: un nulo no es un
+    cero, y la pantalla necesita distinguir «no consta» de «no llueve» o de
+    «no hace viento».
     """
 
     hora: int
     temperatura: float | None
     prob_lluvia: int | None
+    # Sensación térmica en grados, humedad en porcentaje (0–100) y racha en
+    # km/h. `None` si falta el dato o si la caché es anterior a pedirlo.
+    sensacion: float | None = None
+    humedad: int | None = None
+    racha_kmh: float | None = None
 
 
 @dataclass(frozen=True)
@@ -107,6 +113,15 @@ class Dia:
     # Máximo del día, 0–100. `None` si Open-Meteo no lo da (o si la caché es
     # anterior a que se pidiera): cero por ciento afirmaría que no llueve.
     prob_lluvia: int | None = None
+    # Salida y puesta de sol tal cual las da Open-Meteo: fecha y hora local,
+    # p. ej. `"2026-11-06T07:52"`. `None` si no hay dato.
+    amanecer: str | None = None
+    atardecer: str | None = None
+    # Índice UV máximo del día. `None`, no 0: cero UV es un valor con sentido.
+    uv_max: float | None = None
+    # Racha máxima del día en km/h, distinta de `viento_kmh`, que es el viento
+    # sostenido. `None`, no 0: sin dato no es «no hay rachas».
+    racha_kmh: float | None = None
     # Las horas de este día, en orden. Vacío si no hay dato horario.
     horas: tuple[Hora, ...] = ()
 
@@ -136,7 +151,11 @@ def _probabilidad(valor) -> int | None:
 
 
 def _temperatura(valor) -> float | None:
-    """Grados, o `None` si no hay dato. Nunca levanta."""
+    """Grados, o `None` si no hay dato. Nunca levanta.
+
+    También sirve para cualquier otro número (UV, rachas): la conversión es la
+    misma y así un valor raro se comporta igual en todos los campos.
+    """
     if valor is None:
         return None
     try:
@@ -145,12 +164,18 @@ def _temperatura(valor) -> float | None:
         return None
 
 
+def _texto(valor) -> str | None:
+    """Una cadena tal cual, o `None` si falta o no es texto. Nunca levanta."""
+    return valor if isinstance(valor, str) and valor else None
+
+
 def _horas(payload: dict) -> dict[str, tuple[Hora, ...]]:
     """Agrupa las horas por fecha: `{"2026-11-06": (Hora(0, ...), ...)}`.
 
-    `time`, `temperature_2m` y `precipitation_probability` son arrays
-    paralelos: se recorren por índice, así que un nulo se queda en su hora y
-    no desplaza a las siguientes. Una marca de tiempo ilegible se salta.
+    `time`, `temperature_2m`, `precipitation_probability`,
+    `apparent_temperature`, `relative_humidity_2m` y `wind_gusts_10m` son
+    arrays paralelos: se recorren por índice, así que un nulo se queda en su
+    hora y no desplaza a las siguientes. Una marca de tiempo ilegible se salta.
     """
     horario = payload.get("hourly")
     if not isinstance(horario, dict):
@@ -158,6 +183,9 @@ def _horas(payload: dict) -> dict[str, tuple[Hora, ...]]:
     tiempos = _lista(horario.get("time"))
     temperaturas = _lista(horario.get("temperature_2m"))
     probabilidades = _lista(horario.get("precipitation_probability"))
+    sensaciones = _lista(horario.get("apparent_temperature"))
+    humedades = _lista(horario.get("relative_humidity_2m"))
+    rachas = _lista(horario.get("wind_gusts_10m"))
 
     por_fecha: dict[str, list[Hora]] = {}
     for i, marca in enumerate(tiempos):
@@ -172,6 +200,11 @@ def _horas(payload: dict) -> dict[str, tuple[Hora, ...]]:
                 hora=dt.hour,
                 temperatura=_temperatura(_en(temperaturas, i)),
                 prob_lluvia=_probabilidad(_en(probabilidades, i)),
+                sensacion=_temperatura(_en(sensaciones, i)),
+                # La humedad es un porcentaje 0–100 igual que la probabilidad:
+                # mismo redondeo y mismo recorte, un solo sitio que lo decide.
+                humedad=_probabilidad(_en(humedades, i)),
+                racha_kmh=_temperatura(_en(rachas, i)),
             )
         )
     return {fecha: tuple(horas) for fecha, horas in por_fecha.items()}
@@ -183,8 +216,10 @@ def _url(lat: float, lon: float) -> str:
         "longitude": f"{lon:.1f}",
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,"
                  "precipitation_sum,precipitation_probability_max,"
-                 "wind_speed_10m_max",
-        "hourly": "temperature_2m,precipitation_probability",
+                 "wind_speed_10m_max,sunrise,sunset,uv_index_max,"
+                 "wind_gusts_10m_max",
+        "hourly": "temperature_2m,precipitation_probability,"
+                  "apparent_temperature,relative_humidity_2m,wind_gusts_10m",
         "timezone": "Europe/Madrid",
         "forecast_days": "7",
     }
@@ -222,6 +257,10 @@ def interpretar(payload: dict) -> list[Dia]:
     diario = payload.get("daily") or {}
     fechas = diario.get("time") or []
     probabilidades = _lista(diario.get("precipitation_probability_max"))
+    amaneceres = _lista(diario.get("sunrise"))
+    atardeceres = _lista(diario.get("sunset"))
+    uv = _lista(diario.get("uv_index_max"))
+    rachas = _lista(diario.get("wind_gusts_10m_max"))
     horas_por_fecha = _horas(payload)
     dias: list[Dia] = []
     for i, fecha in enumerate(fechas):
@@ -241,6 +280,10 @@ def interpretar(payload: dict) -> list[Dia]:
                 lluvia_mm=float(diario.get("precipitation_sum", [0] * len(fechas))[i] or 0),
                 viento_kmh=float(diario.get("wind_speed_10m_max", [0] * len(fechas))[i] or 0),
                 prob_lluvia=_probabilidad(_en(probabilidades, i)),
+                amanecer=_texto(_en(amaneceres, i)),
+                atardecer=_texto(_en(atardeceres, i)),
+                uv_max=_temperatura(_en(uv, i)),
+                racha_kmh=_temperatura(_en(rachas, i)),
                 horas=horas_por_fecha.get(dt.date().isoformat(), ()),
             )
         )
