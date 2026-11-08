@@ -70,6 +70,7 @@ def payload_completo() -> dict:
         ],
         "temperature_2m": [14.2, 13.8, 13.5, 21.0, 22.4],
         "precipitation_probability": [0, 10, 20, 40, 55],
+        "precipitation": [0.0, 0.4, 1.2, 0.0, 2.6],
         "apparent_temperature": [13.6, 12.9, 12.4, 22.1, 23.8],
         "relative_humidity_2m": [78, 81, 84, 52, 48],
         "wind_gusts_10m": [8.4, 9.1, 10.3, 26.5, 28.9],
@@ -97,6 +98,7 @@ def test_la_peticion_pide_la_probabilidad_diaria_y_las_horas():
     assert consulta["hourly"][0].split(",") == [
         "temperature_2m",
         "precipitation_probability",
+        "precipitation",
         "apparent_temperature",
         "relative_humidity_2m",
         "wind_gusts_10m",
@@ -254,6 +256,59 @@ def test_una_hora_sin_tiempo_valido_se_salta_sin_correr_las_demas():
     dias = service.interpretar(p)
 
     assert [(h.hora, h.temperatura) for h in dias[0].horas] == [(0, 14.2), (2, 13.5)]
+
+
+def test_la_peticion_pide_los_milimetros_de_cada_hora():
+    consulta = parse_qs(urlparse(service._url(37.4, -6.1)).query)
+
+    assert "precipitation" in consulta["hourly"][0].split(",")
+
+
+def test_los_milimetros_de_cada_hora_llegan_a_su_hora():
+    dias = service.interpretar(payload_completo())
+
+    assert [(h.hora, h.lluvia_mm) for h in dias[0].horas] == [
+        (0, 0.0),
+        (1, 0.4),
+        (2, 1.2),
+    ]
+    assert [(h.hora, h.lluvia_mm) for h in dias[1].horas] == [(13, 0.0), (14, 2.6)]
+
+
+def test_una_hora_sin_milimetros_queda_sin_dato_y_no_desplaza_las_demas():
+    p = payload_completo()
+    p["hourly"]["precipitation"][1] = None
+
+    dias = service.interpretar(p)
+
+    assert [(h.hora, h.lluvia_mm) for h in dias[0].horas] == [
+        (0, 0.0),
+        (1, None),
+        (2, 1.2),
+    ], "cada hora conserva su sitio: un nulo no corre las demás"
+    assert dias[1].horas[1].lluvia_mm == 2.6, "el nulo no corre el valor de al lado"
+
+
+def test_una_lista_de_milimetros_mas_corta_no_corre_las_demas_horas():
+    p = payload_completo()
+    p["hourly"]["precipitation"] = [0.4]
+
+    dias = service.interpretar(p)
+
+    assert [h.lluvia_mm for h in dias[0].horas] == [0.4, None, None]
+    assert [h.temperatura for h in dias[0].horas] == [14.2, 13.8, 13.5]
+
+
+def test_un_payload_sin_milimetros_por_hora_sigue_parseando():
+    p = payload_completo()
+    del p["hourly"]["precipitation"]
+
+    dias = service.interpretar(p)
+
+    assert [h.lluvia_mm for h in dias[0].horas] == [None, None, None], (
+        "sin dato, no un cero que diría que no llueve"
+    )
+    assert [h.prob_lluvia for h in dias[0].horas] == [0, 10, 20]
 
 
 def test_una_lista_de_horas_mas_corta_que_el_tiempo_no_corre_las_demas():
@@ -415,10 +470,12 @@ def test_el_modulo_expone_el_sol_el_uv_las_rachas_y_la_sensacion_por_hora(conn):
     assert dia.amanecer == f"{dia.fecha}T07:52"
     assert dia.atardecer == f"{dia.fecha}T18:14"
     assert (dia.uv_max, dia.racha_kmh) == (4.5, 18.0)
-    assert [(h.hora, h.sensacion, h.humedad, h.racha_kmh) for h in dia.horas] == [
-        (0, 13.6, 78, 8.4),
-        (1, 12.9, 81, 9.1),
-        (2, 12.4, 84, 10.3),
+    assert [
+        (h.hora, h.sensacion, h.humedad, h.racha_kmh, h.lluvia_mm) for h in dia.horas
+    ] == [
+        (0, 13.6, 78, 8.4, 0.0),
+        (1, 12.9, 81, 9.1, 0.4),
+        (2, 12.4, 84, 10.3, 1.2),
     ]
 
 

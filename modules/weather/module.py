@@ -63,9 +63,10 @@ class Clima(ModuloBase):
             `viento_kmh` (viento sostenido), o `None`.
           - `horas`: las horas de ese día, en orden, cada una un
             `service.Hora(hora, temperatura, prob_lluvia, sensacion, humedad,
-            racha_kmh)` con `hora` de 0 a 23, la sensación térmica en grados,
-            la humedad en porcentaje y la racha de esa hora en km/h. Vacío si
-            no hay dato horario.
+            racha_kmh, lluvia_mm)` con `hora` de 0 a 23, la sensación térmica
+            en grados, la humedad en porcentaje, la racha de esa hora en km/h
+            y los milímetros que caen en esa hora. Vacío si no hay dato
+            horario.
 
         Ningún dato que falte se convierte en cero: es `None`, para que la
         pantalla distinga «no consta» de «cero UV» o «sin rachas». Una caché

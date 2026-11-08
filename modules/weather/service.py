@@ -84,10 +84,10 @@ def describir(codigo: int) -> tuple[str, bool]:
 class Hora:
     """Una hora del día, ya en hora local.
 
-    `hora` va de 0 a 23. `temperatura`, `prob_lluvia`, `sensacion`, `humedad`
-    y `racha_kmh` son `None` cuando Open-Meteo no da el dato: un nulo no es un
-    cero, y la pantalla necesita distinguir «no consta» de «no llueve» o de
-    «no hace viento».
+    `hora` va de 0 a 23. `temperatura`, `prob_lluvia`, `sensacion`, `humedad`,
+    `racha_kmh` y `lluvia_mm` son `None` cuando Open-Meteo no da el dato: un
+    nulo no es un cero, y la pantalla necesita distinguir «no consta» de «no
+    llueve» o de «no hace viento».
     """
 
     hora: int
@@ -98,6 +98,8 @@ class Hora:
     sensacion: float | None = None
     humedad: int | None = None
     racha_kmh: float | None = None
+    # Milímetros que caen en esa hora. `None`, no 0: sin dato no es «no llueve».
+    lluvia_mm: float | None = None
 
 
 @dataclass(frozen=True)
@@ -172,7 +174,7 @@ def _texto(valor) -> str | None:
 def _horas(payload: dict) -> dict[str, tuple[Hora, ...]]:
     """Agrupa las horas por fecha: `{"2026-11-06": (Hora(0, ...), ...)}`.
 
-    `time`, `temperature_2m`, `precipitation_probability`,
+    `time`, `temperature_2m`, `precipitation_probability`, `precipitation`,
     `apparent_temperature`, `relative_humidity_2m` y `wind_gusts_10m` son
     arrays paralelos: se recorren por índice, así que un nulo se queda en su
     hora y no desplaza a las siguientes. Una marca de tiempo ilegible se salta.
@@ -183,6 +185,7 @@ def _horas(payload: dict) -> dict[str, tuple[Hora, ...]]:
     tiempos = _lista(horario.get("time"))
     temperaturas = _lista(horario.get("temperature_2m"))
     probabilidades = _lista(horario.get("precipitation_probability"))
+    lluvias = _lista(horario.get("precipitation"))
     sensaciones = _lista(horario.get("apparent_temperature"))
     humedades = _lista(horario.get("relative_humidity_2m"))
     rachas = _lista(horario.get("wind_gusts_10m"))
@@ -205,6 +208,7 @@ def _horas(payload: dict) -> dict[str, tuple[Hora, ...]]:
                 # mismo redondeo y mismo recorte, un solo sitio que lo decide.
                 humedad=_probabilidad(_en(humedades, i)),
                 racha_kmh=_temperatura(_en(rachas, i)),
+                lluvia_mm=_temperatura(_en(lluvias, i)),
             )
         )
     return {fecha: tuple(horas) for fecha, horas in por_fecha.items()}
@@ -218,7 +222,7 @@ def _url(lat: float, lon: float) -> str:
                  "precipitation_sum,precipitation_probability_max,"
                  "wind_speed_10m_max,sunrise,sunset,uv_index_max,"
                  "wind_gusts_10m_max",
-        "hourly": "temperature_2m,precipitation_probability,"
+        "hourly": "temperature_2m,precipitation_probability,precipitation,"
                   "apparent_temperature,relative_humidity_2m,wind_gusts_10m",
         "timezone": "Europe/Madrid",
         "forecast_days": "7",

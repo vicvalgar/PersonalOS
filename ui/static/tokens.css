@@ -512,12 +512,14 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 }
 .lista-personas li { display: flex; align-items: center; gap: var(--space-2); }
 
-/* --- Clima: tarjetas por día -------------------------------------------------
-   Dirección 03, «Tarjetas por día» (design/clima/). Hoy va en una tarjeta ancha
-   con su escena y los seis días siguientes en tarjetas, cada una con la suya.
-   Las escenas son trazo fino sin relleno: --text-primary para el dibujo y
-   --accent sólo para el sol y las gotas. Reutiliza .card, .vacio y .meta; lo
-   propio es la tarjeta de hoy, la rejilla y el pie de cada tarjeta. */
+/* --- Clima: el día completo ---------------------------------------------------
+   Dirección 05, «El día completo» (design/clima/). Hoy va en la tarjeta ancha de
+   siempre y los seis días siguientes en tarjetas que se abren en su sitio; la
+   abierta ocupa la rejilla entera y se vuelve la vista del día: la franja de 24
+   horas y las seis cifras. Las escenas son trazo fino sin relleno: --text-primary
+   para el dibujo y la paleta del cielo sólo para el sol y las gotas. Reutiliza
+   .card, .vacio y .meta; lo propio es la tarjeta de hoy, la rejilla, la cara, la
+   franja y sus tooltips. */
 
 .hoy {
   display: grid;
@@ -574,63 +576,63 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   align-items: start;
 }
 
-/* Dirección 04, «Detalle del día» (design/clima/): cada día es un <details> y su
-   <summary> es la cara de siempre, así que el día se abre en su sitio, sin
-   JavaScript. La tarjeta de hoy no se abre: ya lo enseña todo. */
+/* Cada día es un <details>: se abre en su sitio, sin JavaScript. Abierto ocupa
+   la rejilla entera y deja de ser tarjeta para volverse la vista del día. La
+   tarjeta de hoy no se abre: ya lo enseña todo. */
 .tarjeta-dia {
-  padding: var(--space-4);
   transition: box-shadow var(--dur-fast) var(--ease-spring);
 }
 .tarjeta-dia:hover { box-shadow: var(--shadow-md); }
-.tarjeta-dia[open] { box-shadow: var(--shadow-md); }
+.tarjeta-dia[open] { grid-column: 1 / -1; box-shadow: var(--shadow-md); }
 
 /* La cara: el marcador nativo se retira y el sitio de «esto se abre» lo ocupa
    la flecha. El <summary> ya es enfocable y hereda el anillo de :focus-visible. */
 .tarjeta-cara {
   display: grid;
   gap: var(--space-3);
+  padding: var(--space-4);
   list-style: none;
   cursor: pointer;
 }
 .tarjeta-cara::-webkit-details-marker { display: none; }
 
-.tarjeta-cabeza {
+.cara-cabeza {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-2);
 }
-.tarjeta-cabeza-fin {
+.cara-cabeza-fin {
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
 }
-.tarjeta-nombre { font-weight: 600; }
-.tarjeta-fecha {
+.cara-nombre { font-weight: 600; }
+.cara-fecha {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--text-tertiary);
 }
 
-.tarjeta-escena { display: flex; align-items: center; justify-content: center; padding: var(--space-2) 0; }
-.tarjeta-escena svg { width: 96px; height: 72px; }
+.cara-escena { display: flex; align-items: center; justify-content: center; padding: var(--space-2) 0; }
+.cara-escena svg { width: 96px; height: 72px; }
 
-.tarjeta-cond { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.cara-cond { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
 
-.tarjeta-pie {
+.cara-pie {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-2);
 }
-.tarjeta-temp {
+.cara-temp {
   font-family: var(--font-mono);
   font-size: var(--text-md);
   font-variant-numeric: tabular-nums;
 }
-.tarjeta-temp .minima { font-size: var(--text-sm); color: var(--text-secondary); }
-.tarjeta-lluvia { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--accent); }
-.tarjeta-lluvia.cero { color: var(--text-tertiary); }
+.cara-temp .min { font-size: var(--text-sm); color: var(--text-secondary); }
+.cara-prob { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--cielo-lluvia); }
+.cara-prob.cero { color: var(--text-tertiary); }
 
 /* Trazo fino, no emoji: apunta abajo cerrada y arriba abierta. La rotación la
    anula la regla global de prefers-reduced-motion (bloque final del archivo). */
@@ -646,32 +648,130 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   transform: rotate(180deg);
 }
 
-/* El detalle: la misma escena, más grande, y las cuatro cifras del día. La
-   separación la hace la línea, no el marco. */
-.tarjeta-detalle {
+/* El día abierto: la escena, el resumen, la franja de 24 horas y las seis
+   cifras. La separación la hace la línea, no el marco. */
+.dia-completo {
   display: grid;
-  gap: var(--space-4);
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
+  gap: var(--space-6);
+  padding: var(--space-6);
   border-top: 1px solid var(--separator);
 }
-.tarjeta-detalle-escena { display: flex; align-items: center; justify-content: center; }
-.tarjeta-detalle-escena svg { width: 144px; height: 108px; }
-/* El trazo se queda en 2,2 px al crecer la escena: el dibujo es el mismo. */
-.tarjeta-detalle-escena svg * { vector-effect: non-scaling-stroke; }
 
-.tarjeta-datos {
+.completo-cabeza {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3) var(--space-4);
-  margin: 0;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: center;
 }
-.tarjeta-datos div { display: grid; gap: var(--space-1); }
-.tarjeta-datos dt { font-size: var(--text-xs); color: var(--text-tertiary); }
-.tarjeta-datos dd {
+/* La caja de la escena es la otra superficie del sistema: la tarjeta es
+   --bg-raised y la caja va en --bg-base. */
+.completo-escena {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: var(--bg-base);
+  border-radius: var(--radius-control);
+}
+.completo-escena svg { width: 160px; height: 120px; }
+/* El trazo se queda en 2,2 px al crecer la escena: el dibujo es el mismo. */
+.completo-escena svg * { vector-effect: non-scaling-stroke; }
+
+.completo-resumen { display: grid; gap: var(--space-1); }
+.completo-cond { margin: 0; font-size: var(--text-lg); font-weight: 600; }
+.completo-temps {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  color: var(--text-secondary);
+}
+.completo-temps strong { color: var(--text-primary); }
+.completo-lluvia {
   margin: 0;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
+  color: var(--cielo-lluvia);
+}
+
+/* --- La franja de 24 horas ---------------------------------------------------
+   Dos capas: el SVG dibuja la curva de temperatura y las barras de probabilidad,
+   y una rejilla HTML de 24 celdas encima lleva el hover y el foco. Sin
+   JavaScript: el tooltip es CSS. La franja es la otra superficie de la tarjeta,
+   --bg-base, para que la caja se lea sobre --bg-raised. */
+.franja {
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  background: var(--bg-base);
+  border-radius: var(--radius-control);
+}
+.franja-titulo {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+.franja-grafico { position: relative; }
+.franja-grafico svg { width: 100%; height: auto; display: block; }
+
+.franja-horas {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+}
+.franja-hora { position: relative; border-radius: var(--radius-control); }
+.franja-hora:hover { background: var(--separator); }
+.franja-hora:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* El tooltip se queda dentro de los límites de la franja: pegado arriba y con la
+   primera y la última celda ancladas a su borde. Así la tarjeta puede seguir
+   recortando (overflow: hidden) sin cortar ningún tooltip.
+   El par es --text-primary de fondo y --bg-base de texto: 16,56:1 en claro y
+   17,55:1 en oscuro, muy por encima del 4,5:1 de AA. */
+.franja-tooltip {
+  position: absolute;
+  top: var(--space-1);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--text-primary);
+  color: var(--bg-base);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur-fast) var(--ease-spring),
+              visibility var(--dur-fast) var(--ease-spring);
+  pointer-events: none;
+}
+.franja-hora:hover .franja-tooltip,
+.franja-hora:focus-visible .franja-tooltip { opacity: 1; visibility: visible; }
+.franja-hora:first-child .franja-tooltip { left: 0; transform: none; }
+.franja-hora:last-child .franja-tooltip { left: auto; right: 0; transform: none; }
+
+/* Las seis cifras del día. */
+.datos-dia {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--separator);
+}
+.datos-dia div { display: grid; gap: var(--space-1); }
+.datos-dia dt {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.datos-dia dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
   font-variant-numeric: tabular-nums;
 }
 
@@ -679,6 +779,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   .hoy { grid-template-columns: minmax(0, 1fr); }
   .hoy-escena { border-left: 0; border-top: 1px solid var(--separator); }
   .rejilla-dias { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .completo-cabeza { grid-template-columns: minmax(0, 1fr); }
+  .datos-dia { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* --- Cartera: composición por peso -------------------------------------------

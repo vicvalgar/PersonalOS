@@ -3,16 +3,20 @@
 
 {% block contenido %}
 {% if datos and datos.dias %}
-{#- Dirección 03, «Tarjetas por día» (design/clima/): hoy en una tarjeta ancha
-    con su escena y los seis días siguientes en tarjetas, cada una con la suya.
+{#- Dirección 05, «El día completo» (design/clima/05-dia-completo.html): hoy en
+    la tarjeta ancha de siempre y los seis días siguientes en tarjetas que se
+    abren en su sitio. La abierta ocupa la rejilla entera y se vuelve la vista
+    del día: la franja de 24 horas —curva de temperatura y barras de
+    probabilidad— y las seis cifras.
     Las escenas son trazo fino sin relleno: --text-primary para las nubes y
     demás formas, y la paleta del cielo sólo como acento del dibujo —--cielo-sol
     en el sol, --cielo-lluvia en las gotas, --cielo-nieve en los copos—. Sin
-    imágenes, sin fuentes externas, sin rellenos ni brillos. -#}
+    imágenes, sin fuentes externas, sin rellenos ni brillos.
+    Ningún dato que falte se convierte en cero: es una raya. -#}
 {% set MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] %}
 {% set MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
                        'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'] %}
-{#- La nube de la dirección 03, en una caja de 96×72 y centrada con translate. -#}
+{#- La nube de la dirección 05, en una caja de 96×72 y centrada con translate. -#}
 {% set NUBE = 'M20 50c-6 0-10-4-10-9s4-9 10-9c1.5-6 7-10 13-10 7.5 0 13.5 5.2 14.8 12.5 6 .5 10 5 10 10.5 0 6-5 10-11 10H20z' %}
 {% set hoy = datos.dias[0] %}
 
@@ -20,10 +24,31 @@
 {{ fecha[8:10]|int }} {{ MESES[fecha[5:7]|int - 1] }}
 {%- endmacro %}
 
-{#- Los milímetros del detalle: el cero se enseña como 0, no se esconde. La cara
-    de la tarjeta sigue con su raya, que ahí el cero no aporta. -#}
+{#- Un número con un decimal y coma decimal: 1.2 se lee «1,2». -#}
+{% macro decimal(valor) -%}
+{{ '%.1f'|format(valor)|replace('.', ',') }}
+{%- endmacro %}
+
+{#- Los milímetros del día: el cero se enseña como 0, no se esconde, y sin dato
+    hay una raya. Nunca un cero que afirmaría que no llueve. -#}
 {% macro mm(valor) -%}
-{% if valor == 0 %}0{% else %}{{ valor|round(1) }}{% endif %}
+{% if valor is none %}—{% elif valor == 0 %}0 mm{% else %}{{ decimal(valor) }} mm{% endif %}
+{%- endmacro %}
+
+{% macro porcentaje(valor) -%}
+{% if valor is none %}—{% else %}{{ valor }}%{% endif %}
+{%- endmacro %}
+
+{#- La salida o la puesta del sol llega como fecha y hora local
+    (`2026-11-06T07:52`); la pantalla enseña sólo la hora. -#}
+{% macro hora_solar(valor) -%}
+{% if valor and valor|length >= 16 %}{{ valor[11:16] }}{% else %}—{% endif %}
+{%- endmacro %}
+
+{#- El mínimo y el máximo de las horas que traen el dato. Una sola cifra
+    representativa sería inventarse la que no consta. -#}
+{% macro rango(horas, campo, unidad) -%}
+{% set valores = [] %}{% for h in horas %}{% if h[campo] is not none %}{% set _ = valores.append(h[campo]) %}{% endif %}{% endfor %}{% if valores %}{{ valores|min|round|int }}–{{ valores|max|round|int }}{{ unidad }}{% else %}—{% endif %}
 {%- endmacro %}
 
 {#- Una escena por condición. `anunciada` sólo en la tarjeta de hoy: en las
@@ -109,50 +134,125 @@
 </svg>
 {%- endmacro %}
 
+{#- El texto del tooltip y de la etiqueta de la celda: la hora, su probabilidad
+    y sus milímetros. Sin dato, una raya; nunca un cero. -#}
+{% macro etiqueta_hora(numero, h) -%}
+{{ numero }} h · {% if h and h.prob_lluvia is not none %}{{ h.prob_lluvia }} %{% else %}—{% endif %} · {% if h and h.lluvia_mm is not none %}{{ decimal(h.lluvia_mm) }} mm{% else %}—{% endif %}
+{%- endmacro %}
+
+{#- La franja de 24 horas. Dos capas: el SVG dibuja la curva y las barras, y una
+    rejilla HTML de 24 celdas encima lleva el hover y el foco. Sin JavaScript: el
+    tooltip es CSS. El SVG se oculta a los lectores de pantalla porque cada celda
+    ya lleva el dato en su aria-label.
+    La escala se calcula aquí, en la plantilla: la temperatura entre 20 y 110 de
+    alto y las barras sobre la línea de 180, con la hora i en x = 15 + 30·i. -#}
+{% macro franja(d) -%}
+{% set por_hora = {} %}
+{% for h in d.horas %}{% set _ = por_hora.update({h.hora: h}) %}{% endfor %}
+{% set temperaturas = [] %}
+{% for h in d.horas %}{% if h.temperatura is not none %}{% set _ = temperaturas.append(h.temperatura) %}{% endif %}{% endfor %}
+{% set t_alta = temperaturas|max if temperaturas else 0 %}
+{% set t_baja = temperaturas|min if temperaturas else 0 %}
+{#- La curva se corta donde falta la hora: una línea que cruza el hueco
+    afirmaría una temperatura que no consta. -#}
+{% set trazo = namespace(actual=[], tramos=[]) %}
+{% for i in range(24) %}
+{% set h = por_hora.get(i) %}
+{% if h and h.temperatura is not none %}
+{% set y = 110 - ((h.temperatura - t_baja) / (t_alta - t_baja) * 90) if t_alta > t_baja else 65 %}
+{% set trazo.actual = trazo.actual + ['%.1f,%.1f'|format(15 + i * 30, y)] %}
+{% elif trazo.actual %}
+{% set trazo.tramos = trazo.tramos + [trazo.actual] %}
+{% set trazo.actual = [] %}
+{% endif %}
+{% endfor %}
+{% if trazo.actual %}{% set trazo.tramos = trazo.tramos + [trazo.actual] %}{% endif %}
+<div class="franja">
+  <p class="franja-titulo">Hora a hora · temperatura y probabilidad de lluvia</p>
+  <div class="franja-grafico">
+    <svg viewBox="0 0 720 190" aria-hidden="true" focusable="false">
+      {%- for puntos in trazo.tramos %}
+      <polyline points="{{ puntos|join(' ') }}" fill="none" stroke="var(--cielo-sol)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+      {%- endfor %}
+      <g fill="var(--cielo-lluvia)" opacity="0.85">
+        {%- for i in range(24) %}
+        {%- set h = por_hora.get(i) %}
+        {%- if h and h.prob_lluvia is not none %}
+        {%- set alto = [2, h.prob_lluvia * 48 / 100]|max %}
+        <rect x="{{ 6 + i * 30 }}" y="{{ 180 - alto }}" width="18" height="{{ alto }}" rx="2"/>
+        {%- endif %}
+        {%- endfor %}
+      </g>
+      <g fill="var(--text-tertiary)" font-family="var(--font-mono)" font-size="11">
+        {%- for i in range(0, 24, 3) %}
+        <text x="{{ 11 + i * 30 }}" y="188">{{ i }}</text>
+        {%- endfor %}
+      </g>
+    </svg>
+    <div class="franja-horas">
+      {%- for i in range(24) %}
+      {%- set h = por_hora.get(i) %}
+      <div class="franja-hora" tabindex="0" aria-label="{{ etiqueta_hora(i, h) }}"><span class="franja-tooltip" aria-hidden="true">{{ etiqueta_hora(i, h) }}</span></div>
+      {%- endfor %}
+    </div>
+  </div>
+</div>
+{%- endmacro %}
+
 <p class="etiqueta">{{ datos.lugar }}</p>
 <h1>Clima</h1>
-<p class="sub">Siete días, cada uno con su escena.</p>
+<p class="sub">Siete días. Abrí uno para ver sus horas.</p>
 
 <div class="card hoy">
   <div class="hoy-datos">
     <p class="etiqueta">Hoy · {{ hoy.dia_semana }} {{ hoy.fecha[8:10]|int }} de {{ MESES_LARGOS[hoy.fecha[5:7]|int - 1] }}</p>
     <p class="hoy-grados">{{ hoy.t_max|round|int }}<span class="unidad">°</span></p>
     <p class="hoy-cond">{{ hoy.descripcion }}</p>
-    <p class="hoy-meta">mín {{ hoy.t_min|round|int }}° · viento {{ hoy.viento_kmh|round|int }} km/h{% if hoy.lluvia_mm > 0 %} · lluvia {{ hoy.lluvia_mm|round(1) }} mm{% endif %}</p>
+    <p class="hoy-meta">mín {{ hoy.t_min|round|int }}° · viento {{ hoy.viento_kmh|round|int }} km/h · lluvia {{ porcentaje(hoy.prob_lluvia) }}</p>
   </div>
   <div class="hoy-escena">{{ escena(hoy.descripcion, true) }}</div>
 </div>
 
-{#- Dirección 04, «Detalle del día»: cada día es un <details> y su <summary> es
-    la cara de siempre, así que el día se abre en su sitio, sin JavaScript y sin
-    salir de la pantalla. Dentro va la misma escena, más grande, y las cuatro
-    cifras del día. La tarjeta de hoy no se abre: ya lo enseña todo. -#}
+{#- Cada día es un <details> y su <summary> es la cara: el día se abre en su
+    sitio, sin JavaScript y sin salir de la pantalla. Abierto ocupa la rejilla
+    entera y enseña la vista del día. La tarjeta de hoy no se abre: ya lo enseña
+    todo. -#}
 <div class="rejilla-dias">
   {% for d in datos.dias[1:] %}
   <details class="card tarjeta-dia">
     <summary class="tarjeta-cara">
-      <span class="tarjeta-cabeza">
-        <span class="tarjeta-nombre">{{ d.dia_semana|capitalize }}</span>
-        <span class="tarjeta-cabeza-fin">
-          <span class="tarjeta-fecha">{{ fecha_corta(d.fecha) }}</span>
+      <span class="cara-cabeza">
+        <span class="cara-nombre">{{ d.dia_semana|capitalize }}</span>
+        <span class="cara-cabeza-fin">
+          <span class="cara-fecha">{{ fecha_corta(d.fecha) }}</span>
           {#- Trazo fino, no emoji: abajo cuando está cerrada, arriba cuando abre. -#}
           <span class="tarjeta-flecha" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></span>
         </span>
       </span>
-      <span class="tarjeta-escena">{{ escena(d.descripcion) }}</span>
-      <span class="tarjeta-cond">{{ d.descripcion }}</span>
-      <span class="tarjeta-pie">
-        <span class="tarjeta-temp">{{ d.t_max|round|int }}° <span class="minima">{{ d.t_min|round|int }}°</span></span>
-        {% if d.lluvia_mm > 0 %}<span class="tarjeta-lluvia">{{ d.lluvia_mm|round(1) }} mm</span>{% else %}<span class="tarjeta-lluvia cero">—</span>{% endif %}
+      <span class="cara-escena">{{ escena(d.descripcion) }}</span>
+      <span class="cara-cond">{{ d.descripcion }}</span>
+      <span class="cara-pie">
+        <span class="cara-temp">{{ d.t_max|round|int }}° <span class="min">{{ d.t_min|round|int }}°</span></span>
+        {% if d.prob_lluvia is none %}<span class="cara-prob cero">—</span>{% else %}<span class="cara-prob">{{ d.prob_lluvia }}%</span>{% endif %}
       </span>
     </summary>
-    <div class="tarjeta-detalle">
-      <div class="tarjeta-detalle-escena">{{ escena(d.descripcion) }}</div>
-      <dl class="tarjeta-datos">
-        <div><dt>Máxima</dt><dd>{{ d.t_max|round|int }}°</dd></div>
-        <div><dt>Mínima</dt><dd>{{ d.t_min|round|int }}°</dd></div>
-        <div><dt>Lluvia</dt><dd>{{ mm(d.lluvia_mm) }} mm</dd></div>
-        <div><dt>Viento</dt><dd>{{ d.viento_kmh|round|int }} km/h</dd></div>
+    <div class="dia-completo">
+      <div class="completo-cabeza">
+        <div class="completo-escena">{{ escena(d.descripcion) }}</div>
+        <div class="completo-resumen">
+          <p class="completo-cond">{{ d.descripcion }}</p>
+          <p class="completo-temps"><strong>{{ d.t_max|round|int }}°</strong> máx · {{ d.t_min|round|int }}° mín</p>
+          <p class="completo-lluvia">{{ porcentaje(d.prob_lluvia) }} de probabilidad · {{ mm(d.lluvia_mm) }}</p>
+        </div>
+      </div>
+      {{ franja(d) }}
+      <dl class="datos-dia">
+        <div><dt>Amanecer</dt><dd>{{ hora_solar(d.amanecer) }}</dd></div>
+        <div><dt>Atardecer</dt><dd>{{ hora_solar(d.atardecer) }}</dd></div>
+        <div><dt>Sensación</dt><dd>{{ rango(d.horas, 'sensacion', '°') }}</dd></div>
+        <div><dt>Humedad</dt><dd>{{ rango(d.horas, 'humedad', '%') }}</dd></div>
+        <div><dt>Ráfaga</dt><dd>{% if d.racha_kmh is none %}—{% else %}{{ d.racha_kmh|round|int }} km/h{% endif %}</dd></div>
+        <div><dt>UV máx</dt><dd>{% if d.uv_max is none %}—{% else %}{{ decimal(d.uv_max) }}{% endif %}</dd></div>
       </dl>
     </div>
   </details>

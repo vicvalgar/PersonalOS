@@ -1,8 +1,11 @@
-"""UI web de Clima: la pantalla de tarjetas por día.
+"""UI web de Clima: el día completo, con la franja de 24 horas.
 
-Dirección 03, «Tarjetas por día» (`design/clima/03-tarjetas-por-dia.html`): hoy
-en una tarjeta ancha con su escena y los seis días siguientes en tarjetas, cada
-una con la suya.
+Dirección 05, «El día completo» (`design/clima/05-dia-completo.html`): hoy en
+una tarjeta ancha y los seis días siguientes en tarjetas que se abren en su
+sitio. La tarjeta abierta ocupa la rejilla entera y se vuelve la vista del día:
+la franja de 24 horas —curva de temperatura y barras de probabilidad— y las
+seis cifras. La franja lleva encima una rejilla de celdas enfocables cuyo
+tooltip, sin JavaScript, dice la hora, la probabilidad y los milímetros.
 
 La base es de mentira: `VICTORIA_DATA_DIR` apunta a un directorio temporal antes
 de importar `app`, así que `data/victoria.db` no se toca nunca. La previsión se
@@ -14,6 +17,7 @@ import os
 import re
 import shutil
 import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -27,8 +31,26 @@ from core import db, router as rt  # noqa: E402
 from modules import registry  # noqa: E402
 from modules.weather import service as clima  # noqa: E402
 
+# Las 24 horas del sábado 7: la única hora con lluvia clara es la 15, que es la
+# que el test abre en su tooltip. El domingo 8 solo trae dos horas y las dos sin
+# dato de lluvia, para que la raya tenga algo que demostrar.
+TEMPERATURAS = [13.0, 12.6, 12.2, 11.9, 11.6, 11.4, 11.8, 12.6, 13.9, 15.4,
+                16.8, 18.0, 19.1, 19.8, 20.2, 20.0, 19.4, 18.6, 17.7, 16.9,
+                16.1, 15.4, 14.6, 13.9]
+PROBABILIDADES = [0, 0, 0, 0, 5, 5, 10, 10, 20, 30,
+                  40, 55, 70, 75, 78, 80, 70, 55, 40, 30,
+                  20, 10, 5, 0]
+PRECIPITACIONES = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                   0.2, 0.4, 0.8, 1.0, 1.1, 1.2, 0.9, 0.6, 0.3, 0.1,
+                   0.0, 0.0, 0.0, 0.0]
+SENSACIONES = [round(t - 1.2, 1) for t in TEMPERATURAS]
+HUMEDADES = [88 - hora for hora in range(24)]
+RACHAS = [round(8 + hora * 1.5, 1) for hora in range(24)]
+
 # Previsión de mentira con fechas fijas: viernes 6 de noviembre y los seis días
 # siguientes. Los códigos WMO cubren las escenas que la pantalla sabe dibujar.
+# El jueves 12 no trae sol, UV, racha ni probabilidad: es el día que demuestra
+# que sin dato la pantalla dice una raya y nunca un cero.
 PAYLOAD = {
     "daily": {
         "time": [f"2026-11-{dia:02d}" for dia in range(6, 13)],
@@ -36,8 +58,23 @@ PAYLOAD = {
         "temperature_2m_max": [24.4, 25.1, 19.8, 18.2, 17.0, 20.5, 23.3],
         "temperature_2m_min": [12.1, 13.0, 11.4, 10.9, 9.8, 11.2, 12.6],
         "precipitation_sum": [0.0, 0.0, 4.2, 11.6, 22.0, 0.0, 0.0],
+        "precipitation_probability_max": [5, 10, 80, 95, 99, 0, None],
         "wind_speed_10m_max": [12.0, 15.5, 28.3, 31.0, 40.2, 8.0, 10.4],
-    }
+        "sunrise": [f"2026-11-{dia:02d}T07:52" for dia in range(6, 12)] + [None],
+        "sunset": [f"2026-11-{dia:02d}T18:14" for dia in range(6, 12)] + [None],
+        "uv_index_max": [4.5, 5.2, 3.1, 2.7, 6.4, 1.3, None],
+        "wind_gusts_10m_max": [18.0, 22.4, 45.1, 52.6, 70.3, 11.2, None],
+    },
+    "hourly": {
+        "time": [f"2026-11-07T{hora:02d}:00" for hora in range(24)]
+                + ["2026-11-08T00:00", "2026-11-08T01:00"],
+        "temperature_2m": TEMPERATURAS + [14.0, 13.6],
+        "precipitation_probability": PROBABILIDADES + [None, None],
+        "precipitation": PRECIPITACIONES + [None, None],
+        "apparent_temperature": SENSACIONES + [13.0, 12.6],
+        "relative_humidity_2m": HUMEDADES + [80, 82],
+        "wind_gusts_10m": RACHAS + [9.0, 9.5],
+    },
 }
 
 
@@ -99,6 +136,25 @@ def _detalle(tarjeta: str) -> str:
     encontrado = re.search(r"</summary>(.*)</details>", tarjeta, re.S)
     assert encontrado, "la tarjeta no tiene detalle"
     return encontrado.group(1)
+
+
+def _celdas(trozo: str) -> list[str]:
+    """Las celdas de la franja: una por hora, encima del dibujo."""
+    return re.findall(r'<div class="franja-hora(?: [^"]*)?"[^>]*>.*?</div>', trozo, re.S)
+
+
+def _etiqueta(celda: str) -> str:
+    """El texto que la celda lleva en su aria-label y en su tooltip."""
+    encontrado = re.search(r'aria-label="([^"]*)"', celda)
+    assert encontrado, "la celda de la hora no tiene etiqueta"
+    return encontrado.group(1)
+
+
+def _cifra(trozo: str, nombre: str) -> str:
+    """Una de las seis cifras del día abierto, por su nombre."""
+    encontrado = re.search(rf"<dt>{nombre}</dt>\s*<dd>(.*?)</dd>", trozo, re.S)
+    assert encontrado, f"el día abierto no enseña «{nombre}»"
+    return encontrado.group(1).strip()
 
 
 def _grados(hoy: str) -> str:
@@ -197,17 +253,27 @@ def test_solo_el_sol_y_la_lluvia_llevan_color_y_la_nube_sigue_en_tinta(cliente):
     assert "--cielo-sol" not in lluvia, "un día de lluvia no lleva sol"
 
 
-def test_la_lluvia_solo_se_ve_cuando_es_mayor_que_cero(cliente):
+def test_la_cara_dice_la_probabilidad_de_su_dia_o_una_raya(cliente):
     _sembrar()
 
     rejilla = _rejilla(_pagina(cliente))
     tarjetas = _tarjetas(rejilla)
 
-    assert "4.2 mm" in tarjetas[1], "el día de llovizna enseña sus milímetros"
-    assert "11.6 mm" in tarjetas[2]
-    assert "0.0 mm" not in rejilla, "un día sin lluvia no enseña un cero"
-    assert 'class="tarjeta-lluvia cero"' in tarjetas[0]
-    assert "—" in tarjetas[0], "sin lluvia, la casilla dice que no llueve"
+    assert 'class="cara-prob">10%</span>' in tarjetas[0], (
+        "la cara lleva la probabilidad de su día, no la de otro"
+    )
+    assert 'class="cara-prob">80%</span>' in tarjetas[1]
+    assert 'class="cara-prob">0%</span>' in tarjetas[4], (
+        "un cero medido es un cero, no una raya"
+    )
+    assert 'class="cara-prob cero"' in tarjetas[5], "sin dato, la raya"
+    assert "—" in tarjetas[5], "sin dato la cara dice que no consta"
+
+    caras = re.findall(r"<summary.*?</summary>", rejilla, re.S)
+    assert len(caras) == 6
+    assert all(" mm" not in cara for cara in caras), (
+        "la cara lleva la probabilidad; los milímetros los lleva el detalle"
+    )
 
 
 # --- Abrir un día en su sitio ------------------------------------------------
@@ -234,23 +300,112 @@ def test_cada_dia_se_abre_en_su_sitio_con_su_nombre_en_la_cara_y_su_detalle(clie
     assert re.search(r"<summary[^>]*>.*?Jueves.*?</summary>", tarjetas[5], re.S)
 
 
-def test_el_detalle_de_cada_dia_lleva_su_viento_y_su_lluvia(cliente):
+def test_el_detalle_de_cada_dia_lleva_su_lluvia_su_probabilidad_y_su_racha(cliente):
     _sembrar()
 
     tarjetas = _tarjetas(_rejilla(_pagina(cliente)))
 
     sabado = _detalle(tarjetas[0])
-    assert "16 km/h" in sabado, "el viento del sábado, que es el de su día"
-    assert "0 mm" in sabado, "sin lluvia el detalle dice 0, no lo esconde"
+    assert "10% de probabilidad · 0 mm" in sabado, (
+        "sin lluvia el detalle dice 0, no lo esconde"
+    )
     assert "25°" in sabado and "13°" in sabado, "la máxima y la mínima de su día"
+    assert _cifra(sabado, "Ráfaga") == "22 km/h", "la racha del sábado, la de su día"
 
     domingo = _detalle(tarjetas[1])
-    assert "28 km/h" in domingo
-    assert "4.2 mm" in domingo
+    assert "80% de probabilidad · 4,2 mm" in domingo
+    assert _cifra(domingo, "Ráfaga") == "45 km/h"
 
     jueves = _detalle(tarjetas[5])
-    assert "10 km/h" in jueves, "cada detalle lleva el viento de su día"
-    assert "0 mm" in jueves
+    assert "— de probabilidad · 0 mm" in jueves, "sin dato no se inventa un porcentaje"
+    assert _cifra(jueves, "Ráfaga") == "—"
+
+
+# --- El día abierto: la franja de 24 horas y sus seis cifras -----------------
+
+
+def test_el_dia_abierto_lleva_la_franja_de_24_horas_interactivas(cliente):
+    _sembrar()
+
+    tarjetas = _tarjetas(_rejilla(_pagina(cliente)))
+
+    for tarjeta in tarjetas:
+        celdas = _celdas(_detalle(tarjeta))
+        assert len(celdas) == 24, (
+            "una celda por hora, también en el día que no trae horas"
+        )
+        assert all('tabindex="0"' in celda for celda in celdas), (
+            "cada hora se alcanza con el tabulador"
+        )
+        assert all("franja-tooltip" in celda for celda in celdas), (
+            "cada hora lleva su tooltip"
+        )
+
+
+def test_cada_hora_lleva_su_medida_y_su_probabilidad_en_la_etiqueta(cliente):
+    _sembrar()
+
+    sabado = _detalle(_tarjetas(_rejilla(_pagina(cliente)))[0])
+    celdas = _celdas(sabado)
+
+    assert _etiqueta(celdas[15]) == "15 h · 80 % · 1,2 mm", (
+        "la hora, su probabilidad y sus milímetros, en ese orden"
+    )
+    assert "15 h · 80 % · 1,2 mm" in celdas[15], (
+        "el tooltip dice lo mismo que la etiqueta: quien no lo ve no pierde el dato"
+    )
+    assert _etiqueta(celdas[0]) == "0 h · 0 % · 0,0 mm", (
+        "un cero medido es un cero, no una raya"
+    )
+    assert _etiqueta(celdas[9]) == "9 h · 30 % · 0,0 mm"
+
+
+def test_una_hora_sin_dato_dice_raya_y_nunca_none(cliente):
+    _sembrar()
+
+    domingo = _detalle(_tarjetas(_rejilla(_pagina(cliente)))[1])
+    celdas = _celdas(domingo)
+
+    assert _etiqueta(celdas[0]) == "0 h · — · —", "sin dato no es cero milímetros"
+    assert _etiqueta(celdas[1]) == "1 h · — · —"
+    assert _etiqueta(celdas[2]) == "2 h · — · —", "la hora sin dato sigue en su sitio"
+    assert "None" not in domingo, "la pantalla no enseña el None de Python"
+    assert "0 mm" not in domingo, "sin dato no se inventa un cero"
+
+
+def test_el_dia_abierto_lleva_sus_seis_cifras(cliente):
+    _sembrar()
+
+    sabado = _detalle(_tarjetas(_rejilla(_pagina(cliente)))[0])
+
+    assert _cifra(sabado, "Amanecer") == "07:52", "la hora del sol, sin la fecha ISO"
+    assert _cifra(sabado, "Atardecer") == "18:14"
+    assert "T07:52" not in sabado, "la fecha de la salida del sol no se enseña"
+    assert _cifra(sabado, "Sensación") == "10–19°", (
+        "la sensación va de mínimo a máximo de las horas, no en un número inventado"
+    )
+    assert _cifra(sabado, "Humedad") == "65–88%"
+    assert _cifra(sabado, "Ráfaga") == "22 km/h"
+    assert _cifra(sabado, "UV máx") == "5,2"
+
+
+def test_un_dia_sin_sol_sin_uv_y_sin_racha_ensena_rayas(cliente):
+    _sembrar()
+
+    jueves = _detalle(_tarjetas(_rejilla(_pagina(cliente)))[5])
+
+    for nombre in ("Amanecer", "Atardecer", "Sensación", "Humedad", "Ráfaga", "UV máx"):
+        assert _cifra(jueves, nombre) == "—", f"sin dato, «{nombre}» es una raya"
+
+
+def test_el_tooltip_se_abre_con_css_y_el_movimiento_reducido_lo_cubre():
+    css = (Path(__file__).resolve().parents[1] / "ui" / "static" / "tokens.css").read_text(
+        encoding="utf-8"
+    )
+
+    assert ".franja-hora:hover .franja-tooltip" in css, "el ratón abre el tooltip"
+    assert ".franja-hora:focus-visible .franja-tooltip" in css, "el tabulador también"
+    assert "prefers-reduced-motion: reduce" in css, "sin movimiento si se pide"
 
 
 def test_el_hoy_no_se_abre_porque_ya_enseña_lo_mismo(cliente):

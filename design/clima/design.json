@@ -29,6 +29,13 @@
       "tradeoff": "El día se abre en su sitio, con su escena más grande y sus cuatro cifras; la rejilla se recompone al abrirlo y el detalle repite números que ya estaban en la cara",
       "width": 1440,
       "height": 1100
+    },
+    {
+      "file": "05-dia-completo.html",
+      "title": "El día completo",
+      "tradeoff": "La tarjeta abierta ocupa las tres columnas y se vuelve la vista del día, con franja de 24 horas y seis datos; la rejilla se recompone al abrir y la franja necesita ancho en móvil",
+      "width": 1440,
+      "height": 1300
     }
   ]
 }
