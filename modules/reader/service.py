@@ -1,6 +1,6 @@
 """Lector en voz alta: sacar el texto de un artículo, un PDF o una nota, y leerlo.
 
-Decisiones que no son de estilo (specs S2 y S3 de `odd/tasks/reader-tts.md`):
+Decisiones que no son de estilo (specs S2, S3 y S4 de `odd/tasks/reader-tts.md`):
 
   - **Tres fuentes, nada más**: URL, PDF local y nota del vault. Ni RSS, ni
     podcasts, ni EPUB.
@@ -13,6 +13,10 @@ Decisiones que no son de estilo (specs S2 y S3 de `odd/tasks/reader-tts.md`):
     peor que un error.
   - **El PDF se lee donde está**: nunca se copia ni se mueve el archivo del
     usuario (regla dura 3).
+  - **El estado vive en SQLite, no en el navegador** (S4): el párrafo y la
+    velocidad sobreviven a cerrar la app. La velocidad es texto de dos
+    decimales, nunca `float`, por el mismo motivo que el dinero: un float ya
+    perdió precisión antes de llegar.
 
 Sin FastAPI y sin Jinja: este archivo se prueba solo, y por eso se prueba.
 """
@@ -22,9 +26,12 @@ from __future__ import annotations
 import io
 import json
 import re
+import sqlite3
 import urllib.parse
 import urllib.request
 import wave
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 # Plazo corto a propósito: esto se pide al abrir una pantalla y una red colgada
@@ -44,6 +51,14 @@ VOCES = CARPETA_MODELO / "voices-v1.0.bin"
 
 VOZ_POR_DEFECTO = "ef_dora"
 
+# La velocidad de lectura se guarda como texto de dos decimales, nunca como
+# `float`: es la misma regla que el dinero (S4). Los límites se comparan en
+# `Decimal`, así que `"1.20"` es exactamente el máximo y no un poco menos.
+VELOCIDAD_POR_DEFECTO = "1.00"
+VELOCIDAD_MINIMA = "0.90"
+VELOCIDAD_MAXIMA = "1.20"
+_DOS_DECIMALES = Decimal("0.01")
+
 # `[[destino|texto]]` o `[[destino]]`, con el `!` de las incrustaciones delante.
 ENLACE_OBSIDIAN = re.compile(r"!?\[\[([^\[\]]+)\]\]")
 # Marca de encabezado Markdown: `#`, `##`... y el espacio que la sigue.
@@ -52,6 +67,37 @@ ENCABEZADO = re.compile(r"^#{1,6}\s+")
 # El motor de Kokoro pesa 326 MB y tarda ~1 s en cargar: se carga una vez por
 # proceso y se reutiliza. `None` significa «todavía no».
 _MOTOR = None
+
+
+# --- El estado de la cola (S4) ------------------------------------------------
+
+TABLAS = [
+    """
+    CREATE TABLE IF NOT EXISTS reader_documento (
+        id     INTEGER PRIMARY KEY AUTOINCREMENT,
+        titulo TEXT NOT NULL,
+        fuente TEXT NOT NULL,
+        origen TEXT NOT NULL,   -- la URL o la ruta de la que salió, si se sabe
+        creado TEXT NOT NULL
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS reader_parrafo (
+        documento_id INTEGER NOT NULL,
+        orden        INTEGER NOT NULL,   -- 0 es el primero, como `parrafo`
+        texto        TEXT NOT NULL,
+        PRIMARY KEY (documento_id, orden)
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS reader_estado (
+        documento_id INTEGER PRIMARY KEY,
+        parrafo      INTEGER NOT NULL,
+        velocidad    TEXT NOT NULL,      -- dos decimales, nunca float
+        actualizado  TEXT NOT NULL
+    );
+    """,
+]
 
 
 # --- La forma común de lo extraído -------------------------------------------
@@ -117,6 +163,7 @@ def extraer_url(url: str, *, transporte=None, timeout: float = PLAZO) -> dict:
         crudo = traer(url, timeout=timeout)
     except Exception as exc:  # noqa: BLE001 - sin red, se dice y se sigue
         return _vacio(fuente, f"No se pudo descargar el artículo: {type(exc).__name__}")
+
 
     if isinstance(crudo, bytes):
         try:
@@ -331,3 +378,247 @@ def sintetizar(
     motor = motor if motor is not None else _cargar_motor()
     muestras, frecuencia = motor.create(limpio, voice=voz, speed=velocidad, lang="es")
     return _wav(muestras, frecuencia), int(frecuencia)
+
+
+# --- Cola y estado (S4) -------------------------------------------------------
+
+class ErrorLector(ValueError):
+    """Un documento o una velocidad que no se puede guardar.
+
+    Nunca se corrige en silencio: un documento vacío presentado como éxito, o
+    una velocidad recortada sin decirlo, mienten sobre lo que se va a leer.
+    """
+
+
+def _velocidad_texto(valor: object) -> str:
+    """La velocidad como texto de dos decimales, o un error en español.
+
+    Es texto y no `float`, igual que el dinero: un float ya perdió precisión
+    antes de llegar y compararlo con los límites deja de ser exacto. Se
+    normaliza a dos decimales (`"1.1"` -> `"1.10"`), que no es recortar: es el
+    mismo número escrito como se guarda.
+    """
+    if isinstance(valor, bool):
+        raise ErrorLector("la velocidad no puede ser un booleano")
+    if isinstance(valor, float):
+        raise ErrorLector(
+            "la velocidad no puede ser float: un float ya perdió precisión antes "
+            "de llegar. Usá el texto con dos decimales, como '1.00'"
+        )
+    if not isinstance(valor, str):
+        raise ErrorLector(
+            f"la velocidad tiene que ser texto, no {type(valor).__name__}"
+        )
+
+    try:
+        numero = Decimal(valor.strip())
+    except (InvalidOperation, ValueError):
+        numero = None
+    if numero is None or not numero.is_finite():
+        raise ErrorLector(
+            f"velocidad no válida: {valor!r}. Se espera un número entre "
+            f"'{VELOCIDAD_MINIMA}' y '{VELOCIDAD_MAXIMA}', con punto decimal"
+        )
+
+    try:
+        exacta = numero.quantize(_DOS_DECIMALES)
+    except InvalidOperation:
+        raise ErrorLector(f"velocidad no válida: {valor!r}") from None
+    if numero != exacta:
+        raise ErrorLector(
+            f"velocidad no válida: {valor!r}. Se guarda con dos decimales"
+        )
+    if not (Decimal(VELOCIDAD_MINIMA) <= numero <= Decimal(VELOCIDAD_MAXIMA)):
+        raise ErrorLector(
+            f"velocidad fuera de rango: {valor!r}. Se acepta de "
+            f"'{VELOCIDAD_MINIMA}' a '{VELOCIDAD_MAXIMA}'"
+        )
+    return str(exacta)
+
+
+def _total(conn: sqlite3.Connection, documento_id: int) -> int:
+    """Cuántos párrafos tiene el documento. Falla si el documento no existe."""
+    fila = conn.execute(
+        "SELECT (SELECT COUNT(*) FROM reader_parrafo p WHERE p.documento_id = d.id)"
+        " AS total FROM reader_documento d WHERE d.id = ?",
+        (documento_id,),
+    ).fetchone()
+    if fila is None:
+        raise ErrorLector(f"el documento no existe: {documento_id}")
+    return int(fila["total"])
+
+
+def _escribir_estado(
+    conn: sqlite3.Connection, documento_id: int, parrafo: int, velocidad: str
+) -> None:
+    """El único sitio que escribe `reader_estado`: una fila por documento."""
+    conn.execute(
+        "INSERT INTO reader_estado (documento_id, parrafo, velocidad, actualizado) "
+        "VALUES (?, ?, ?, ?) "
+        "ON CONFLICT(documento_id) DO UPDATE SET parrafo=excluded.parrafo, "
+        "velocidad=excluded.velocidad, actualizado=excluded.actualizado",
+        (documento_id, parrafo, velocidad, datetime.now(timezone.utc).isoformat()),
+    )
+
+
+def guardar(conn: sqlite3.Connection, extraccion: dict) -> int:
+    """Guarda un documento y sus párrafos, y devuelve su id.
+
+    `extraccion` es lo que devuelven `extraer_url`, `extraer_pdf` y
+    `extraer_nota`. Un resultado con `error`, o sin párrafos, **no se guarda**:
+    un documento vacío presentado como éxito es peor que un error.
+
+    `origen` es opcional: la URL o la ruta de la que salió el texto, para que la
+    lista pueda decir de dónde es. Las tres funciones de extracción no lo
+    devuelven porque ya lo dicen en `fuente`.
+
+    Los párrafos se numeran desde 0, igual que el `parrafo` del estado.
+    """
+    if not isinstance(extraccion, dict):
+        raise ErrorLector("No se guarda un documento que no sea un diccionario")
+
+    error = str(extraccion.get("error") or "").strip()
+    if error:
+        raise ErrorLector(f"No se guarda un documento con error: {error}")
+
+    crudos = extraccion.get("parrafos") or []
+    if not isinstance(crudos, (list, tuple)):
+        raise ErrorLector("los párrafos tienen que ser una lista de textos")
+    parrafos = [texto for texto in (str(p).strip() for p in crudos) if texto]
+    if not parrafos:
+        raise ErrorLector(
+            "No se guarda un documento sin párrafos: no habría nada que leer"
+        )
+
+    titulo = str(extraccion.get("titulo") or "").strip()
+    fuente = str(extraccion.get("fuente") or "").strip()
+    origen = str(extraccion.get("origen") or "").strip()
+
+    # SAVEPOINT y no BEGIN: vale igual si la conexión ya está en una transacción
+    # (los tests comparten una en memoria) o si va en autocommit (la app), y así
+    # un fallo a medio escribir no deja un documento sin párrafos.
+    conn.execute("SAVEPOINT reader_guardar")
+    try:
+        cursor = conn.execute(
+            "INSERT INTO reader_documento (titulo, fuente, origen, creado) "
+            "VALUES (?, ?, ?, ?)",
+            (titulo, fuente, origen, datetime.now(timezone.utc).isoformat()),
+        )
+        documento_id = int(cursor.lastrowid)
+        conn.executemany(
+            "INSERT INTO reader_parrafo (documento_id, orden, texto) "
+            "VALUES (?, ?, ?)",
+            [
+                (documento_id, orden, texto)
+                for orden, texto in enumerate(parrafos)
+            ],
+        )
+    except Exception:
+        conn.execute("ROLLBACK TO reader_guardar")
+        conn.execute("RELEASE reader_guardar")
+        raise
+    conn.execute("RELEASE reader_guardar")
+    return documento_id
+
+
+def documento(conn: sqlite3.Connection, documento_id: int) -> dict:
+    """El documento y sus párrafos en orden. Falla si no existe.
+
+    Devuelve `{"id", "titulo", "fuente", "origen", "parrafos": list[str]}`.
+    """
+    fila = conn.execute(
+        "SELECT id, titulo, fuente, origen FROM reader_documento WHERE id = ?",
+        (documento_id,),
+    ).fetchone()
+    if fila is None:
+        raise ErrorLector(f"el documento no existe: {documento_id}")
+    parrafos = [
+        p["texto"]
+        for p in conn.execute(
+            "SELECT texto FROM reader_parrafo WHERE documento_id = ? ORDER BY orden",
+            (documento_id,),
+        ).fetchall()
+    ]
+    return {
+        "id": fila["id"],
+        "titulo": fila["titulo"],
+        "fuente": fila["fuente"],
+        "origen": fila["origen"],
+        "parrafos": parrafos,
+    }
+
+
+def estado(conn: sqlite3.Connection, documento_id: int) -> dict:
+    """Dónde quedó la lectura: `{"parrafo", "velocidad", "total"}`.
+
+    Un documento sin fila de estado está en el párrafo 0 y a velocidad `"1.00"`,
+    y leerlo **no escribe nada**: el estado se guarda cuando se avanza o se
+    cambia la velocidad, no por mirarlo.
+    """
+    total = _total(conn, documento_id)
+    fila = conn.execute(
+        "SELECT parrafo, velocidad FROM reader_estado WHERE documento_id = ?",
+        (documento_id,),
+    ).fetchone()
+    if fila is None:
+        return {"parrafo": 0, "velocidad": VELOCIDAD_POR_DEFECTO, "total": total}
+    return {
+        "parrafo": int(fila["parrafo"]),
+        "velocidad": fila["velocidad"],
+        "total": total,
+    }
+
+
+def avanzar(conn: sqlite3.Connection, documento_id: int, delta: int = 1) -> dict:
+    """Mueve el párrafo actual y devuelve el estado nuevo.
+
+    Se recorta a `[0, total-1]`: nunca se sale del documento ni hacia delante ni
+    hacia atrás. Ese recorte es lo que hace que repetir el comando en el último
+    párrafo no cambie nada.
+    """
+    if isinstance(delta, bool) or not isinstance(delta, int):
+        raise ErrorLector(
+            f"el salto tiene que ser un entero, no {type(delta).__name__}"
+        )
+    actual = estado(conn, documento_id)
+    ultimo = max(actual["total"] - 1, 0)
+    nuevo = min(max(actual["parrafo"] + delta, 0), ultimo)
+    _escribir_estado(conn, documento_id, nuevo, actual["velocidad"])
+    return estado(conn, documento_id)
+
+
+def velocidad(conn: sqlite3.Connection, documento_id: int, valor: str) -> dict:
+    """Cambia la velocidad de lectura y devuelve el estado nuevo.
+
+    Fuera de `"0.90"`–`"1.20"` se rechaza con un error, no se recorta: una
+    velocidad que no es la pedida se nota en el oído.
+    """
+    texto = _velocidad_texto(valor)
+    actual = estado(conn, documento_id)
+    _escribir_estado(conn, documento_id, actual["parrafo"], texto)
+    return estado(conn, documento_id)
+
+
+def documentos(conn: sqlite3.Connection) -> list[dict]:
+    """Los documentos guardados, el más nuevo primero, para la lista.
+
+    Cada uno lleva `id`, `titulo`, `fuente`, `origen`, `creado` y `total` (los
+    párrafos que tiene). El estado de cada uno se pide con `estado`.
+    """
+    filas = conn.execute(
+        "SELECT d.id, d.titulo, d.fuente, d.origen, d.creado, "
+        "(SELECT COUNT(*) FROM reader_parrafo p WHERE p.documento_id = d.id) "
+        "AS total "
+        "FROM reader_documento d ORDER BY d.creado DESC, d.id DESC"
+    ).fetchall()
+    return [
+        {
+            "id": fila["id"],
+            "titulo": fila["titulo"],
+            "fuente": fila["fuente"],
+            "origen": fila["origen"],
+            "creado": fila["creado"],
+            "total": int(fila["total"]),
+        }
+        for fila in filas
+    ]
