@@ -358,3 +358,22 @@ def test_sin_modelo_la_sintesis_dice_que_hay_que_descargarlo(tmp_path, monkeypat
     assert "descargarlo primero" in str(fallo.value)
     assert "kokoro-v1.0.onnx" in str(fallo.value)
     assert "voices-v1.0.bin" in str(fallo.value)
+
+def test_una_url_que_no_es_http_no_lee_el_disco():
+    """`urlopen` acepta `file://`: una caja de texto no puede leer el disco.
+
+    Sin esta guarda, `extraer_url("file:///C:/Windows/win.ini")` devolvería el
+    archivo como si fuera un artículo. No es una hipótesis: `urlopen` lo acepta.
+    """
+    llamadas = []
+
+    def transporte(*args, **kwargs):
+        llamadas.append(args)
+        return b"<html><body><p>no deberia llegar</p></body></html>"
+
+    for url in ("file:///C:/Windows/win.ini", "data:text/html,<p>hola</p>", "ftp://x/y"):
+        datos = service.extraer_url(url, transporte=transporte)
+        assert datos["parrafos"] == [], url
+        assert "http" in datos["error"], url
+
+    assert llamadas == [], "el transporte no se llama con un esquema que no es http"

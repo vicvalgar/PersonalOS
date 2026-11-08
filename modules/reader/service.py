@@ -158,11 +158,23 @@ def extraer_url(url: str, *, transporte=None, timeout: float = PLAZO) -> dict:
     legible vuelven como `error` en español y `parrafos` vacío.
     """
     fuente = _fuente("artículo", _dominio(url))
+    esquema = urllib.parse.urlsplit(url).scheme.lower()
+    if esquema not in ("http", "https"):
+        # `urlopen` acepta `file://` y `data:`. Un lector de artículos no tiene
+        # por qué leer un archivo local ni decodificar un `data:` que le pasen
+        # como si fuera una página: eso convierte una caja de texto en una
+        # lectura arbitraria del disco.
+        return _vacio(
+            fuente,
+            f"Sólo se leen direcciones http o https, no {esquema or 'sin esquema'}",
+        )
+
     traer = transporte or _traer
     try:
         crudo = traer(url, timeout=timeout)
     except Exception as exc:  # noqa: BLE001 - sin red, se dice y se sigue
-        return _vacio(fuente, f"No se pudo descargar el artículo: {type(exc).__name__}")
+        motivo = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
+        return _vacio(fuente, f"No se pudo descargar el artículo: {motivo}")
 
 
     if isinstance(crudo, bytes):
