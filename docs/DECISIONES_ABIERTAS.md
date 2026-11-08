@@ -1,6 +1,11 @@
 # VictorIA · Decisiones abiertas
 
-Última revisión: 2026-11-06
+Última revisión: 2026-11-08
+
+Nota de la revisión del 2026-11-08: **Q2 se está usando en su propuesta por defecto** —las
+posiciones entraron por script, no por API de Kraken— y sigue abierta hasta que el usuario
+decida. Q6, Q7, Q8 y Q10 también siguen en su valor por defecto, sin cambio. Q9 (licencia)
+cambia de contexto: el repositorio ya es privado en GitHub y la licencia sigue sin decidirse.
 
 Cada entrada tiene una **propuesta por defecto**. Mientras el usuario no decida, se avanza con la propuesta y se anota como tal. Nada de esta lista bloquea la Fase 0a.
 
@@ -8,7 +13,7 @@ Cada entrada tiene una **propuesta por defecto**. Mientras el usuario no decida,
 
 | ID | Decisión | Propuesta por defecto | Impacto | Bloquea |
 | --- | --- | --- | --- | --- |
-| **Q2** | ¿Origen de las posiciones de Markets: CSV manual o API de Kraken de sólo lectura? | CSV manual primero; API después si el CSV se queda corto | Medio | F4 (Markets) |
+| **Q2** | ¿Origen de las posiciones de Markets: CSV manual o API de Kraken de sólo lectura? | CSV manual primero; API después si el CSV se queda corto. **En vigor por defecto desde 2026-11-07** | Medio | F4 (Markets) |
 | **Q11** | ¿Qué modelo chico sirve `local-pc` y cuál `local-laptop`? El `grande` ya está decidido por M1 | Un denso ≤ 8B que quepa entero en VRAM y libere RAM en el PC. L1: 1,5–4B Q4_K_M para el T490 | Medio | F1 (router) |
 | **Q13** | ¿Se baja `--n-cpu-moe` de 24 para mover expertos a la GPU libre? M1 midió 3,7 GiB de VRAM sin usar | Probar 18–20 en un M1b: más velocidad y menos presión de RAM | Medio | F1 (tuning) |
 | **Q6** | ¿El móvil usa Syncthing (fork comunitario) o sólo Telegram? | Sólo Telegram. Menos piezas móviles que mantener | Bajo | F1 (Capture) |

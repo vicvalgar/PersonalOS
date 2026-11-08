@@ -433,3 +433,89 @@ Ocho puntos que los ADR no fijan, todos resueltos del lado restrictivo y documen
 
 - `TransporteHTTP` sólo está probado por construcción: nunca se ejercitó contra un `llama-server` ni contra Mistral reales.
 - El etiquetado `[FUENTE: ...]` de los fragmentos inyectados es responsabilidad del armado de contexto, no del router (ADR 006 §3).
+
+## 2026-11-07 · Finance completo, y después Finance como Tricount
+
+**Qué se hizo**
+
+- `core/money.py`: importes en enteros, reparto por mayor resto, redondeo explícito.
+- `core/ids.py`: UUIDv7, ordenable por tiempo.
+- Diez tablas, seis triggers, servicio, web y bot (`/gasto`, `/debe`), presupuesto mensual por categoría y deudas personales.
+- Rediseño posterior: el grupo compartido pasa a ser la pantalla principal (`/modulo/finance`) y lo personal se mueve a `/modulo/finance/personal`.
+
+**Las cuatro trampas que costaron tiempo**
+
+| Trampa | Qué pasó |
+| --- | --- |
+| `CHECK (sum(split) = amount)` | **Imposible en SQLite**: un CHECK es por fila y no admite subconsultas. La invariante vive en seis triggers con estado borrador/cerrado |
+| `with conn:` | No cierra, sólo hace commit. Dejaba un descriptor abierto sobre la base toda la vida del proceso |
+| Borrado suave + `UNIQUE` | Un registro borrado sigue ocupando la clave. Toda tabla con las dos cosas necesita una función que reviva |
+| Sumar monedas distintas | El resultado es plausible y falso. Apareció tres veces |
+
+**Lo que se decidió, no lo que se programó**
+
+- Una deuda personal es **un préstamo, no un gasto compartido**: se modela aparte.
+- El reparto entre participantes elige quiénes, y la liquidación busca el mínimo número de transferencias.
+- **El céntimo se redondea en pantalla, nunca en el dato.**
+
+**Pendiente**
+
+- Probar Finance con datos reales: cuentas, categorías y deudas de verdad. Sigue sin hacerse.
+
+## 2026-11-07 · Markets: la cartera sale de las operaciones
+
+**Qué se hizo**
+
+- Las posiciones no se guardan: se derivan de las operaciones, con coste medio ponderado (decisión, no obviedad: FIFO es más caro y no es lo que se usa para fondos en España).
+- Precios de Yahoo, tipos de cambio del BCE, importación de posiciones desde un script.
+- Pantalla de cartera con tabla de posiciones, actualización de precios y asignación de ticker.
+
+**Los tres arreglos que salieron de usarla**
+
+1. `actualizar()` usaba `Decimal` sin importarlo: cualquier cartera con precios lanzaba `NameError` justo en la línea que guarda la valoración del día. La API respondía 500 y no se guardaba nada. Lo destapó un test escrito por otro motivo.
+2. Un ticker que no existe devolvía el texto crudo de Yahoo. Ahora sugiere los tickers parecidos que ya funcionan en la cartera, sin salir a la red: `difflib` contra lo que el usuario ya tiene asignado.
+3. La página pedía un ticker sin explicar qué es. Ahora dice qué es, qué significa el sufijo del mercado y dónde buscarlo.
+
+**Pendiente**
+
+- La tabla de posiciones todavía formatea con `float`. La composición ya se calculó en `Decimal`; la tabla no.
+
+## 2026-11-07 · El proyecto en GitHub, y la revisión nativa que se atascó
+
+**Qué se hizo**
+
+- Repositorio privado `Grimauldus-7/VictorIA`, PR #1 mergeado, `main` publicado.
+- La trampa del squash: los commits de la rama no llegan a `main` con su SHA, así que cualquier referencia a ellos deja de servir.
+
+**La revisión nativa, que es la parte que vale**
+
+- Un candidato de 2.629 líneas **sí** se puede revisar: corrió entero con las lentes en `gemini-3.8-flash` (135 KB de prompt cada una). La conclusión anterior —«hay un techo de tamaño»— era falsa: el problema era el proveedor, no el tamaño.
+- Las lentes se rutean en `config/gentle-ai/models.json`, **no** en `subagents.json`. Reiniciar el host no arregla lo que nunca se lee.
+- Dos defectos de la herramienta, con informe en `docs/reportes/`: `ABANDON` es inejecutable (la fachada exige `input` como string y el esquema acepta objeto) y `START` devuelve `replayed` con un linaje viejo **ignorando el `baseRef` pedido**, mientras `inspect` ofrece uno nuevo. Sobrevive al reinicio: es estado nativo.
+
+**Pendiente**
+
+- Publicar los dos informes como issues. No hay `gh` instalado.
+
+## 2026-11-08 · El clima, de lista a vista del día
+
+**Qué se hizo**
+
+- Tres rondas de diseño antes de tocar código, y el usuario eligió en el canvas las dos veces.
+- Escenas de **línea fina** en SVG: hay imágenes sin fotos remotas, sin claves y sin gradientes ni brillos.
+- Tarjetas por día que se abren en su sitio con `<details>`/`<summary>`: **cero JavaScript**.
+- La tarjeta abierta ocupa la rejilla y se vuelve la vista del día: franja de 24 horas con temperatura y lluvia sobre la misma escala, más amanecer, atardecer, sensación, humedad, ráfaga y UV.
+- Al pasar la flecha o enfocar una hora: `15 h · 80 % · 1,2 mm`. Sin JavaScript: celda enfocable con `aria-label` y tooltip en CSS.
+
+**Lo que hubo que cambiar en los datos**
+
+El módulo sólo pedía agregados diarios. Se amplió la petición a Open-Meteo con `precipitation_probability_max`, `sunrise`, `sunset`, `uv_index_max`, `wind_gusts_10m_max` y las series horarias de temperatura, probabilidad, precipitación, sensación, humedad y ráfaga. Un valor ausente es `None`, nunca `0`: un cero es una afirmación que el dato ausente no sostiene. Una caché vieja degrada a `None` en vez de romper.
+
+**Las dos lecciones de operación**
+
+1. **Primero reiniciar, después limpiar la caché.** Al revés, el proceso viejo repuebla la caché con el payload viejo y parece que el código no funciona.
+2. **El proceso vivo no recarga módulos.** Las plantillas Jinja sí se releen; el Python no. Cualquier cambio en `modules/` exige reiniciar.
+
+**Pendiente**
+
+- En táctil el tooltip depende de `:focus`; funciona, pero no hay hover. Un tooltip que siga al dedo necesitaría JavaScript.
