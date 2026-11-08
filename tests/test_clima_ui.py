@@ -90,7 +90,15 @@ def _rejilla(html: str) -> str:
 
 
 def _tarjetas(rejilla: str) -> list[str]:
-    return re.findall(r'<article class="[^"]*tarjeta-dia[^"]*">.*?</article>', rejilla, re.S)
+    """Cada día es un `<details>`: la cara se abre en su sitio, sin salir de la página."""
+    return re.findall(r'<details class="[^"]*tarjeta-dia[^"]*">.*?</details>', rejilla, re.S)
+
+
+def _detalle(tarjeta: str) -> str:
+    """Lo que se abre bajo la cara: de `</summary>` al cierre del `<details>`."""
+    encontrado = re.search(r"</summary>(.*)</details>", tarjeta, re.S)
+    assert encontrado, "la tarjeta no tiene detalle"
+    return encontrado.group(1)
 
 
 def _grados(hoy: str) -> str:
@@ -100,11 +108,17 @@ def _grados(hoy: str) -> str:
     return encontrado.group(1)
 
 
+def _escenas(trozo: str) -> list[str]:
+    """Las escenas del tiempo de un trozo de HTML. La flecha de abrir no cuenta:
+    se reconoce por su caja de 12×12, no por la de las escenas."""
+    return re.findall(r'<svg viewBox="0 0 96 72".*?</svg>', trozo, re.S)
+
+
 def _escena(trozo: str) -> str:
-    """El SVG de la escena de un trozo de HTML."""
-    encontrado = re.search(r"<svg.*?</svg>", trozo, re.S)
-    assert encontrado, "el trozo no tiene escena"
-    return encontrado.group(0)
+    """La primera escena del tiempo de un trozo de HTML."""
+    escenas = _escenas(trozo)
+    assert escenas, "el trozo no tiene escena"
+    return escenas[0]
 
 
 # --- Hoy: la tarjeta ancha ---------------------------------------------------
@@ -145,7 +159,8 @@ def test_los_seis_dias_siguientes_van_cada_uno_en_su_tarjeta_con_su_escena(clien
     tarjetas = _tarjetas(rejilla)
 
     assert len(tarjetas) == 6, "hoy no se repite en la rejilla"
-    assert rejilla.count("<svg") == 6, "cada día tiene su escena"
+    assert len(_escenas(rejilla)) == 12, "cada día tiene su escena en la cara y en el detalle"
+    assert len(_escenas(tarjetas[0])) == 2, "la cara y el detalle llevan la misma escena"
     assert "Sábado" in tarjetas[0] and "7 nov" in tarjetas[0]
     assert "Nublado" in tarjetas[0]
     assert "25°" in tarjetas[0] and "13°" in tarjetas[0]
@@ -158,7 +173,9 @@ def test_las_escenas_de_las_tarjetas_son_decorativas(cliente):
 
     rejilla = _rejilla(_pagina(cliente))
 
-    assert rejilla.count('aria-hidden="true"') == 6
+    escenas = _escenas(rejilla)
+    assert len(escenas) == 12
+    assert all('aria-hidden="true"' in escena for escena in escenas)
     assert 'role="img"' not in rejilla, "el nombre del día y la condición ya lo dicen"
 
 
@@ -191,6 +208,58 @@ def test_la_lluvia_solo_se_ve_cuando_es_mayor_que_cero(cliente):
     assert "0.0 mm" not in rejilla, "un día sin lluvia no enseña un cero"
     assert 'class="tarjeta-lluvia cero"' in tarjetas[0]
     assert "—" in tarjetas[0], "sin lluvia, la casilla dice que no llueve"
+
+
+# --- Abrir un día en su sitio ------------------------------------------------
+
+
+def test_cada_dia_se_abre_en_su_sitio_con_su_nombre_en_la_cara_y_su_detalle(cliente):
+    _sembrar()
+
+    html = _pagina(cliente)
+    rejilla = _rejilla(html)
+    tarjetas = _tarjetas(rejilla)
+
+    assert rejilla.count("<details") == 6, "los seis días siguientes se abren en su sitio"
+    assert rejilla.count("</details>") == 6
+    assert "<script" not in html, "la tarjeta se abre sin JavaScript"
+
+    for tarjeta in tarjetas:
+        assert re.search(r"<summary[^>]*>", tarjeta), "cada tarjeta tiene su cara pulsable"
+        assert 'class="tarjeta-flecha"' in tarjeta, "la cara dice que se puede abrir"
+
+    assert re.search(r"<summary[^>]*>.*?Sábado.*?</summary>", tarjetas[0], re.S), (
+        "la cara lleva el nombre del día"
+    )
+    assert re.search(r"<summary[^>]*>.*?Jueves.*?</summary>", tarjetas[5], re.S)
+
+
+def test_el_detalle_de_cada_dia_lleva_su_viento_y_su_lluvia(cliente):
+    _sembrar()
+
+    tarjetas = _tarjetas(_rejilla(_pagina(cliente)))
+
+    sabado = _detalle(tarjetas[0])
+    assert "16 km/h" in sabado, "el viento del sábado, que es el de su día"
+    assert "0 mm" in sabado, "sin lluvia el detalle dice 0, no lo esconde"
+    assert "25°" in sabado and "13°" in sabado, "la máxima y la mínima de su día"
+
+    domingo = _detalle(tarjetas[1])
+    assert "28 km/h" in domingo
+    assert "4.2 mm" in domingo
+
+    jueves = _detalle(tarjetas[5])
+    assert "10 km/h" in jueves, "cada detalle lleva el viento de su día"
+    assert "0 mm" in jueves
+
+
+def test_el_hoy_no_se_abre_porque_ya_enseña_lo_mismo(cliente):
+    _sembrar()
+
+    hoy = _hoy(_pagina(cliente))
+
+    assert "<details" not in hoy, "la tarjeta de hoy no se abre: ya lo enseña todo"
+    assert "<summary" not in hoy
 
 
 # --- Lo que ya estaba --------------------------------------------------------

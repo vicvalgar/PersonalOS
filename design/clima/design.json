@@ -22,6 +22,13 @@
       "tradeoff": "Cada día con su escena, se lee sin abrir nada; seis tarjetas con el mismo esqueleto es lo que el sistema pide evitar",
       "width": 1440,
       "height": 900
+    },
+    {
+      "file": "04-detalle-del-dia.html",
+      "title": "Detalle del día",
+      "tradeoff": "El día se abre en su sitio, con su escena más grande y sus cuatro cifras; la rejilla se recompone al abrirlo y el detalle repite números que ya estaban en la cara",
+      "width": 1440,
+      "height": 1100
     }
   ]
 }

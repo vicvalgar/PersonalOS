@@ -210,7 +210,7 @@ h2 {
 .vacio { text-align: center; padding: var(--space-12); color: var(--text-secondary); }
 .vacio strong { display: block; color: var(--text-primary); font-size: var(--text-md); margin-bottom: var(--space-2); }
 
-a:focus-visible, button:focus-visible,
+a:focus-visible, button:focus-visible, summary:focus-visible,
 input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -570,20 +570,39 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-4);
+  /* La tarjeta que se abre crece sola: las de su fila no se estiran con ella. */
+  align-items: start;
 }
 
+/* Dirección 04, «Detalle del día» (design/clima/): cada día es un <details> y su
+   <summary> es la cara de siempre, así que el día se abre en su sitio, sin
+   JavaScript. La tarjeta de hoy no se abre: ya lo enseña todo. */
 .tarjeta-dia {
-  display: grid;
-  gap: var(--space-3);
   padding: var(--space-4);
   transition: box-shadow var(--dur-fast) var(--ease-spring);
 }
 .tarjeta-dia:hover { box-shadow: var(--shadow-md); }
+.tarjeta-dia[open] { box-shadow: var(--shadow-md); }
+
+/* La cara: el marcador nativo se retira y el sitio de «esto se abre» lo ocupa
+   la flecha. El <summary> ya es enfocable y hereda el anillo de :focus-visible. */
+.tarjeta-cara {
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+  cursor: pointer;
+}
+.tarjeta-cara::-webkit-details-marker { display: none; }
 
 .tarjeta-cabeza {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  gap: var(--space-2);
+}
+.tarjeta-cabeza-fin {
+  display: flex;
+  align-items: baseline;
   gap: var(--space-2);
 }
 .tarjeta-nombre { font-weight: 600; }
@@ -612,6 +631,49 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .tarjeta-temp .minima { font-size: var(--text-sm); color: var(--text-secondary); }
 .tarjeta-lluvia { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--accent); }
 .tarjeta-lluvia.cero { color: var(--text-tertiary); }
+
+/* Trazo fino, no emoji: apunta abajo cerrada y arriba abierta. La rotación la
+   anula la regla global de prefers-reduced-motion (bloque final del archivo). */
+.tarjeta-flecha {
+  display: inline-flex;
+  align-self: center;
+  color: var(--text-tertiary);
+  transition: transform var(--dur-fast) var(--ease-spring);
+}
+.tarjeta-flecha svg { width: 12px; height: 12px; }
+.tarjeta-dia[open] .tarjeta-flecha {
+  color: var(--text-secondary);
+  transform: rotate(180deg);
+}
+
+/* El detalle: la misma escena, más grande, y las cuatro cifras del día. La
+   separación la hace la línea, no el marco. */
+.tarjeta-detalle {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--separator);
+}
+.tarjeta-detalle-escena { display: flex; align-items: center; justify-content: center; }
+.tarjeta-detalle-escena svg { width: 144px; height: 108px; }
+/* El trazo se queda en 2,2 px al crecer la escena: el dibujo es el mismo. */
+.tarjeta-detalle-escena svg * { vector-effect: non-scaling-stroke; }
+
+.tarjeta-datos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+}
+.tarjeta-datos div { display: grid; gap: var(--space-1); }
+.tarjeta-datos dt { font-size: var(--text-xs); color: var(--text-tertiary); }
+.tarjeta-datos dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
 
 @media (max-width: 900px) {
   .hoy { grid-template-columns: minmax(0, 1fr); }
