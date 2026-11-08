@@ -142,3 +142,23 @@ def test_la_composicion_separa_las_dos_razones_para_quedar_fuera(cliente, monkey
     seccion = html[html.index("Composición"):html.index("Nueva operación")]
     assert seccion.index("Bitcoin") > seccion.index("composicion-pie"), \
         "el instrumento sin tasa sólo se nombra en el pie, nunca en una fila"
+
+
+def test_la_tabla_pinta_los_importes_ya_redondeados(cliente):
+    """El redondeo se decide en el módulo, con exponente explícito, no en la plantilla.
+
+    La plantilla convertía el `Decimal` a `float` para redondear, que puede mover un
+    céntimo y contradice la regla del proyecto. Ahora pinta texto ya redondeado.
+
+    El caso deja fijada además una regla que sorprende: el coste se redondea **al
+    céntimo al registrar** (3 x 10,125 = 30,375 -> 30,38), así que el coste medio es
+    30,38 / 3 = 10,1267 y se pinta 10,13, no 10,12. El redondeo bancario del borde
+    exacto se prueba aparte, en `test_redondeo_bancario_no_sesga`.
+    """
+    _posicion(cliente, "Fondo X", cantidad="3", precio="10.125")
+    _precio("Fondo X", "10.125")
+
+    html = cliente.get("/modulo/cartera").text
+
+    assert "3.0000 a 10.13 EUR" in html
+    assert "30.38 EUR" in html

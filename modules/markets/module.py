@@ -78,6 +78,12 @@ class Cartera(ModuloBase):
             # Los mismos tipos que valora el total: una sola salida a la red.
             tipos = fuente.tipos_ecb()
             reparto = service.composicion(c, pr, tipos, mapa)
+            # Los importes viajan como texto ya redondeado con exponente explícito.
+            # La plantilla no convierte a float para redondear: eso perdería la
+            # precisión que el resto del módulo cuida (ver `redondear`).
+            def _texto(valor, exponente: str) -> str:
+                return str(service.redondear(valor, exponente)) if valor is not None else ""
+
             return {
                 "posiciones": [
                     {
@@ -89,11 +95,17 @@ class Cartera(ModuloBase):
                         "precio": str(pr.get(p.instrumento)) if p.instrumento in pr else "",
                         "valor": str(p.valor(pr.get(p.instrumento)) or ""),
                         "moneda": p.moneda,
+                        # Lo que se pinta, ya redondeado donde se decide la precisión.
+                        "cantidad_texto": _texto(p.cantidad, "0.0001"),
+                        "coste_medio_texto": _texto(p.coste_medio, "0.01"),
+                        "valor_texto": _texto(p.valor(pr.get(p.instrumento)), "0.01"),
                     }
                     for p in c.posiciones
                 ],
                 "coste_total": str(c.coste_total_eur(tipos) or ""),
                 "valor_total": str(c.valor_total(pr, tipos) or ""),
+                "coste_total_texto": _texto(c.coste_total_eur(tipos), "0.01"),
+                "valor_total_texto": _texto(c.valor_total(pr, tipos), "0.01"),
                 "avisos": c.avisos,
                 "composicion": {
                     "filas": [

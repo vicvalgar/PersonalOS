@@ -78,17 +78,17 @@
     {% for p in datos.posiciones %}
       <div class="fila">
         <span class="dia">{{ p.instrumento }}<br><span class="clase">{{ p.clase }}</span></span>
-        <span class="desc">{{ p.cantidad|float|round(4) }} a {{ p.coste_medio|float|round(2) }} {{ p.moneda }}</span>
+        <span class="desc">{{ p.cantidad_texto }} a {{ p.coste_medio_texto }} {{ p.moneda }}</span>
         <span class="temp">
-          {% if p.valor %}{{ p.valor|float|round(2) }} {{ p.moneda }}{% else %}sin precio{% endif %}
+          {% if p.valor_texto %}{{ p.valor_texto }} {{ p.moneda }}{% else %}sin precio{% endif %}
         </span>
       </div>
     {% endfor %}
     <div class="fila total">
       <span class="dia">Total</span>
-      <span class="desc">coste {{ datos.coste_total|float|round(2) }}</span>
+      <span class="desc">coste {{ datos.coste_total_texto }}</span>
       <span class="temp">
-        {% if datos.valor_total %}{{ datos.valor_total|float|round(2) }}{% else %}—{% endif %}
+        {% if datos.valor_total_texto %}{{ datos.valor_total_texto }}{% else %}—{% endif %}
       </span>
     </div>
   </div>
