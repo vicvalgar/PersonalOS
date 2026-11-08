@@ -10,6 +10,7 @@ from __future__ import annotations
 import sqlite3
 from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -42,6 +43,32 @@ def payload_falso() -> dict:
     }
 
 
+def payload_completo() -> dict:
+    """El payload de hoy: el diario de siempre más probabilidad y horas.
+
+    Las horas cubren los tres primeros tramos de hoy y dos de mañana, así que
+    agrupar por fecha tiene algo que demostrar. Ningún nulo: los huecos tienen
+    su propio payload, para que un fallo de alineación no se confunda con un
+    dato que falta.
+    """
+    p = payload_falso()
+    p["daily"]["precipitation_probability_max"] = [5, 10, 80, 95, 99, 0, 100]
+    hoy = datetime.now().date()
+    manana = hoy + timedelta(days=1)
+    p["hourly"] = {
+        "time": [
+            f"{hoy.isoformat()}T00:00",
+            f"{hoy.isoformat()}T01:00",
+            f"{hoy.isoformat()}T02:00",
+            f"{manana.isoformat()}T13:00",
+            f"{manana.isoformat()}T14:00",
+        ],
+        "temperature_2m": [14.2, 13.8, 13.5, 21.0, 22.4],
+        "precipitation_probability": [0, 10, 20, 40, 55],
+    }
+    return p
+
+
 # --- Privacidad: la celda no puede revelar la ubicación exacta ---------------
 
 def test_celda_redondea_a_rejilla_gruesa():
@@ -53,6 +80,16 @@ def test_la_peticion_usa_la_celda_no_las_coordenadas_exactas():
     assert "latitude=37.4" in url
     assert "longitude=-6.1" in url
     assert "37.38" not in url
+
+
+def test_la_peticion_pide_la_probabilidad_diaria_y_las_horas():
+    consulta = parse_qs(urlparse(service._url(37.4, -6.1)).query)
+
+    assert "precipitation_probability_max" in consulta["daily"][0].split(",")
+    assert consulta["hourly"][0].split(",") == [
+        "temperature_2m",
+        "precipitation_probability",
+    ]
 
 
 # --- Caché -------------------------------------------------------------------
@@ -99,6 +136,23 @@ def test_cache_caducada_vuelve_a_consultar(conn):
     assert len(llamadas) == 2
 
 
+def test_una_cache_vieja_sin_los_campos_nuevos_se_lee_sin_romper(conn):
+    llamadas = []
+
+    def buscador(lat, lon):
+        llamadas.append(1)
+        return payload_falso()
+
+    service.guardar_cache(conn, service.celda(), payload_falso())
+    r = service.previsión(conn, buscador=buscador)
+
+    assert llamadas == [], "la caché fresca se lee, no se vuelve a pedir"
+    assert r["desde_cache"] is True
+    assert len(r["dias"]) == 7, "el payload viejo sigue dando sus siete días"
+    assert r["dias"][0].prob_lluvia is None, "sin dato no es cero por ciento"
+    assert r["dias"][0].horas == ()
+
+
 def test_sin_red_devuelve_error_sin_romper(conn):
     def buscador(lat, lon):
         raise OSError("sin red")
@@ -125,6 +179,102 @@ def test_interpretar_marca_los_dias_de_lluvia():
     assert dias[0].t_max == 24.4
 
 
+# --- Probabilidad de lluvia y horas -----------------------------------------
+
+def test_la_probabilidad_diaria_llega_a_cada_dia():
+    dias = service.interpretar(payload_completo())
+
+    assert [d.prob_lluvia for d in dias] == [5, 10, 80, 95, 99, 0, 100]
+
+
+def test_una_probabilidad_diaria_nula_queda_sin_dato_y_no_rompe():
+    p = payload_completo()
+    p["daily"]["precipitation_probability_max"][3] = None
+
+    dias = service.interpretar(p)
+
+    assert dias[3].prob_lluvia is None
+    assert dias[2].prob_lluvia == 80, "el nulo no corre la probabilidad de al lado"
+    assert dias[4].prob_lluvia == 99
+
+
+def test_las_horas_de_cada_dia_llegan_con_su_temperatura_y_su_probabilidad():
+    dias = service.interpretar(payload_completo())
+
+    hoy, manana = dias[0], dias[1]
+    assert [(h.hora, h.temperatura, h.prob_lluvia) for h in hoy.horas] == [
+        (0, 14.2, 0),
+        (1, 13.8, 10),
+        (2, 13.5, 20),
+    ]
+    assert [(h.hora, h.temperatura, h.prob_lluvia) for h in manana.horas] == [
+        (13, 21.0, 40),
+        (14, 22.4, 55),
+    ]
+    assert dias[2].horas == (), "un día sin horas no inventa ninguna"
+
+
+def test_una_hora_nula_no_rompe_ni_desplaza_las_demas():
+    p = payload_completo()
+    p["hourly"]["temperature_2m"][1] = None
+    p["hourly"]["precipitation_probability"][2] = None
+
+    dias = service.interpretar(p)
+
+    assert [(h.hora, h.temperatura, h.prob_lluvia) for h in dias[0].horas] == [
+        (0, 14.2, 0),
+        (1, None, 10),
+        (2, 13.5, None),
+    ], "cada hora conserva su sitio: un nulo no corre las demás"
+
+
+def test_una_hora_sin_tiempo_valido_se_salta_sin_correr_las_demas():
+    p = payload_completo()
+    p["hourly"]["time"][1] = "sin hora"
+
+    dias = service.interpretar(p)
+
+    assert [(h.hora, h.temperatura) for h in dias[0].horas] == [(0, 14.2), (2, 13.5)]
+
+
+def test_una_lista_de_horas_mas_corta_que_el_tiempo_no_corre_las_demas():
+    p = payload_completo()
+    p["hourly"]["precipitation_probability"] = [0]
+
+    dias = service.interpretar(p)
+
+    assert [h.prob_lluvia for h in dias[0].horas] == [0, None, None]
+    assert [h.temperatura for h in dias[0].horas] == [14.2, 13.8, 13.5]
+
+
+def test_un_payload_viejo_sin_los_campos_nuevos_sigue_parseando():
+    dias = service.interpretar(payload_falso())
+
+    assert len(dias) == 7
+    assert [d.prob_lluvia for d in dias] == [None] * 7, (
+        "sin dato, no un cero que afirmaría que no llueve"
+    )
+    assert all(d.horas == () for d in dias)
+    assert dias[4].lluvia_mm == 22.0, "los campos de siempre no cambian"
+
+
+def test_los_campos_de_siempre_siguen_igual_con_el_payload_nuevo():
+    dias = service.interpretar(payload_completo())
+
+    assert [d.fecha for d in dias] == payload_falso()["daily"]["time"]
+    assert [d.llueve for d in dias] == [False, False, True, True, True, False, False]
+    assert dias[0].descripcion == "Despejado"
+    assert dias[0].dia_semana == service.DIAS[
+        datetime.fromisoformat(dias[0].fecha).weekday()
+    ]
+    assert (dias[0].t_max, dias[0].t_min, dias[0].lluvia_mm, dias[0].viento_kmh) == (
+        24.4,
+        12.1,
+        0.0,
+        12.0,
+    )
+
+
 # --- Contrato de módulo (ADR 003) -------------------------------------------
 
 def test_el_modulo_cumple_el_contrato(conn):
@@ -133,6 +283,20 @@ def test_el_modulo_cumple_el_contrato(conn):
     assert m.clasificacion in ("private", "internal", "public")
     assert m.necesita_llm is False
     assert "prevision" in m.queries()
+
+
+def test_el_modulo_expone_las_horas_y_la_probabilidad_por_dia(conn):
+    m = Clima(lambda: nullcontext(conn))
+
+    r = m.prevision(buscador=lambda lat, lon: payload_completo())
+
+    dia = r["dias"][0]
+    assert dia.prob_lluvia == 5
+    assert [(h.hora, h.temperatura, h.prob_lluvia) for h in dia.horas] == [
+        (0, 14.2, 0),
+        (1, 13.8, 10),
+        (2, 13.5, 20),
+    ]
 
 
 def test_una_clasificacion_invalida_no_registra(conn):

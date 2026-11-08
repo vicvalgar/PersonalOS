@@ -81,6 +81,20 @@ def describir(codigo: int) -> tuple[str, bool]:
 
 
 @dataclass(frozen=True)
+class Hora:
+    """Una hora del día, ya en hora local.
+
+    `hora` va de 0 a 23. `temperatura` y `prob_lluvia` son `None` cuando
+    Open-Meteo no da el dato: un nulo no es un cero, y la pantalla necesita
+    distinguir «no consta» de «no llueve».
+    """
+
+    hora: int
+    temperatura: float | None
+    prob_lluvia: int | None
+
+
+@dataclass(frozen=True)
 class Dia:
     fecha: str
     dia_semana: str
@@ -90,6 +104,77 @@ class Dia:
     t_min: float
     lluvia_mm: float
     viento_kmh: float
+    # Máximo del día, 0–100. `None` si Open-Meteo no lo da (o si la caché es
+    # anterior a que se pidiera): cero por ciento afirmaría que no llueve.
+    prob_lluvia: int | None = None
+    # Las horas de este día, en orden. Vacío si no hay dato horario.
+    horas: tuple[Hora, ...] = ()
+
+
+def _lista(valor) -> list:
+    """Un array paralelo de Open-Meteo, o uno vacío si falta o no es lista."""
+    return valor if isinstance(valor, list) else []
+
+
+def _en(lista: list, i: int):
+    """El valor `i` de un array paralelo, o `None` si la lista no llega.
+
+    Se indexa siempre por posición: un array corto deja huecos al final, no
+    corre los valores de las demás horas.
+    """
+    return lista[i] if i < len(lista) else None
+
+
+def _probabilidad(valor) -> int | None:
+    """Porcentaje 0–100, o `None` si no hay dato. Nunca levanta."""
+    if valor is None:
+        return None
+    try:
+        return max(0, min(100, int(round(float(valor)))))
+    except (TypeError, ValueError):
+        return None
+
+
+def _temperatura(valor) -> float | None:
+    """Grados, o `None` si no hay dato. Nunca levanta."""
+    if valor is None:
+        return None
+    try:
+        return float(valor)
+    except (TypeError, ValueError):
+        return None
+
+
+def _horas(payload: dict) -> dict[str, tuple[Hora, ...]]:
+    """Agrupa las horas por fecha: `{"2026-11-06": (Hora(0, ...), ...)}`.
+
+    `time`, `temperature_2m` y `precipitation_probability` son arrays
+    paralelos: se recorren por índice, así que un nulo se queda en su hora y
+    no desplaza a las siguientes. Una marca de tiempo ilegible se salta.
+    """
+    horario = payload.get("hourly")
+    if not isinstance(horario, dict):
+        return {}
+    tiempos = _lista(horario.get("time"))
+    temperaturas = _lista(horario.get("temperature_2m"))
+    probabilidades = _lista(horario.get("precipitation_probability"))
+
+    por_fecha: dict[str, list[Hora]] = {}
+    for i, marca in enumerate(tiempos):
+        if not isinstance(marca, str):
+            continue
+        try:
+            dt = datetime.fromisoformat(marca)
+        except ValueError:
+            continue
+        por_fecha.setdefault(dt.date().isoformat(), []).append(
+            Hora(
+                hora=dt.hour,
+                temperatura=_temperatura(_en(temperaturas, i)),
+                prob_lluvia=_probabilidad(_en(probabilidades, i)),
+            )
+        )
+    return {fecha: tuple(horas) for fecha, horas in por_fecha.items()}
 
 
 def _url(lat: float, lon: float) -> str:
@@ -97,7 +182,9 @@ def _url(lat: float, lon: float) -> str:
         "latitude": f"{lat:.1f}",
         "longitude": f"{lon:.1f}",
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,"
-                 "precipitation_sum,wind_speed_10m_max",
+                 "precipitation_sum,precipitation_probability_max,"
+                 "wind_speed_10m_max",
+        "hourly": "temperature_2m,precipitation_probability",
         "timezone": "Europe/Madrid",
         "forecast_days": "7",
     }
@@ -134,6 +221,8 @@ def guardar_cache(conn: sqlite3.Connection, clave: str, payload: dict) -> None:
 def interpretar(payload: dict) -> list[Dia]:
     diario = payload.get("daily") or {}
     fechas = diario.get("time") or []
+    probabilidades = _lista(diario.get("precipitation_probability_max"))
+    horas_por_fecha = _horas(payload)
     dias: list[Dia] = []
     for i, fecha in enumerate(fechas):
         desc, llueve = describir(diario.get("weather_code", [0] * len(fechas))[i])
@@ -151,6 +240,8 @@ def interpretar(payload: dict) -> list[Dia]:
                 t_min=float(diario.get("temperature_2m_min", [0] * len(fechas))[i]),
                 lluvia_mm=float(diario.get("precipitation_sum", [0] * len(fechas))[i] or 0),
                 viento_kmh=float(diario.get("wind_speed_10m_max", [0] * len(fechas))[i] or 0),
+                prob_lluvia=_probabilidad(_en(probabilidades, i)),
+                horas=horas_por_fecha.get(dt.date().isoformat(), ()),
             )
         )
     return dias
