@@ -85,3 +85,22 @@ suena mejor que Kokoro pide GPU**:
 Queda anotado como mejora futura y **no** como pendiente: clonar una voz española de dominio
 público (LibriVox) sobre el Pocket base. Es otra tarea, con su propia decisión sobre los
 derechos de la muestra.
+
+**L7** (T2 y T3 entregados): `modules/reader/service.py` con `extraer_url`, `extraer_pdf`,
+`extraer_nota` y `sintetizar`, más 19 tests sin red. Los tres `extraer_*` devuelven siempre
+`{titulo, parrafos, fuente, error}` y **nunca levantan**: un fallo es un `error` en español con
+`parrafos` vacío, no un documento vacío presentado como éxito. El PDF escaneado se detecta por
+«no hay texto extraíble» y se dice. `sintetizar` devuelve el WAV en memoria y **no descarga el
+modelo**: si falta, lo dice y para. El motor se cachea una vez por proceso, no una por llamada.
+
+Riesgos que hay que tener presentes en T5:
+
+- `trafilatura` junta todo en un solo bloque cuando la página tiene muy poco texto. La pantalla
+  no debe asumir varios párrafos.
+- `![[imagen.png]]` se convierte en el texto «imagen.png»: la spec hablaba de wiki-links y no se
+  inventó una regla para incrustaciones. A vigilar con notas reales del vault.
+- Un PDF con capa de texto basura (una sola línea de OCR malo) pasaría como éxito con esa línea.
+
+**L8** (revisión nativa del commit de T1): aprobada con un hallazgo informativo — `numpy` se
+importa en `scripts/variantes_kokoro.py` y en `service._wav`, y no estaba declarado. Corregido
+en `requirements.txt`. No reabre la revisión: es trabajo posterior, no un bloqueo.
