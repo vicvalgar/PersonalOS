@@ -3,8 +3,8 @@
 Un informe de mercado generado con LLM, sobre datos **públicos**, con el coste medido y a la
 vista. El alcance aprobado está en `docs/propuestas/F5-trading-agents.md`; esto es su ejecución.
 
-Estado: **cerrado — la puerta corrió dos veces**. La primera falló por el prompt (L5), la
-segunda por el modelo (L6): ya no inventa, pero tampoco aporta. No se construye el módulo.
+Estado: **abierto — integración en VictorIA**. La puerta corrió dos veces (L5, L6) y después se
+probó TradingAgents de verdad (L7). Se integra **el análisis**, no el framework. Ver L8.
 
 ## Specs
 
@@ -167,3 +167,38 @@ trabajo empieza por las fuentes, no por el agente.
 
 `scripts/puerta_trading.py` se conserva: es la medición, y ahora también la prueba de que el
 arreglo del prompt funcionó.
+
+**L7** (TradingAgents probado de verdad): el usuario preguntó, con razón, si TradingAgents no era
+un repo ya funcionando. **Lo era, y mi gate no lo había probado.** Instalado aparte, con Mistral,
+cuatro corridas sobre NVDA al 2026-11-06.
+
+Lo que sí da, verificado contra los datos crudos: técnicos **exactos** (cierre $186,64; mínimo
+$181,46 y volumen 306.127.800; máximo $243,37 — todos coinciden con el log), fundamentales **de
+SEC EDGAR con fecha** (activos $206.803M → $320.272M, +55 % en seis meses), y un debate real.
+
+Lo que falla, medido: las cifras de memoria aparecen **0 veces** en los cuatro analistas y **5, 3
+y 1 veces** en el debate. El rating sale del debate. **Los analistas están anclados; el debate
+inventa.** La razón es estructural: los analistas tienen herramientas, los investigadores no.
+
+Y una regla de prompt que prohibía citar cuota de mercado, múltiplos, productos, clientes, tasas
+y fechas **empeoró las cosas**: `Blackwell` pasó de 3 a 15 menciones y aparecieron cifras nuevas
+(«P/E ~100x», «PEG 1.1», «$50B+ anuales», «95 % del mercado»). **Nombrar las categorías prohibidas
+las primó.** Se revirtió.
+
+**L8** (decisión de integración): se integra **el análisis, no el framework**.
+
+- **No** se agrega TradingAgents ni LangGraph como dependencia. VictorIA tiene cinco dependencias y
+  una regla escrita de «sin framework»; meter esa pila contradice el proyecto entero.
+- Se implementan **con código propio** los análisis que aportan: **técnico** (sobre los cierres que
+  ya guardamos) y **fundamentales** (SEC EDGAR, API pública sin clave).
+- **Fuera el sentimiento** (Reddit/StockTwits): frágil, y su valor no está demostrado.
+- **Fuera el debate y el rating.** El debate es donde se inventa, y el roadmap pedía «un informe
+  generado», no una recomendación de compra.
+
+Specs revisadas: **S1** sigue igual (sólo datos públicos). **S2** cambia: sin framework, código
+propio. **S3** el coste medido pasa a ser de la corrida del informe. **S4** sigue igual: no ejecuta
+nada. **S5** el módulo es removible. **S6** el criterio de abandono: si el informe no dice nada que
+el precio no diga, se borra.
+
+Tareas: **T1** indicadores técnicos desde el histórico · **T2** fundamentales de SEC EDGAR ·
+**T3** el módulo y su registro · **T4** la pantalla del informe · **T5** verificación y cierre.
