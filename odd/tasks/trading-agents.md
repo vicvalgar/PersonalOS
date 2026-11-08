@@ -289,3 +289,33 @@ Yahoo y analizar. **Funcionó**, y con dos hallazgos.
   sin respaldo.
 - **Auditoría de citas**: 0 citas en los cuatro textos. Esta corrida no citó nada, así que no
   había nada que auditar — y el informe lo dice en vez de dar un 0 que parezca un aprobado.
+
+**L13** (usuario, literal): «No pero es que yo quiero usar Mistral precisamente para esto. En todo caso
+después haré una prueba con el modelo local.»
+
+**Decisión: el consejo sobre la cartera sale a Mistral, por escalado explícito.** Esto **relaja la
+regla dura 1** para este módulo, y queda escrito aquí porque una relajación que no se documenta es
+una fuga silenciosa.
+
+Lo que significa, sin adornos: **las cantidades, el coste y el peso de las posiciones salen del
+equipo hacia los servidores de Mistral.** No el ticker: la posición.
+
+**Cómo se hace, y cómo NO se hace:**
+
+- **Sí**: `Escalado(modo="payload_completo", confirmar=True)` en la petición concreta. Es el
+  mecanismo del ADR 006 §1: por pedido, no persistente, con el payload visible y contado. El
+  router ya lo tiene habilitado (`escalado_habilitado: True`).
+- **No**: tocar `providers.yaml` para que Mistral acepte `private`. El ADR 006 §1 lo descartó con
+  estas palabras: *«convierte el guard del ADR 002 en decoración»*.
+- **No**: declarar la petición como `internal` o `public` para que pase. Eso es mentirle al guard.
+
+**El camino preferido sigue siendo el local.** Si `local-pc` o `local-laptop` están levantados, la
+petición `private` va ahí y **no se escala nada**. El escalado es el plan B, y es un acto explícito
+del usuario, no un fallback automático.
+
+**Reversible**: el interruptor es por corrida (`incluir_cartera`), no global. Apagarlo devuelve el
+módulo a sólo datos públicos sin cambiar una línea.
+
+**Q11 sigue abierta**: el modelo local nunca se eligió («un denso ≤ 8B que quepa entero en VRAM»).
+Importa para comparar: un 8B aconsejando sobre la cartera será peor que Mistral-large, y eso no es
+un defecto del local, es la diferencia de tamaño.
