@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "03-barras-ordenadas.html",
+  "handoffs": {
+    "03-barras-ordenadas.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-11-08T00:35:50.296Z",
+      "startedAt": "2026-11-08T00:35:57.487Z",
+      "implementedAt": null,
+      "note": "Implementando barras ordenadas: peso por instrumento sobre la tabla de posiciones, sin tokens nuevos."
+    }
+  }
+}

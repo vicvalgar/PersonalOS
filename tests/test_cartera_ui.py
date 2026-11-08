@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 import app as shell  # noqa: E402
 from core import db, router as rt  # noqa: E402
 from modules import registry  # noqa: E402
+from modules.markets import service as mercados  # noqa: E402
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -48,6 +49,20 @@ def _una_posicion_sin_ticker(cliente) -> None:
     assert r.json()["ok"], r.json()
 
 
+def _posicion(cliente, instrumento: str, cantidad: str, precio: str) -> None:
+    r = cliente.post("/api/cartera", json={
+        "fecha": "2026-01-10", "instrumento": instrumento, "clase": "fondo",
+        "tipo": "compra", "cantidad": cantidad, "precio": precio,
+    })
+    assert r.json()["ok"], r.json()
+
+
+def _precio(instrumento: str, precio: str) -> None:
+    """Deja un precio guardado: sin precio no hay valor, y sin valor no hay peso."""
+    with shell.conexion() as conn:
+        mercados.guardar_precio(conn, instrumento, mercados.a_decimal(precio))
+
+
 def test_la_pagina_explica_que_es_un_ticker(cliente):
     """Sin la explicación, «Asignar ticker» pide un dato que nadie sabe qué es."""
     _una_posicion_sin_ticker(cliente)
@@ -57,3 +72,45 @@ def test_la_pagina_explica_que_es_un_ticker(cliente):
     assert "Asignar ticker" in html
     assert "El ticker es el código con el que Yahoo conoce ese instrumento" in html
     assert "IWDA.AS" in html
+
+
+def test_la_composicion_ordena_las_barras_por_peso(cliente):
+    """Dos posiciones de valor distinto: la de más peso arriba, con su porcentaje.
+
+    Las barras comparten una sola escala: la mayor ocupa el ancho entero y el
+    resto se mide contra ella, así que las longitudes se comparan de un vistazo.
+    """
+    _posicion(cliente, "Fondo Grande", "10", "100")
+    _posicion(cliente, "Fondo Chico", "10", "100")
+    _precio("Fondo Grande", "120")  # 10 × 120 = 1200
+    _precio("Fondo Chico", "40")    # 10 × 40  =  400
+
+    html = cliente.get("/modulo/cartera").text
+
+    assert "Composición" in html
+    grande, chico = html.index("Fondo Grande"), html.index("Fondo Chico")
+    assert grande < chico, "el instrumento de más peso va primero"
+    assert "75.0 %" in html[grande:chico]
+    assert "25.0 %" in html
+    assert "width: 100.0%" in html  # la mayor define la escala
+    assert "width: 33.3%" in html   # 400 sobre 1200
+
+
+def test_sin_posiciones_no_se_dibuja_la_composicion(cliente):
+    """Sin posiciones no hay nada que repartir: queda el estado vacío, sin cáscara."""
+    html = cliente.get("/modulo/cartera").text
+
+    assert "Composición" not in html
+    assert "Sin posiciones" in html
+
+
+def test_un_instrumento_sin_precio_queda_fuera_del_reparto(cliente):
+    """Sin precio no hay valor: no se inventa un peso, se dice aparte."""
+    _posicion(cliente, "Fondo Grande", "10", "100")
+    _posicion(cliente, "Fondo Chico", "10", "100")
+    _precio("Fondo Grande", "120")
+
+    html = cliente.get("/modulo/cartera").text
+
+    assert "100.0 %" in html
+    assert "Fondo Chico: sin precio, fuera del reparto" in html
