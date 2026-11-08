@@ -32,8 +32,16 @@ class ErrorDePrecio(Exception):
 
 @dataclass(frozen=True)
 class Cierre:
+    """El cierre de un día y, si la fuente lo trae, el máximo y el mínimo.
+
+    `maximo` y `minimo` son opcionales a propósito: un `Cierre` sin ellos es
+    válido y no se rellena con el precio. `None` quiere decir «no se sabe».
+    """
+
     fecha: str
     precio: Decimal
+    maximo: Decimal | None = None
+    minimo: Decimal | None = None
 
 
 @dataclass
@@ -91,18 +99,32 @@ def interpretar(ticker: str, crudo: str) -> Cotizacion:
 
     moneda = str(meta.get("currency") or "EUR")
     marcas = bloque.get("timestamp") or []
-    cierres_crudos = ((bloque.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+    quote = ((bloque.get("indicators") or {}).get("quote") or [{}])[0]
+    cierres_crudos = quote.get("close") or []
+    # Yahoo trae `high` y `low` junto a `close`, alineados por índice. Pueden
+    # faltar (o ser más cortos): entonces el día queda sin máximo y sin mínimo,
+    # no con el del día de al lado.
+    maximos_crudos = quote.get("high") or []
+    minimos_crudos = quote.get("low") or []
+
+    def _en(posicion: int, crudos: list) -> Decimal | None:
+        return _decimal(crudos[posicion]) if posicion < len(crudos) else None
 
     cierres: list[Cierre] = []
-    for marca, valor in zip(marcas, cierres_crudos):
-        precio = _decimal(valor)
+    for i, marca in enumerate(marcas):
+        precio = _decimal(cierres_crudos[i]) if i < len(cierres_crudos) else None
         if precio is None:
             continue  # Yahoo deja null en días sin cierre
         try:
             dia = datetime.fromtimestamp(int(marca), tz=timezone.utc).date().isoformat()
         except (ValueError, OSError, OverflowError):
             continue
-        cierres.append(Cierre(fecha=dia, precio=precio))
+        cierres.append(Cierre(
+            fecha=dia,
+            precio=precio,
+            maximo=_en(i, maximos_crudos),
+            minimo=_en(i, minimos_crudos),
+        ))
 
     aviso = ""
     if not cierres:

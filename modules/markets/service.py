@@ -459,6 +459,8 @@ TABLAS_PRECIOS = [
         instrumento TEXT NOT NULL,
         fecha       TEXT NOT NULL,
         precio      TEXT NOT NULL,
+        maximo      TEXT,              -- nulo si la fuente no lo trajo
+        minimo      TEXT,              -- nulo si la fuente no lo trajo
         PRIMARY KEY (instrumento, fecha)
     );
     """,
@@ -554,19 +556,82 @@ def mapeos(conn: sqlite3.Connection) -> dict[str, dict]:
     }
 
 
+COLUMNAS_OHLC = ("maximo", "minimo")
+
+
+def _asegurar_columnas_ohlc(conn: sqlite3.Connection) -> None:
+    """Añade `maximo` y `minimo` a una base creada antes de que existieran.
+
+    `CREATE TABLE IF NOT EXISTS` no toca una tabla que ya existe, así que una
+    base vieja se quedaría sin las columnas y el guardado fallaría. Se añaden
+    como nulas y **no se rellenan**: las filas que ya estaban quedan en NULL,
+    que es la verdad — ese día no se guardó el máximo ni el mínimo.
+    """
+    columnas = {
+        fila[1]  # (cid, name, type, notnull, dflt_value, pk)
+        for fila in conn.execute("PRAGMA table_info(markets_precio_historial)")
+    }
+    if not columnas:
+        return  # la tabla todavía no existe: la crea el DDL, ya con las columnas
+    for columna in COLUMNAS_OHLC:
+        if columna not in columnas:
+            conn.execute(
+                f"ALTER TABLE markets_precio_historial ADD COLUMN {columna} TEXT"
+            )
+
+
 def guardar_cierres(conn: sqlite3.Connection, instrumento: str,
                     cierres: list) -> int:
-    """Guarda el histórico. Idempotente: el mismo día no se duplica."""
+    """Guarda el histórico. Idempotente: el mismo día no se duplica.
+
+    `maximo` y `minimo` se guardan si el cierre los trae. Un cierre sin ellos
+    actualiza el precio y **no borra** el máximo y el mínimo que ya estuvieran
+    guardados para ese día: un refresco con menos datos no puede perder los que
+    había.
+    """
+    _asegurar_columnas_ohlc(conn)
     nuevos = 0
     for c in cierres:
-        cur = conn.execute(
-            "INSERT INTO markets_precio_historial (instrumento, fecha, precio) "
-            "VALUES (?,?,?) ON CONFLICT(instrumento, fecha) DO UPDATE SET "
-            "precio=excluded.precio",
-            (instrumento, c.fecha, str(c.precio)),
+        maximo = getattr(c, "maximo", None)
+        minimo = getattr(c, "minimo", None)
+        conn.execute(
+            "INSERT INTO markets_precio_historial "
+            "(instrumento, fecha, precio, maximo, minimo) "
+            "VALUES (?,?,?,?,?) ON CONFLICT(instrumento, fecha) DO UPDATE SET "
+            "precio=excluded.precio, "
+            "maximo=COALESCE(excluded.maximo, markets_precio_historial.maximo), "
+            "minimo=COALESCE(excluded.minimo, markets_precio_historial.minimo)",
+            (
+                instrumento, c.fecha, str(c.precio),
+                str(maximo) if maximo is not None else None,
+                str(minimo) if minimo is not None else None,
+            ),
         )
         nuevos += 1
     return nuevos
+
+
+def historial_precios(conn: sqlite3.Connection, instrumento: str) -> list[dict]:
+    """Cierres guardados de un instrumento, en orden, con su máximo y mínimo.
+
+    `maximo` y `minimo` son `None` en las filas anteriores a que se guardaran y
+    cuando la fuente no los trajo. No se rellenan con el cierre: `None` quiere
+    decir «no se sabe», y el ATR necesita poder distinguirlo.
+    """
+    _asegurar_columnas_ohlc(conn)
+    return [
+        {
+            "fecha": fila["fecha"],
+            "precio": Decimal(fila["precio"]),
+            "maximo": Decimal(fila["maximo"]) if fila["maximo"] is not None else None,
+            "minimo": Decimal(fila["minimo"]) if fila["minimo"] is not None else None,
+        }
+        for fila in conn.execute(
+            "SELECT fecha, precio, maximo, minimo FROM markets_precio_historial "
+            "WHERE instrumento = ? ORDER BY fecha",
+            (instrumento,),
+        )
+    ]
 
 
 def historial(conn: sqlite3.Connection) -> list[dict]:

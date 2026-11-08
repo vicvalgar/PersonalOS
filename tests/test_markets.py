@@ -7,6 +7,7 @@ proporcional, y que no se pueda vender lo que no se tiene sin avisar.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import nullcontext
 from decimal import Decimal
@@ -15,6 +16,7 @@ import pytest
 
 from core import db
 from core.module import validar
+from modules.markets import precios as p
 from modules.markets import service as s
 from modules.markets.module import Cartera
 
@@ -439,3 +441,142 @@ def test_la_portada_no_refresca_los_tipos(conn, monkeypatch):
                         lambda transporte=None, timeout=4.0: salidas.append(1) or {})
     Cartera(lambda: nullcontext(conn)).queries()["cartera"](refrescar=False)
     assert salidas == []
+
+
+# --- Histórico OHLC: máximo y mínimo son opcionales --------------------------
+#
+# El histórico guardaba `(instrumento, fecha, precio)`. Ahora puede guardar
+# además el máximo y el mínimo de la sesión, y las filas anteriores quedan en
+# NULL: no se rellenan ni se inventan.
+
+def test_un_cierre_sin_maximo_ni_minimo_se_guarda_y_se_lee(conn):
+    """El histórico de antes sigue leyéndose igual: precio y dos huecos."""
+    s.guardar_cierres(conn, "Fondo X", [p.Cierre(fecha="2026-01-10", precio=Decimal("100"))])
+    assert s.historial_precios(conn, "Fondo X") == [{
+        "fecha": "2026-01-10", "precio": Decimal("100"),
+        "maximo": None, "minimo": None,
+    }]
+
+
+def test_un_cierre_con_maximo_y_minimo_los_guarda(conn):
+    s.guardar_cierres(conn, "Fondo X", [p.Cierre(
+        fecha="2026-01-10", precio=Decimal("100"),
+        maximo=Decimal("105"), minimo=Decimal("98"),
+    )])
+    fila = s.historial_precios(conn, "Fondo X")[0]
+    assert fila["precio"] == Decimal("100")
+    assert fila["maximo"] == Decimal("105")
+    assert fila["minimo"] == Decimal("98")
+
+
+def test_volver_a_guardar_sin_ohlc_no_borra_el_que_ya_estaba(conn):
+    """Un refresco sin máximo ni mínimo actualiza el precio y no pierde el OHLC."""
+    s.guardar_cierres(conn, "Fondo X", [p.Cierre(
+        fecha="2026-01-10", precio=Decimal("100"),
+        maximo=Decimal("105"), minimo=Decimal("98"),
+    )])
+    s.guardar_cierres(conn, "Fondo X", [p.Cierre(fecha="2026-01-10", precio=Decimal("101"))])
+    fila = s.historial_precios(conn, "Fondo X")[0]
+    assert fila["precio"] == Decimal("101")
+    assert fila["maximo"] == Decimal("105")
+    assert fila["minimo"] == Decimal("98")
+
+
+def test_el_historial_sigue_siendo_idempotente(conn):
+    """El mismo día no se duplica: es la regla que ya tenía."""
+    cierre = p.Cierre(fecha="2026-01-10", precio=Decimal("100"))
+    s.guardar_cierres(conn, "Fondo X", [cierre])
+    s.guardar_cierres(conn, "Fondo X", [cierre])
+    assert len(s.historial_precios(conn, "Fondo X")) == 1
+
+
+def test_una_base_vieja_gana_las_columnas_y_conserva_sus_filas():
+    """Una base creada antes del cambio se abre y se sigue escribiendo.
+
+    `CREATE TABLE IF NOT EXISTS` no toca una tabla que ya existe, así que sin
+    añadir las columnas el guardado fallaría en el portátil. Las filas que ya
+    estaban quedan con máximo y mínimo en NULL.
+    """
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    c.executescript(
+        "CREATE TABLE markets_precio_historial ("
+        "instrumento TEXT NOT NULL, fecha TEXT NOT NULL, precio TEXT NOT NULL, "
+        "PRIMARY KEY (instrumento, fecha))"
+    )
+    c.execute("INSERT INTO markets_precio_historial VALUES ('Fondo X','2026-01-09','99')")
+
+    assert s.historial_precios(c, "Fondo X") == [{
+        "fecha": "2026-01-09", "precio": Decimal("99"),
+        "maximo": None, "minimo": None,
+    }]
+
+    s.guardar_cierres(c, "Fondo X", [p.Cierre(
+        fecha="2026-01-10", precio=Decimal("100"),
+        maximo=Decimal("101"), minimo=Decimal("99"),
+    )])
+    filas = s.historial_precios(c, "Fondo X")
+    assert [f["fecha"] for f in filas] == ["2026-01-09", "2026-01-10"]
+    assert filas[1]["maximo"] == Decimal("101")
+
+
+def test_la_valoracion_por_fecha_sigue_leyendo_solo_el_cierre(conn):
+    """`valor_por_fecha` no cambia: usa el precio, tenga o no máximo y mínimo."""
+    s.registrar(conn, op(fecha="2026-01-01", cant="10", precio="100"))
+    s.guardar_cierres(conn, "Fondo X", [p.Cierre(
+        fecha="2026-01-10", precio=Decimal("120"),
+        maximo=Decimal("130"), minimo=Decimal("110"),
+    )])
+    assert s.valor_por_fecha(conn, "2026-01-10") == Decimal("1200.00")
+
+
+# --- El parser de Yahoo: máximo y mínimo viajan en `Cierre` ------------------
+
+def _crudo_yahoo(quote: dict) -> str:
+    return json.dumps({"chart": {"result": [{
+        "meta": {"regularMarketPrice": 11.0, "currency": "USD"},
+        "timestamp": [1767225600, 1767312000],
+        "indicators": {"quote": [quote]},
+    }]}})
+
+
+def test_el_parser_trae_maximo_y_minimo_de_yahoo():
+    cot = p.interpretar("AAPL", _crudo_yahoo({
+        "close": [10.0, 11.0],
+        "high": [10.5, 11.5],
+        "low": [9.5, 10.5],
+    }))
+    assert [c.fecha for c in cot.cierres] == ["2026-01-01", "2026-01-02"]
+    assert cot.cierres[0].precio == Decimal("10.0")
+    assert cot.cierres[0].maximo == Decimal("10.5")
+    assert cot.cierres[0].minimo == Decimal("9.5")
+
+
+def test_un_cierre_sin_maximo_ni_minimo_es_valido():
+    """Una respuesta que sólo trae cierres sigue funcionando, con huecos."""
+    cot = p.interpretar("AAPL", _crudo_yahoo({"close": [10.0, 11.0]}))
+    assert [c.precio for c in cot.cierres] == [Decimal("10.0"), Decimal("11.0")]
+    assert cot.cierres[0].maximo is None
+    assert cot.cierres[0].minimo is None
+
+
+def test_un_dia_sin_maximo_no_arrastra_el_de_al_lado():
+    """El hueco de un día es de ese día: no se rellena con el vecino."""
+    cot = p.interpretar("AAPL", _crudo_yahoo({
+        "close": [10.0, 11.0],
+        "high": [10.5, None],
+        "low": [9.5, 10.5],
+    }))
+    assert cot.cierres[1].precio == Decimal("11.0")
+    assert cot.cierres[1].maximo is None
+    assert cot.cierres[1].minimo == Decimal("10.5")
+
+
+def test_un_dia_sin_cierre_se_sigue_saltando():
+    """La regla de antes no cambia: sin cierre no hay fila, aunque haya máximo."""
+    cot = p.interpretar("AAPL", _crudo_yahoo({
+        "close": [10.0, None],
+        "high": [10.5, 11.5],
+        "low": [9.5, 10.5],
+    }))
+    assert [c.fecha for c in cot.cierres] == ["2026-01-01"]

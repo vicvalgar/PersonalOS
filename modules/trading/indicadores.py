@@ -1,15 +1,18 @@
-"""Indicadores técnicos sobre una serie de cierres.
+"""Indicadores técnicos sobre una serie de precios.
 
-Aritmética pura: entra una secuencia de cierres, sale un número. Sin base de
-datos, sin red, sin reloj, sin azar. Los cierres vienen de
-`markets_precio_historial`, que guarda **sólo el cierre** de cada instrumento y
-día: `(instrumento, fecha, precio)`.
+Aritmética pura: entra una secuencia de precios, sale un número. Sin base de
+datos, sin red, sin reloj, sin azar. Los precios vienen de
+`markets_precio_historial`, que guarda el cierre de cada instrumento y día
+`(instrumento, fecha, precio)` y, cuando la fuente lo trae, también el máximo y
+el mínimo de la sesión (`maximo`, `minimo`; nulos si no se guardaron).
 
 **Lo que se puede calcular con cierres**: SMA, EMA, RSI, MACD y Bollinger.
-**Lo que no**: el ATR necesita máximo y mínimo de cada sesión, y el histórico no
-los guarda. No se aproxima desde los cierres ni se inventa: queda fuera hasta
-que se guarden datos OHLC, que es otra tarea. `NO_CALCULABLES` lo dice para que
-el informe pueda explicarlo en vez de mostrar un hueco sin motivo.
+**Lo que necesita máximo y mínimo**: el ATR (`atr`). Se calcula sólo si quien
+llama los tiene; sin ellos devuelve `None` y **no** se aproxima desde los
+cierres. `indicadores()` lo devuelve en `None` cuando no le pasan máximo y
+mínimo, con la misma regla que el resto: la clave siempre está, y `None` quiere
+decir «no se puede calcular». `NO_CALCULABLES` recoge lo que no se pueda
+calcular con los datos guardados; hoy está vacío.
 
 Reglas monetarias, heredadas de `modules/markets/service.py` y **repetidas acá**
 porque el ADR 003 prohíbe los imports cruzados entre módulos:
@@ -39,6 +42,12 @@ Definiciones, que son las estándar y no una variante propia:
     histograma = línea − señal.
   - **Bollinger** 20 periodos a 2 desviaciones típicas **de la población**
     (dividiendo por `n`, no por `n - 1`), que es la definición original.
+  - **ATR de Wilder** (`n = 14`): rango verdadero de cada sesión
+    `max(alto - bajo, |alto - cierre_previo|, |bajo - cierre_previo|)`,
+    suavizado igual que el RSI: semilla = media simple de los `n` primeros
+    rangos y después `atr_t = (atr_{t-1} * (n - 1) + rango_t) / n`.
+    Hacen falta `n + 1` sesiones, por la misma razón por la que el RSI necesita
+    `n + 1` cierres para `n` variaciones.
 
 Sin LLM: una media no necesita modelo (regla dura 7).
 """
@@ -57,6 +66,7 @@ __all__ = [
     "rsi",
     "macd",
     "bollinger",
+    "atr",
     "indicadores",
 ]
 
@@ -72,15 +82,12 @@ MACD_RAPIDA = 12
 MACD_LENTA = 26
 MACD_SENAL = 9
 
-# Lo que el histórico no permite calcular, y por qué. No se devuelve un `None`
-# por ATR: un `None` significa «no alcanzan los datos», y acá el problema es que
-# el dato no existe en ninguna cantidad.
-NO_CALCULABLES = {
-    "atr": (
-        "necesita máximo y mínimo de cada sesión (OHLC); "
-        "markets_precio_historial sólo guarda el cierre"
-    ),
-}
+# Lo que no se puede calcular con los datos guardados, y por qué. Hoy está
+# vacío: el ATR era lo único que faltaba y ya se calcula cuando quien llama
+# tiene máximo y mínimo. El diccionario se queda porque la pregunta sigue
+# existiendo: un indicador que no se pueda calcular con lo que hay se declara
+# acá, para que el informe lo explique en vez de mostrar un hueco sin motivo.
+NO_CALCULABLES: dict[str, str] = {}
 
 
 class ErrorIndicador(ValueError):
@@ -100,20 +107,27 @@ def _ventana(n: object, nombre: str = "n") -> int:
     return n
 
 
-def _serie(cierres: Sequence[Decimal]) -> tuple[Decimal, ...]:
+def _serie(cierres: Sequence[Decimal], *, permitir_none: bool = False,
+           nombre: str = "cierre") -> tuple[Decimal | None, ...]:
     """Copia la serie a Decimal, rechazando lo que ya perdió precisión.
 
     Se acepta `Decimal` y `int` (que es exacto). Se rechaza `float` porque un
     float ya perdió precisión antes de llegar, y `str` porque convertir texto a
     precio es trabajo de quien lee la base, no de quien calcula.
+
+    Con `permitir_none` un hueco de la serie se conserva como `None`: el ATR
+    necesita distinguir «ese día no se guardó el máximo» de un cero.
     """
-    limpios: list[Decimal] = []
+    limpios: list[Decimal | None] = []
     for i, cierre in enumerate(cierres):
+        if cierre is None and permitir_none:
+            limpios.append(None)
+            continue
         if isinstance(cierre, bool):
-            raise ErrorIndicador(f"el cierre {i} es un booleano, no un precio")
+            raise ErrorIndicador(f"el {nombre} {i} es un booleano, no un precio")
         if isinstance(cierre, float):
             raise ErrorIndicador(
-                f"float prohibido en el cierre {i} ({cierre!r}): usá Decimal. "
+                f"float prohibido en el {nombre} {i} ({cierre!r}): usá Decimal. "
                 "Un float ya perdió precisión."
             )
         if isinstance(cierre, Decimal):
@@ -122,7 +136,7 @@ def _serie(cierres: Sequence[Decimal]) -> tuple[Decimal, ...]:
             limpios.append(Decimal(cierre))
         else:
             raise ErrorIndicador(
-                f"el cierre {i} es {type(cierre).__name__}: "
+                f"el {nombre} {i} es {type(cierre).__name__}: "
                 "la serie tiene que llegar en Decimal"
             )
     return tuple(limpios)
@@ -312,16 +326,73 @@ def bollinger(cierres: Sequence[Decimal], n: int = 20,
         }
 
 
-def indicadores(cierres: Sequence[Decimal]) -> dict:
+def atr(maximos: Sequence[Decimal | None] | None,
+        minimos: Sequence[Decimal | None] | None,
+        cierres: Sequence[Decimal | None] | None,
+        n: int = 14) -> Decimal | None:
+    """ATR de Wilder: rango verdadero medio, suavizado.
+
+    El rango verdadero de una sesión es
+    `max(alto - bajo, |alto - cierre_previo|, |bajo - cierre_previo|)`: los dos
+    últimos términos son los huecos, y sin ellos un salto de apertura no se ve.
+    Se suaviza como el RSI, con semilla de media simple y después
+    `atr_t = (atr_{t-1} * (n - 1) + rango_t) / n`.
+
+    Hacen falta `n + 1` sesiones: el rango de la primera no existe porque no hay
+    cierre previo, igual que el RSI necesita `n + 1` cierres para `n`
+    variaciones.
+
+    `None` —nunca una aproximación— si falta alguna de las tres series, si no
+    tienen el mismo largo, si no alcanzan las sesiones o si algún dato es
+    `None`. Un histórico que sólo guarda el cierre no da ATR: no se calcula
+    desde los cierres.
+    """
+    n = _ventana(n)
+    if maximos is None or minimos is None or cierres is None:
+        return None
+
+    altos = _serie(maximos, permitir_none=True, nombre="máximo")
+    bajos = _serie(minimos, permitir_none=True, nombre="mínimo")
+    serie = _serie(cierres, permitir_none=True)
+    if not len(altos) == len(bajos) == len(serie):
+        return None
+    if len(serie) < n + 1:
+        return None
+    # Un solo hueco deja el suavizado sin definir: cada rango verdadero entra en
+    # la media y se arrastra hasta el final de la serie.
+    if any(v is None for v in altos + bajos + serie):
+        return None
+
+    with localcontext() as ctx:
+        ctx.prec = PRECISION
+        rangos = [
+            max(
+                altos[i] - bajos[i],
+                abs(altos[i] - serie[i - 1]),
+                abs(bajos[i] - serie[i - 1]),
+            )
+            for i in range(1, len(serie))
+        ]
+        media = sum(rangos[:n], Decimal("0")) / n
+        for rango in rangos[n:]:
+            media = (media * (n - 1) + rango) / n
+    return _redondear(media)
+
+
+def indicadores(cierres: Sequence[Decimal],
+                maximos: Sequence[Decimal | None] | None = None,
+                minimos: Sequence[Decimal | None] | None = None) -> dict:
     """Todo lo anterior de una vez, con `None` donde no alcance.
 
     Las ventanas son las que se leen en un informe: SMA de 20, 50 y 200, EMA de
-    20, RSI de 14, MACD 12/26/9 y Bollinger de 20 a 2 desviaciones. Un informe
-    puede decir «no alcanza» de cada cosa por separado, que es justo lo que un
-    `None` permite y un cero no.
+    20, RSI de 14, MACD 12/26/9, Bollinger de 20 a 2 desviaciones y ATR de 14.
+    Un informe puede decir «no alcanza» de cada cosa por separado, que es justo
+    lo que un `None` permite y un cero no.
 
-    El ATR no aparece acá: no es que falten datos, es que el histórico no los
-    tiene (ver `NO_CALCULABLES`). Devolver `None` lo confundiría con «no alcanza».
+    La forma del diccionario es siempre la misma: las ocho claves están siempre,
+    y `None` quiere decir «no se puede calcular». Por eso la llamada de antes,
+    con sólo cierres, sigue funcionando y devuelve `atr: None`: sin máximo ni
+    mínimo el ATR no se calcula y no se aproxima desde los cierres.
     """
     serie = _serie(cierres)
     return {
@@ -332,4 +403,5 @@ def indicadores(cierres: Sequence[Decimal]) -> dict:
         "rsi_14": rsi(serie, 14),
         "macd": macd(serie),
         "bollinger": bollinger(serie, 20, Decimal("2")),
+        "atr": atr(maximos, minimos, serie),
     }

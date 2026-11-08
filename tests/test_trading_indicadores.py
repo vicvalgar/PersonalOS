@@ -217,6 +217,7 @@ def test_indicadores_con_una_serie_corta_devuelve_todo_none_y_no_falla():
         "rsi_14": None,
         "macd": None,
         "bollinger": None,
+        "atr": None,
     }
 
 
@@ -235,12 +236,16 @@ def test_indicadores_no_devuelve_none_donde_si_alcanza():
 
 
 def test_el_atr_no_se_inventa():
-    # El histórico sólo guarda el cierre: el ATR necesita máximo y mínimo.
-    # No aparece en el informe como un None (eso diría «no alcanza») sino que
-    # queda declarado como no calculable.
-    assert "atr" not in i.indicadores(SERIE_LARGA)
-    assert "atr" in i.NO_CALCULABLES
-    assert "OHLC" in i.NO_CALCULABLES["atr"]
+    # El ATR necesita máximo y mínimo de cada sesión. Sin ellos no se aproxima
+    # desde los cierres: `None`, nunca una cifra inventada. Con ellos, se calcula.
+    assert i.indicadores(SERIE_LARGA)["atr"] is None
+
+    maximos = tuple(Decimal(101 + paso) for paso in range(40))
+    minimos = tuple(Decimal(99 + paso) for paso in range(40))
+    # Rango verdadero de cada sesión, con cierre previo c - 1:
+    #   max(alto - bajo, |alto - (c-1)|, |bajo - (c-1)|) = max(2, 2, 0) = 2
+    # Todos los rangos son 2, así que el ATR es 2.
+    assert i.indicadores(SERIE_LARGA, maximos, minimos)["atr"] == Decimal("2.0000")
 
 
 # --- Decimal, nunca float ----------------------------------------------------
