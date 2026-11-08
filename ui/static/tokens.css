@@ -1366,3 +1366,167 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   .lector-controles .btn { width: 100%; }
   .lector-velocidad { flex-direction: column; align-items: stretch; }
 }
+
+/* --- Análisis: el informe, su coste y sus auditorías -------------------------
+   T8. La pantalla dice, en este orden, qué se analizó y con qué coste, los
+   cuatro analistas, el debate y —justo después— las dos auditorías. Reutiliza
+   .card, .formulario, .btn, .vacio, .etiqueta, .aviso y .meta; lo propio es el
+   aviso del coste, la cabecera del informe, la sección y la línea auditada.
+
+   El color es estado y nunca sustituye a la cifra: lo que no tiene respaldo
+   lleva --borde-aviso y --tinte-aviso, y lo que sí lo tiene se queda en el
+   separador, que es el estado normal. No hay ningún valor literal: el único
+   color de la pantalla fuera del texto es el aviso del sistema. */
+
+.trading-error { margin-bottom: var(--space-6); }
+.trading-vacio { margin-top: var(--space-6); }
+
+/* El aviso del coste va dentro del formulario y antes del campo: el usuario
+   tiene que saber que tarda y cuesta antes de pulsar, no después. */
+.trading-aviso {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--tinte-aviso);
+  border-left: 3px solid var(--borde-aviso);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.trading-aviso strong { color: var(--text-primary); }
+
+/* La cabecera del informe: las cifras de la corrida en una rejilla de datos, con
+   el rating como palabra y su advertencia debajo. */
+.trading-cabecera { padding: var(--space-4) var(--space-6) var(--space-6); }
+.trading-datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+}
+.trading-datos div { display: grid; gap: var(--space-1); }
+.trading-datos dt {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.trading-datos dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+/* El rating es una palabra, no un número: va en la tipografía de lectura y en el
+   tamaño de una cifra que manda, sin ser una cifra. */
+.trading-datos dd.trading-rating {
+  font-family: var(--font-sans);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.trading-caveat {
+  margin: var(--space-4) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--separator);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* Una sección del informe: el título y sus líneas. La separación la hace el
+   aire, no un marco: la tarjeta ya es el marco. */
+.trading-seccion {
+  margin-bottom: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+}
+.trading-seccion-titulo {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.trading-linea {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.trading-linea + .trading-linea { margin-top: var(--space-2); }
+.trading-vacia { font-style: italic; }
+
+/* Una etapa que falló se marca en el borde y con la palabra: un 403 del
+   sentimiento no se puede leer como «hoy no hay noticias». */
+.trading-fallo { border-left: 3px solid var(--borde-aviso); }
+.trading-marca {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--borde-aviso);
+  border-radius: var(--radius-control);
+  background: var(--tinte-aviso);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+}
+
+/* Las auditorías: una línea por texto del debate. «Sin respaldo» lleva el borde
+   de aviso y el tinte; «con respaldo» se queda en el separador, que es el estado
+   normal. El número sigue escrito en la línea: el color no lo sustituye. */
+.trading-auditoria {
+  margin-bottom: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+}
+.trading-auditoria-cabecera {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+.trading-auditoria-linea {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--separator);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.trading-auditoria-linea + .trading-auditoria-linea { margin-top: var(--space-2); }
+.trading-auditoria-linea.sin-respaldo {
+  border-left-color: var(--borde-aviso);
+  background: var(--tinte-aviso);
+  color: var(--text-primary);
+}
+.trading-auditoria-clave {
+  margin-right: var(--space-2);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* Los informes guardados: el ticker es la puerta para reabrirlo y el coste va al
+   lado en mono, como en el Lector. */
+.trading-lista { list-style: none; margin: 0; padding: 0; }
+.trading-lista li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-raised);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+}
+.trading-lista li + li { margin-top: var(--space-2); }
+.trading-lista a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+.trading-lista a:hover { text-decoration: underline; }
+.trading-lista-meta {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}

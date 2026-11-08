@@ -10,6 +10,7 @@ Si un módulo falta, el dashboard sigue funcionando (ADR 003, regla 1).
 from __future__ import annotations
 
 import calendar
+import re
 import sqlite3
 import urllib.parse
 from contextlib import contextmanager
@@ -1345,6 +1346,230 @@ def audio_lector(documento: str = "", parrafo: str = ""):
 
     return Response(
         content=wav, media_type="audio/wav", headers={"Cache-Control": "no-store"}
+    )
+
+
+# --- Análisis: el informe, su coste y sus dos auditorías ----------------------
+#
+# T8. La pantalla lee las dos queries del módulo y no calcula nada: los textos ya
+# vienen renderizados en español y el coste ya viene medido (S3). Lo que se deriva
+# acá es sólo lo que la plantilla necesita para pintar sin lógica: el título de
+# cada sección, qué etapas fallaron y qué líneas de la auditoría no tienen
+# respaldo.
+#
+# El orden es el del análisis: los cuatro analistas, el debate y —justo después—
+# las dos auditorías, que son la razón del módulo (L10). Enterrarlas al pie sería
+# desperdiciar lo único que este módulo hace y TradingAgents no.
+
+SECCIONES_ANALISTAS = (
+    ("tecnico", "Análisis técnico"),
+    ("fundamentales", "Fundamentales"),
+    ("noticias", "Noticias"),
+    ("sentimiento", "Sentimiento"),
+)
+SECCIONES_DEBATE = (
+    ("toro", "El toro"),
+    ("oso", "El oso"),
+    ("riesgo", "El riesgo"),
+    ("decision", "La decisión"),
+)
+SECCIONES_AUDITORIA = (
+    ("auditoria_cifras", "Auditoría de cifras"),
+    ("auditoria_citas", "Auditoría de citas"),
+)
+
+# «1 sin respaldo» y no «0 sin respaldo»: la marca es para lo que no tiene
+# respaldo, no para lo que sí. Se lee el mismo número que lee el usuario; no se
+# recalcula nada.
+_SIN_RESPALDO = re.compile(r"\b[1-9]\d* sin respaldo\b")
+
+
+def _modulo_trading():
+    """El módulo Análisis, o None: el shell no lo conoce de antemano."""
+    return _modulo("trading")
+
+
+def _fallos(error: str) -> set[str]:
+    """Las etapas que fallaron, leídas del error del informe.
+
+    El servicio junta los motivos como «etapa: motivo» separados por «; », así
+    que la etapa que falló se puede nombrar sin adivinar: se parte por «; » y se
+    mira lo que hay antes de los dos puntos. Un motivo que llevara «; » deja un
+    trozo de más, que no coincide con ninguna sección y se ignora: el fallo ya
+    quedó marcado por el primer trozo.
+    """
+    conocidas = {clave for clave, _ in SECCIONES_ANALISTAS + SECCIONES_DEBATE}
+    fallos: set[str] = set()
+    for trozo in (error or "").split("; "):
+        nombre = trozo.split(":", 1)[0].strip()
+        if nombre in conocidas:
+            fallos.add(nombre)
+    return fallos
+
+
+def _seccion(clave: str, titulo: str, secciones: dict, fallos: set[str]) -> dict:
+    """Una sección lista para pintar: su título, sus líneas y si falló.
+
+    El texto llega ya formateado por el servicio; se parte en líneas porque cada
+    una es un párrafo y el informe se lee de arriba abajo.
+    """
+    texto = str(secciones.get(clave) or "")
+    return {
+        "clave": clave,
+        "titulo": titulo,
+        "lineas": [linea for linea in texto.splitlines() if linea.strip()],
+        "fallo": clave in fallos,
+    }
+
+
+def _lineas_auditoria(texto: str) -> tuple[str, list[dict]]:
+    """La cabecera de una auditoría y una línea por texto auditado.
+
+    El servicio ya decidió qué está respaldado y lo escribió con su número; acá
+    sólo se separa lo que la pantalla pinta distinto —la cabecera del recuento y
+    el veredicto de cada texto del debate— para que lo que no tiene respaldo
+    lleve el borde de aviso. La cifra se lee del propio texto: no se recalcula.
+    """
+    cabecera = ""
+    lineas: list[dict] = []
+    for linea in (texto or "").splitlines():
+        limpia = linea.strip()
+        if not limpia:
+            continue
+        if limpia.startswith("- "):
+            cuerpo = limpia[2:]
+            clave, _, resto = cuerpo.partition(":")
+            lineas.append({
+                "clave": clave.strip(),
+                "texto": resto.strip(),
+                "sin_respaldo": bool(_SIN_RESPALDO.search(cuerpo)),
+            })
+            continue
+        if not cabecera:
+            cabecera = limpia
+            continue
+        lineas.append({
+            "clave": "",
+            "texto": limpia,
+            "sin_respaldo": bool(_SIN_RESPALDO.search(limpia)),
+        })
+    return cabecera, lineas
+
+
+def _datos_trading(informe_id: int | None = None) -> dict:
+    """Lo que pinta la pantalla: el informe en curso y la lista de los guardados.
+
+    Todo lo deriva el servicio; acá sólo se recorta a lo que la plantilla pinta.
+    Un id que no existe no levanta: el módulo devuelve la forma con `error` y sin
+    secciones, y eso es un mensaje en la pantalla, nunca un 500.
+    """
+    datos = {
+        "informe": None,
+        "informes": [],
+        "error": "",
+        "ticker": "",
+        "analistas": [],
+        "debate": [],
+        "auditorias": [],
+    }
+    modulo = _modulo_trading()
+    if modulo is None:
+        return datos
+
+    consultas = modulo.queries()
+    # El total de tokens lo suma el shell y no la plantilla: una cuenta en Jinja
+    # es una cuenta que nadie prueba.
+    datos["informes"] = [
+        {**informe, "tokens": informe["tokens_entrada"] + informe["tokens_salida"]}
+        for informe in consultas["informes"]()
+    ]
+    if informe_id is None:
+        return datos
+
+    informe = consultas["informe"](informe_id)
+    secciones = informe.get("secciones") or {}
+    if not secciones:
+        # No existe: el mensaje del servicio es el que se pinta, y la pantalla
+        # sigue con el formulario y la lista de los que sí existen.
+        datos["error"] = (
+            informe.get("error") or f"No hay ningún informe con id {informe_id}"
+        )
+        return datos
+
+    fallos = _fallos(informe.get("error") or "")
+    datos["informe"] = informe
+    datos["analistas"] = [
+        _seccion(clave, titulo, secciones, fallos)
+        for clave, titulo in SECCIONES_ANALISTAS
+    ]
+    datos["debate"] = [
+        _seccion(clave, titulo, secciones, fallos)
+        for clave, titulo in SECCIONES_DEBATE
+    ]
+    datos["auditorias"] = []
+    for clave, titulo in SECCIONES_AUDITORIA:
+        cabecera, lineas = _lineas_auditoria(str(secciones.get(clave) or ""))
+        datos["auditorias"].append(
+            {"clave": clave, "titulo": titulo, "cabecera": cabecera,
+             "lineas": lineas}
+        )
+    return datos
+
+
+def _pantalla_trading(request: Request, datos: dict):
+    """La pantalla del Análisis, con el estado que se haya podido derivar."""
+    return plantillas.TemplateResponse(
+        request, "trading.html", _contexto(request, activo="trading", datos=datos)
+    )
+
+
+@app.get("/modulo/trading", response_class=HTMLResponse)
+def vista_trading(request: Request, informe: str = ""):
+    """El formulario y la lista si no hay informe; el informe si lo hay.
+
+    `?informe=N` es el único estado de la pantalla: no se guarda en ninguna
+    parte, así que abrir dos informes en dos pestañas no se pisa. Un id que no
+    es un número o que no existe se dice en la pantalla, no se convierte en 500.
+    """
+    if _modulo_trading() is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+    if not informe.strip():
+        return _pantalla_trading(request, _datos_trading())
+    try:
+        datos = _datos_trading(_entero(informe, "informe"))
+    except lectura.ErrorLector as error:
+        datos = _datos_trading()
+        datos["error"] = str(error)
+    return _pantalla_trading(request, datos)
+
+
+@app.post("/modulo/trading/analizar")
+async def analizar_trading(request: Request):
+    """Corre el análisis y redirige al informe nuevo con 303.
+
+    Redirige porque `analizar` no es idempotente y cuesta dinero: un refresco del
+    navegador sobre el POST volvería a llamar al modelo y a pagar otra corrida,
+    que además tarda alrededor de un minuto. Un fallo —un ticker vacío, un
+    guardado que no entra— no redirige a ningún informe: se dice en la pantalla y
+    el usuario no pierde lo que escribió.
+    """
+    if _modulo_trading() is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+
+    campos = _formulario(await request.body())
+    ticker = campos.get("ticker", "").strip()
+    resultado = _modulo_trading().commands()["analizar"](ticker)
+    if not resultado.get("ok"):
+        datos = _datos_trading()
+        datos["error"] = resultado.get("error") or "No se pudo completar el análisis"
+        datos["ticker"] = ticker
+        return _pantalla_trading(request, datos)
+    return RedirectResponse(
+        f"/modulo/trading?informe={resultado['id']}", status_code=303
     )
 
 

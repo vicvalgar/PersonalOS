@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block titulo %}Análisis · VictorIA{% endblock %}
+
+{% block contenido %}
+{#- T8: el informe de mercado, su coste y sus dos auditorías. Cero JavaScript:
+    el formulario hace POST y el servidor redirige con 303 al informe nuevo, y
+    todo lo demás son enlaces. Las auditorías van justo después del debate y no
+    al pie: son la razón del módulo (L10), y enterrarlas desperdicia lo único que
+    este módulo hace que TradingAgents no hacía. -#}
+
+{% if datos.error %}
+  {#- El error va arriba y la pantalla sigue: un id que no existe o un análisis
+      que no se pudo guardar no borra lo que el usuario escribió ni la lista de
+      los informes que sí están. -#}
+  <div class="card trading-error">
+    <div class="vacio">
+      <strong>No se pudo completar</strong>
+      {{ datos.error }}
+    </div>
+  </div>
+{% endif %}
+
+{% if datos.informe %}
+  {#- El informe: primero qué se analizó y cuánto costó, después el análisis en
+      el orden en que se produjo, y al final las dos auditorías. -#}
+  <p class="volver"><a href="/modulo/trading">Todos los informes</a></p>
+  <p class="etiqueta">Informe {{ datos.informe.id }} · análisis del {{ datos.informe.fecha }}</p>
+  <h1>{{ datos.informe.ticker }}</h1>
+
+  <div class="card trading-cabecera">
+    <dl class="trading-datos">
+      <div>
+        <dt>Rating</dt>
+        {#- El rating es una palabra de las cinco que admite el gestor, no un
+            número: un 4 sobre 5 parecería una medida y no lo es. -#}
+        <dd class="trading-rating">{% if datos.informe.rating %}{{ datos.informe.rating }}{% else %}Sin rating{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Fecha del análisis</dt>
+        <dd>{{ datos.informe.fecha }}</dd>
+      </div>
+      <div>
+        <dt>Proveedor</dt>
+        <dd>{% if datos.informe.proveedor %}{{ datos.informe.proveedor }}{% else %}sin proveedor{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Modelo</dt>
+        <dd>{% if datos.informe.modelo %}{{ datos.informe.modelo }}{% else %}sin modelo{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Tokens</dt>
+        <dd>{{ datos.informe.tokens_entrada }} entrada · {{ datos.informe.tokens_salida }} salida</dd>
+      </div>
+      <div>
+        <dt>Llamadas</dt>
+        <dd>{{ datos.informe.llamadas }}</dd>
+      </div>
+    </dl>
+    {#- La advertencia va pegada al rating, no en una nota al pie: es una
+        opinión de un modelo sobre datos públicos, no un consejo. -#}
+    <p class="trading-caveat">
+      El rating es la opinión de un modelo sobre datos públicos. No es una recomendación de inversión ni un consejo: es una lectura del material que se le pasó.
+    </p>
+    <p class="meta">generado {{ datos.informe.creado }} · tokens y llamadas medidos en esta corrida; sin precio en euros porque no hay un precio verificado para el modelo</p>
+  </div>
+
+  {% if datos.informe.error %}
+    {#- Lo que falló en esta corrida, tal como lo dijo el servicio. Una etapa
+        caída no se puede leer como «hoy no hay datos»: se lee como lo que es. -#}
+    <p class="aviso"><strong>Lo que falló en este informe:</strong> {{ datos.informe.error }}</p>
+  {% endif %}
+
+  <h2>Los cuatro analistas</h2>
+  {% for s in datos.analistas %}
+    <div class="card trading-seccion{% if s.fallo %} trading-fallo{% endif %}">
+      <h3 class="trading-seccion-titulo">{{ s.titulo }}{% if s.fallo %}<span class="trading-marca">falló</span>{% endif %}</h3>
+      {% for linea in s.lineas %}
+        <p class="trading-linea">{{ linea }}</p>
+      {% else %}
+        <p class="trading-linea trading-vacia">Sin texto: esta parte no se generó.</p>
+      {% endfor %}
+    </div>
+  {% endfor %}
+
+  <h2>El debate</h2>
+  {% for s in datos.debate %}
+    <div class="card trading-seccion{% if s.fallo %} trading-fallo{% endif %}">
+      <h3 class="trading-seccion-titulo">{{ s.titulo }}{% if s.fallo %}<span class="trading-marca">falló</span>{% endif %}</h3>
+      {% for linea in s.lineas %}
+        <p class="trading-linea">{{ linea }}</p>
+      {% else %}
+        <p class="trading-linea trading-vacia">Sin texto: el debate no llegó a producir esta parte.</p>
+      {% endfor %}
+    </div>
+  {% endfor %}
+
+  {#- Las dos auditorías, inmediatamente después del debate: lo que el debate
+      afirma y no está en los informes de los analistas se marca con el borde de
+      aviso del sistema. El número sigue escrito —«1 sin respaldo»—, así que el
+      color no sustituye a la cifra. -#}
+  <h2>Las auditorías</h2>
+  {% for a in datos.auditorias %}
+    <div class="card trading-auditoria">
+      <h3 class="trading-seccion-titulo">{{ a.titulo }}</h3>
+      {% if a.cabecera %}
+        <p class="trading-auditoria-cabecera">{{ a.cabecera }}</p>
+      {% endif %}
+      {% for l in a.lineas %}
+        <p class="trading-auditoria-linea{% if l.sin_respaldo %} sin-respaldo{% endif %}">{% if l.clave %}<span class="trading-auditoria-clave">{{ l.clave }}</span>{% endif %}{{ l.texto }}</p>
+      {% else %}
+        {% if not a.cabecera %}
+          <p class="trading-linea trading-vacia">Sin texto: no hay auditoría que leer.</p>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% endfor %}
+
+  <p class="meta">las auditorías dicen «sin respaldo», nunca «falso»: no saben si una cifra es verdad, sólo si está en el material que se le dio al modelo</p>
+
+{% else %}
+  {#- Sin informe: el formulario y la lista de los que ya existen. -#}
+  <h1>Análisis</h1>
+  <p class="sub">Un informe de mercado sobre datos públicos: cuatro analistas, un debate y dos auditorías que marcan lo que el debate afirma sin respaldo.</p>
+
+  <div class="card">
+    <form class="formulario" method="post" action="/modulo/trading/analizar">
+      {#- El aviso va antes del campo y del botón: el análisis tarda y cuesta, y
+          el usuario tiene que saberlo antes de pulsar, no después. -#}
+      <p class="trading-aviso">
+        <strong>Antes de pulsar:</strong> el análisis hace varias llamadas a un modelo de lenguaje, tarda alrededor de un minuto y cuesta dinero.
+      </p>
+      <label for="trading-ticker">Ticker
+        <input id="trading-ticker" type="text" name="ticker" value="{{ datos.ticker }}"
+               placeholder="AAPL" required>
+      </label>
+      <div class="acciones">
+        <button class="btn primary" type="submit">Analizar</button>
+      </div>
+    </form>
+  </div>
+
+  {% if datos.informes %}
+    <h2>Los informes que ya tenés</h2>
+    <ul class="trading-lista">
+      {% for i in datos.informes %}
+        <li>
+          <a href="/modulo/trading?informe={{ i.id }}">{{ i.ticker or 'Sin ticker' }}</a>
+          <span class="trading-lista-meta">{{ i.fecha }} · {% if i.rating %}{{ i.rating }}{% else %}sin rating{% endif %} · {{ i.tokens }} tokens · {{ i.llamadas }} llamadas</span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="card trading-vacio">
+      <div class="vacio">
+        <strong>Todavía no hay ningún informe</strong>
+        Escribí un ticker arriba y el análisis lo genera. Tarda alrededor de un minuto y cuesta dinero.
+      </div>
+    </div>
+  {% endif %}
+{% endif %}
+{% endblock %}
