@@ -3,8 +3,8 @@
 Un informe de mercado generado con LLM, sobre datos **públicos**, con el coste medido y a la
 vista. El alcance aprobado está en `docs/propuestas/F5-trading-agents.md`; esto es su ejecución.
 
-Estado: **reabierto — segunda corrida de la puerta (T1b)**. La primera falló, pero por el
-prompt y no por el modelo: ver L5.
+Estado: **cerrado — la puerta corrió dos veces**. La primera falló por el prompt (L5), la
+segunda por el modelo (L6): ya no inventa, pero tampoco aporta. No se construye el módulo.
 
 ## Specs
 
@@ -105,8 +105,12 @@ atribuí al modelo. Revisando las dos invenciones, las dos son huecos del prompt
    pasó.
 2. **La serie del tipo de cambio.** El prompt llevaba **un** tipo del BCE y el modelo afirmó que
    «no muestra variaciones en el período». El BCE publica 90 días de historia
-   (`eurofxref-hist-90d.xml`): verificado, 65 días, EUR/USD de 1,1555 a 1,1165, **+3,49 %**. La
-   afirmación no era sólo indemostrable: era falsa por 3,49 puntos.
+   (`eurofxref-hist-90d.xml`): verificado, 65 días, EUR/USD de 1,1555 a 1,1165, **−3,38 %**. La
+   afirmación no era sólo indemostrable: era falsa por 3,38 puntos.
+
+   *(Corrección: en la primera versión de esta línea escribí «+3,49 %». Es el recíproco —la
+   apreciación del dólar—, no la variación del par. Lo detectó el worker de T1b. El error era
+   mío y queda anotado, no borrado.)*
 
 O sea que la primera corrida no midió «¿sirve un LLM para esto?». Midió «¿qué hace un LLM cuando
 le faltan datos?», y la respuesta es la correcta y esperable: los inventa.
@@ -120,3 +124,46 @@ muestra, F5 sigue.
 La lección de método queda escrita: **un gate que falla hay que diagnosticarlo antes de
 declararlo muerto.** «El modelo inventó» y «el prompt no le dio el dato» se ven igual en la
 salida y son problemas distintos, con soluciones distintas.
+
+**L6** (T1b ejecutada): la segunda corrida de la puerta, con los datos completos. **El
+diagnóstico de L5 era correcto: era el prompt.** Y aun así el gate vuelve a fallar, por otra
+razón.
+
+**Lo que se arregló, y es cualitativo.** Con el nombre de la empresa y la serie del BCE en el
+prompt, más una regla que prohíbe rellenar huecos:
+
+- Escribió «**ASP Isotopes Inc.** (NasdaqCM)» donde la corrida anterior escribió «Aspira Women's
+  Health». Cero identidades inventadas.
+- Habló del euro con los dos extremos y el signo correctos, donde antes afirmó que «no muestra
+  variaciones». Cero series inventadas.
+- De 21 afirmaciones verificadas una por una: 12 sostenidas literalmente, **6 huecos declarados
+  honestamente** («los datos no detallan», «no se dispone de información»), 1 explicación causal
+  no sostenida, 1 horizonte temporal impreciso y 2 etiquetas imprecisas. **Cero cifras
+  inventadas.**
+
+**Lo que no se arregló.** El informe son 276 palabras que contienen las mismas cuatro cifras de
+la cabecera, más una lista de lo que el módulo no tiene: volatilidad intradiaria, volúmenes,
+catalizadores, índices sectoriales. La única frase que intenta ir más allá de la tabla es la que
+vincula el movimiento del euro con la cartera, y el propio modelo se desdice en la misma frase:
+«los datos no permiten vincularlo directamente con los instrumentos mencionados». Honesto, y a la
+vez la confesión de que no hay análisis.
+
+Queda **una** invención: «presión vendedora sostenida» en ASPI. No hay volumen ni intradía en el
+contexto. La regla 6 reduce la invención, no la elimina: el modelo sigue rellenando **el porqué**
+cuando no tiene **el cuánto**.
+
+**Contra S6, el criterio no se cumple.** El informe no es mejor que leer el precio y el
+histórico. El coste sí es trivial (0,0012 EUR en el modelo con precio verificado), así que lo que
+decide no es el dinero: es que 276 palabras honestas siguen siendo relleno.
+
+**Se cierra F5 — pero cerrando por «no aporta», no por «miente».** La diferencia importa: la
+primera vez cerré por el motivo equivocado y el diagnóstico estaba mal.
+
+**Y el hallazgo que sobrevive al cierre, que es el que vale:** con **precio e histórico** un LLM no
+tiene nada que añadir, por bien que se le hable. Para que un informe aporte hace falta darle lo
+que el propio modelo pidió: noticias, fundamentales, volúmenes, índices sectoriales. Eso es
+**traer datos nuevos**, no escribir un prompt mejor. Si algún día se quiere un módulo así, el
+trabajo empieza por las fuentes, no por el agente.
+
+`scripts/puerta_trading.py` se conserva: es la medición, y ahora también la prueba de que el
+arreglo del prompt funcionó.

@@ -8,17 +8,23 @@ Si el informe no es mejor que leer el precio y el histórico, se borra la idea.
 Qué hace, en orden:
 
 1. Abre la base en **sólo lectura** y toma **tres tickers**. Nada más.
-2. Arma un contexto público por ticker: precio actual, variación sobre el
-   histórico disponible y el tipo EUR/USD del BCE.
+2. Arma un contexto público por ticker: **nombre y mercado** (del `meta` de
+   Yahoo), precio actual, variación sobre el histórico disponible; y la
+   **serie** del EUR/USD del BCE (primero, último, fechas y variación), no un
+   solo tipo.
 3. Manda un pedido por el **router** (`core.router`), con
    `clasificacion="public"` y `proveedor="mistral"`.
 4. Imprime el informe, los tokens, la latencia, el proveedor y el modelo que el
    router eligió de verdad, y el coste en euros **sólo si** hay un precio por
    millón de tokens con fuente. Si no lo hay, dice `coste: desconocido`.
 
-S1 — sólo datos públicos. El prompt lleva tickers, precios, variaciones y el
-tipo de cambio. **No lleva ni una posición, ni una cantidad, ni un céntimo del
-usuario, ni el nombre con el que el usuario bautizó sus instrumentos.** La tabla
+S1 — sólo datos públicos. El prompt lleva tickers, **el nombre y el mercado que
+publica Yahoo**, precios, variaciones y la serie del tipo de cambio. **No lleva
+ni una posición, ni una cantidad, ni un céntimo del usuario, ni el nombre con el
+que el usuario bautizó sus instrumentos**: el nombre de la empresa lo da la
+fuente pública, no la base del usuario, y no se pide al modelo que traduzca un
+ticker a una empresa (en la primera corrida lo tradujo mal: ASPI no es Aspira
+Women's Health). La tabla
 `markets_operacion` (cantidades, coste, comisiones) no se consulta en ningún
 punto de este archivo: no hay una sola consulta que la nombre. El nombre del
 instrumento se usa únicamente como clave de join dentro de SQLite (`i.instrumento
@@ -27,8 +33,10 @@ El prompt que se envía se imprime en pantalla para que la afirmación sea
 verificable, no una promesa.
 
 S2 — se habla con el router, nunca con el proveedor. Este script no importa
-`urllib`, no construye URLs de API y **no lee, imprime ni registra ninguna
-clave**: la clave la resuelve `Router` desde el entorno, y aquí no se toca.
+`urllib`, no construye ninguna URL de proveedor de IA, no habla HTTP con el
+proveedor y **no lee, imprime ni registra ninguna clave**: la clave la resuelve
+`Router` desde el entorno, y aquí no se toca. Para el dato público (Yahoo y BCE)
+se reutiliza el transporte que ya existe en `modules/markets/precios.py`.
 
 S3 — la medición es el punto. Una corrida sin tokens y sin latencia no es un
 resultado, así que se imprimen siempre, también cuando el router rechaza.
@@ -43,6 +51,8 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import json
+import re
 import sqlite3
 import sys
 import time
@@ -55,7 +65,7 @@ if str(RAIZ) not in sys.path:
 
 from core import config, db  # noqa: E402
 from core.router import Peticion, Router  # noqa: E402
-from modules.markets.precios import tipos_ecb  # noqa: E402
+from modules.markets import precios  # noqa: E402
 from modules.markets.service import mapeos  # noqa: E402
 
 # --- Parámetros de la corrida ------------------------------------------------
@@ -88,6 +98,12 @@ PRECIOS_POR_MILLON: dict[str, tuple[Decimal, Decimal, str]] = {
 }
 
 MICROEURO = "0.000001"
+
+# Serie de 90 días del BCE. No es un tipo: es el histórico, que es lo que
+# permite decir una variación. Un solo tipo no sostiene ninguna frase sobre
+# tendencia (en la primera corrida el modelo rellenó ese hueco y se equivocó).
+ECB_HISTORICO = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"
+TIMEOUT_DATOS_S = 20.0
 
 
 # --- Base de datos: sólo lectura, sólo tickers -------------------------------
@@ -178,13 +194,82 @@ def datos_publicos(conn: sqlite3.Connection, ticker: str) -> dict:
     }
 
 
-def tasa_eur_usd() -> Decimal | None:
-    """Unidades de USD por euro, del BCE. `None` si el BCE no contestó.
+def identidad_yahoo(ticker: str, transporte=None) -> dict:
+    """Nombre, mercado y tipo de instrumento, del `meta` de Yahoo.
 
-    No se asume 1:1: sin tasa se dice que no hay tasa (`a_eur` hace lo mismo).
+    Un ticker es un identificador opaco: pedirle al modelo que lo traduzca a una
+    empresa es pedirle que adivine, y en la primera corrida adivinó mal. El
+    nombre lo da la fuente, nunca el modelo.
+
+    Si Yahoo no contesta se devuelve vacío y el prompt dice que falta; no se
+    rellena con el ticker ni con suposiciones.
     """
-    tipos = tipos_ecb()
-    return tipos.get("USD")
+    transporte = transporte or precios.TransporteHTTP()
+    vacio = {"nombre": "", "mercado": "", "tipo": ""}
+    try:
+        crudo = transporte.obtener(precios.url_de(ticker), TIMEOUT_DATOS_S)
+        resultado = (json.loads(crudo).get("chart") or {}).get("result") or []
+        meta = (resultado[0].get("meta") or {}) if resultado else {}
+    except Exception:  # noqa: BLE001 - sin identidad se dice, no se inventa
+        return vacio
+    return {
+        "nombre": str(meta.get("longName") or meta.get("shortName") or "").strip(),
+        "mercado": str(meta.get("fullExchangeName") or "").strip(),
+        "tipo": str(meta.get("instrumentType") or "").strip(),
+    }
+
+
+def _cierres_ecb(crudo: str) -> list[tuple[str, Decimal]]:
+    """(fecha, USD por euro) de cada día del XML de 90 días del BCE.
+
+    El XML anida un `<Cube time="...">` por día con un `<Cube currency=...>` por
+    divisa. Se corta por el delimitador del día, así que el USD que se toma es
+    el del bloque de esa fecha y nunca el del día siguiente.
+    """
+    serie: list[tuple[str, Decimal]] = []
+    for trozo in crudo.split('<Cube time="')[1:]:
+        fecha, _, resto = trozo.partition('"')
+        encontrado = re.search(
+            r'currency=[\'"]([A-Z]{3})[\'"]\s+rate=[\'"]([0-9.]+)[\'"]', resto
+        )
+        if not encontrado or encontrado.group(1) != "USD":
+            continue
+        try:
+            valor = Decimal(encontrado.group(2))
+        except Exception:  # noqa: BLE001 - un dato raro se descarta, no rompe
+            continue
+        if valor > 0:
+            serie.append((fecha, valor))
+    serie.sort()
+    return serie
+
+
+def serie_ecb_usd(transporte=None) -> dict | None:
+    """Serie del EUR/USD del BCE: primero, último, fechas y variación.
+
+    `None` si el BCE no contestó o si no hay al menos dos puntos: sin serie no
+    hay variación, y no se asume 1:1 (igual que `a_eur`).
+    """
+    transporte = transporte or precios.TransporteHTTP()
+    try:
+        crudo = transporte.obtener(ECB_HISTORICO, TIMEOUT_DATOS_S)
+    except Exception:  # noqa: BLE001 - sin serie, se dice
+        return None
+    serie = _cierres_ecb(crudo)
+    if len(serie) < 2:
+        return None
+    (desde, primero), (hasta, ultimo) = serie[0], serie[-1]
+    with localcontext() as ctx:
+        ctx.prec = 28
+        variacion = (ultimo - primero) / primero * 100
+    return {
+        "desde": desde,
+        "primero": primero,
+        "hasta": hasta,
+        "ultimo": ultimo,
+        "dias": len(serie),
+        "variacion": variacion,
+    }
 
 
 # --- Prompt ------------------------------------------------------------------
@@ -204,7 +289,33 @@ def _precio(valor: Decimal | None, moneda: str) -> str:
     return f"{valor.normalize():f} {moneda}".strip()
 
 
-def construir_contexto(publicos: list[dict], tasa: Decimal | None) -> str:
+def _identidad(dato: dict) -> str:
+    """«Apple Inc. (NasdaqGS, EQUITY)» o, si Yahoo no contestó, que falta."""
+    partes = [
+        dato.get("nombre") or "",
+        dato.get("mercado") or "",
+        dato.get("tipo") or "",
+    ]
+    partes = [parte for parte in partes if parte]
+    if not partes:
+        return "identidad no disponible en esta corrida (no la deduzcas del ticker)"
+    if len(partes) == 1:
+        return partes[0]
+    return f"{partes[0]} ({', '.join(partes[1:])})"
+
+
+def _serie(serie: dict | None) -> str:
+    """La serie del BCE en una línea, con sus dos extremos y su variación."""
+    if serie is None:
+        return "no disponible en esta corrida"
+    return (
+        f"1 EUR = {serie['primero'].normalize():f} USD el {serie['desde']}, "
+        f"{serie['ultimo'].normalize():f} USD el {serie['hasta']}; "
+        f"{_porcentaje(serie['variacion'])} en {serie['dias']} sesiones"
+    )
+
+
+def construir_contexto(publicos: list[dict], serie: dict | None) -> str:
     """El bloque de datos públicos. Es lo único que el modelo ve del usuario."""
     lineas = ["DATOS PÚBLICOS (no hay ninguna posición, cantidad ni importe aquí):"]
     for dato in publicos:
@@ -213,14 +324,12 @@ def construir_contexto(publicos: list[dict], tasa: Decimal | None) -> str:
         else:
             tramo = "sin histórico"
         lineas.append(
-            f"- {dato['ticker']}: precio {_precio(dato['precio'], dato['moneda'])}; "
+            f"- {dato['ticker']} · {_identidad(dato)}: "
+            f"precio {_precio(dato['precio'], dato['moneda'])}; "
             f"variación desde el primer cierre disponible {_porcentaje(dato['variacion'])}; "
             f"{tramo}"
         )
-    if tasa is None:
-        lineas.append("- Tipo de cambio BCE: no disponible en esta corrida")
-    else:
-        lineas.append(f"- Tipo de cambio BCE: 1 EUR = {tasa.normalize():f} USD")
+    lineas.append(f"- Tipo de cambio EUR/USD (BCE): {_serie(serie)}")
     return "\n".join(lineas)
 
 
@@ -232,10 +341,15 @@ def construir_pregunta(publicos: list[dict]) -> str:
         "Reglas:\n"
         f"1. Usa sólo los datos públicos de abajo. Si algo no está, dilo; no "
         f"inventes noticias, resultados ni fundamentales.\n"
-        "2. Di qué muestran el precio y su variación en el tramo disponible, y qué "
+        "2. La empresa y el mercado de cada ticker ya están en los datos: no los "
+        "deduzcas del ticker ni los nombres por tu cuenta.\n"
+        "3. Di qué muestran el precio y su variación en el tramo disponible, y qué "
         "convendría mirar a continuación en los datos.\n"
-        "3. Nada de recomendaciones de compra o venta, ni predicciones de precio.\n"
-        "4. Español, prosa corrida, sin tablas y sin repetir los datos en bruto."
+        "4. Nada de recomendaciones de compra o venta, ni predicciones de precio.\n"
+        "5. Español, prosa corrida, sin tablas y sin repetir los datos en bruto.\n"
+        "6. LÍMITE: las únicas cifras que puedes usar son las de DATOS PÚBLICOS. "
+        "No añadas ninguna cifra, fecha ni hecho que no esté ahí; si falta un "
+        "dato, escribe que no está en los datos en vez de rellenarlo."
     )
 
 
@@ -277,8 +391,8 @@ def coste_estimado(
 # --- Salida ------------------------------------------------------------------
 
 
-def imprimir_cabecera(publicos: list[dict], tasa: Decimal | None) -> None:
-    print("=== Puerta T1 · F5 TradingAgents ===")
+def imprimir_cabecera(publicos: list[dict], serie: dict | None) -> None:
+    print("=== Puerta T1b · F5 TradingAgents ===")
     print("Esto es un texto generado, no una recomendación.")
     print()
     print("Datos públicos leídos de la base (sólo tickers, precios e histórico):")
@@ -287,10 +401,12 @@ def imprimir_cabecera(publicos: list[dict], tasa: Decimal | None) -> None:
             f"  {dato['ticker']:<10} {_precio(dato['precio'], dato['moneda']):>18}   "
             f"{_porcentaje(dato['variacion']):>9}   {dato['cierres']} cierres"
         )
-    if tasa is None:
-        print("  EUR/USD   no disponible (el BCE no contestó)")
-    else:
-        print(f"  EUR/USD   1 EUR = {tasa.normalize():f} USD (BCE)")
+    print()
+    print("Identidad pública (Yahoo, `meta` del mismo endpoint del precio):")
+    for dato in publicos:
+        print(f"  {dato['ticker']:<10} {_identidad(dato)}")
+    print()
+    print(f"EUR/USD, serie del BCE: {_serie(serie)}")
     print()
 
 
@@ -388,10 +504,17 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         conn.close()
 
-    tasa = tasa_eur_usd()
-    imprimir_cabecera(publicos, tasa)
+    # Ya con la base cerrada: la identidad y la serie son públicas y salen a la
+    # red, así que no se piden con la base del usuario abierta.
+    transporte = precios.TransporteHTTP()
+    for dato in publicos:
+        dato.update(identidad_yahoo(dato["ticker"], transporte))
 
-    contexto = construir_contexto(publicos, tasa)
+    serie = serie_ecb_usd(transporte)
+    tasa = serie["ultimo"] if serie else None
+    imprimir_cabecera(publicos, serie)
+
+    contexto = construir_contexto(publicos, serie)
     peticion = Peticion(
         pregunta=construir_pregunta(publicos),
         clasificacion=CLASIFICACION,
