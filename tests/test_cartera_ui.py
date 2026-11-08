@@ -49,10 +49,12 @@ def _una_posicion_sin_ticker(cliente) -> None:
     assert r.json()["ok"], r.json()
 
 
-def _posicion(cliente, instrumento: str, cantidad: str, precio: str) -> None:
+def _posicion(cliente, instrumento: str, cantidad: str, precio: str,
+              moneda: str = "EUR") -> None:
     r = cliente.post("/api/cartera", json={
         "fecha": "2026-01-10", "instrumento": instrumento, "clase": "fondo",
         "tipo": "compra", "cantidad": cantidad, "precio": precio,
+        "moneda": moneda,
     })
     assert r.json()["ok"], r.json()
 
@@ -114,3 +116,29 @@ def test_un_instrumento_sin_precio_queda_fuera_del_reparto(cliente):
 
     assert "100.0 %" in html
     assert "Fondo Chico: sin precio, fuera del reparto" in html
+
+
+def test_la_composicion_separa_las_dos_razones_para_quedar_fuera(cliente, monkeypatch):
+    """Sin precio y sin tipo de cambio son problemas distintos, y se dicen aparte.
+
+    El instrumento en dólares no tiene tasa: no pesa, no vale cero y no aparece
+    en una fila. Sólo se nombra en el pie, con su motivo.
+    """
+    monkeypatch.setattr("modules.markets.precios.tipos_ecb",
+                        lambda transporte=None, timeout=20.0: {})
+    _posicion(cliente, "Fondo Grande", "10", "100")
+    _posicion(cliente, "Fondo Chico", "10", "100")
+    _posicion(cliente, "Bitcoin", "1", "100", moneda="USD")
+    _precio("Fondo Grande", "120")
+    _precio("Bitcoin", "100")
+
+    html = cliente.get("/modulo/cartera").text
+
+    assert "100.0 %" in html
+    assert "Fondo Chico: sin precio, fuera del reparto" in html
+    assert "Bitcoin (USD): sin tipo de cambio, fuera del reparto" in html
+    assert ">0.0 %" not in html, "lo que no se puede valorar no pesa cero"
+
+    seccion = html[html.index("Composición"):html.index("Nueva operación")]
+    assert seccion.index("Bitcoin") > seccion.index("composicion-pie"), \
+        "el instrumento sin tasa sólo se nombra en el pie, nunca en una fila"

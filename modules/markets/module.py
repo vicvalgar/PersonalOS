@@ -74,7 +74,10 @@ class Cartera(ModuloBase):
         def _hacer(conn):
             c = service.cartera(conn)
             pr = service.precios(conn)
+            mapa = service.mapeos(conn)
+            # Los mismos tipos que valora el total: una sola salida a la red.
             tipos = fuente.tipos_ecb()
+            reparto = service.composicion(c, pr, tipos, mapa)
             return {
                 "posiciones": [
                     {
@@ -92,6 +95,22 @@ class Cartera(ModuloBase):
                 "coste_total": str(c.coste_total_eur(tipos) or ""),
                 "valor_total": str(c.valor_total(pr, tipos) or ""),
                 "avisos": c.avisos,
+                "composicion": {
+                    "filas": [
+                        {
+                            "instrumento": f.instrumento,
+                            "ticker": f.ticker,
+                            "clase": f.clase,
+                            "valor_eur": str(f.valor_eur),
+                            "peso": str(f.peso),
+                            "ancho": str(f.ancho),
+                        }
+                        for f in reparto.filas
+                    ],
+                    "total_eur": str(reparto.total_eur),
+                    "sin_precio": reparto.sin_precio,
+                    "sin_divisa": reparto.sin_divisa,
+                },
             }
         return self._con(_hacer)
 

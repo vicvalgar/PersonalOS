@@ -22,12 +22,13 @@ import difflib
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN, localcontext
+from decimal import Decimal, InvalidOperation, ROUND_FLOOR, ROUND_HALF_EVEN, localcontext
 
 from .precios import a_eur
 
 CENTIMOS = "0.01"
 UNIDADES = "0.00000001"  # 8 decimales, suficiente para cripto
+DECIMAS = "0.1"  # un peso se muestra con una décima: más precisión no se lee
 
 TABLAS = [
     """
@@ -211,6 +212,120 @@ class Cartera:
                 return None
             total += en_eur
         return a_centimos(total)
+
+
+# --- Composición por peso ----------------------------------------------------
+
+@dataclass(frozen=True)
+class FilaComposicion:
+    """Una posición que sí se puede valorar en euros, con su peso ya calculado."""
+
+    instrumento: str
+    ticker: str
+    clase: str
+    valor_eur: Decimal
+    peso: Decimal    # % del total valorado en euros
+    ancho: Decimal   # % del mayor, para la barra
+
+
+@dataclass(frozen=True)
+class Composicion:
+    """Reparto por peso, y lo que quedó fuera, con el motivo de cada cosa.
+
+    `sin_precio` y `sin_divisa` son problemas distintos y no se mezclan: uno se
+    arregla poniendo el precio, el otro esperando (o consiguiendo) un tipo de
+    cambio. Una posición sin precio cae en `sin_precio` aunque además le falte
+    la divisa: sin precio no hay nada que convertir.
+    """
+
+    filas: list[FilaComposicion]
+    total_eur: Decimal
+    sin_precio: list[str]
+    sin_divisa: list[dict]
+
+
+def _repartir_pesos(valores: list[Decimal], total: Decimal) -> list[Decimal]:
+    """Reparte 100 % en décimas, con el método del mayor resto.
+
+    Redondear cada peso por separado no suma 100: los errores se acumulan y el
+    pie de la tabla miente por una décima. Se trunca a la décima (exponente y
+    modo explícitos) y las décimas que sobran van a las filas con mayor resto,
+    así el total es exactamente 100.0 y ninguna fila se mueve más de una décima.
+    """
+    with localcontext() as ctx:
+        ctx.prec = 28
+        exactos = [valor / total * 100 for valor in valores]
+    decimas = Decimal(DECIMAS)
+    with localcontext() as ctx:
+        ctx.prec = 28
+        base = [e.quantize(decimas, rounding=ROUND_FLOOR) for e in exactos]
+        sobran = int((Decimal("100.0") - sum(base, Decimal("0"))) / decimas)
+    if sobran > 0:
+        # Mayor resto primero. El empate se rompe por valor y luego por el orden
+        # de entrada, que ya viene ordenado: el resultado es determinista.
+        orden = sorted(
+            range(len(valores)),
+            key=lambda i: (-(exactos[i] - base[i]), -valores[i], i),
+        )
+        for i in orden[:sobran]:
+            base[i] += decimas
+    return base
+
+
+def composicion(cartera: Cartera, precios: dict[str, Decimal],
+                tipos: dict[str, Decimal] | None = None,
+                mapeos: dict[str, dict] | None = None) -> Composicion:
+    """Peso de cada posición sobre el total valorado en euros.
+
+    Se convierte a euros con los tipos del BCE antes de pesar: sumar monedas
+    distintas sin tasa es el error que `valor_total` ya se niega a cometer. Una
+    posición sin precio o sin tasa no recibe peso ni un 0 %: se nombra aparte.
+    """
+    tipos = tipos if tipos is not None else {"EUR": Decimal("1")}
+    mapeos = mapeos or {}
+
+    valoradas: list[tuple[Posicion, Decimal]] = []
+    sin_precio: list[str] = []
+    sin_divisa: list[dict] = []
+
+    for pos in cartera.posiciones:
+        valor = pos.valor(precios.get(pos.instrumento))
+        if valor is None:
+            sin_precio.append(pos.instrumento)
+            continue
+        en_eur = a_eur(valor, pos.moneda, tipos)
+        if en_eur is None:
+            sin_divisa.append({"instrumento": pos.instrumento, "moneda": pos.moneda})
+            continue
+        valoradas.append((pos, a_centimos(en_eur)))
+
+    total = a_centimos(sum((v for _, v in valoradas), Decimal("0")))
+    if not valoradas or total <= 0:
+        # Sin total no hay reparto: no se inventa un peso sobre cero.
+        return Composicion(filas=[], total_eur=total,
+                           sin_precio=sin_precio, sin_divisa=sin_divisa)
+
+    valoradas.sort(key=lambda par: (-par[1], par[0].instrumento.lower()))
+    mayor = valoradas[0][1]
+    pesos = _repartir_pesos([v for _, v in valoradas], total)
+
+    filas: list[FilaComposicion] = []
+    for (pos, valor_eur), peso in zip(valoradas, pesos):
+        with localcontext() as ctx:
+            ctx.prec = 28
+            ancho = redondear(valor_eur / mayor * 100, DECIMAS)
+        info = mapeos.get(pos.instrumento) or {}
+        filas.append(FilaComposicion(
+            instrumento=pos.instrumento,
+            ticker=str(info.get("ticker") or ""),
+            clase=pos.clase,
+            valor_eur=valor_eur,
+            peso=peso,
+            ancho=ancho,
+        ))
+
+    return Composicion(filas=filas, total_eur=total,
+                       sin_precio=sin_precio, sin_divisa=sin_divisa)
 
 
 # --- Derivación --------------------------------------------------------------

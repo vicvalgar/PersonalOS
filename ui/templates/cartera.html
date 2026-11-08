@@ -14,36 +14,18 @@
 
 {% if datos.posiciones %}
   {# Composición: una barra por instrumento, ordenadas por peso (dirección 03,
-     «Barras ordenadas», design/cartera-resumen/). Sólo entra lo que tiene
-     precio: sin precio no hay valor y, sin valor, no hay peso que mostrar. Por
-     eso los instrumentos sin precio se nombran aparte en el pie, en vez de
-     caer a un 0 % que sería mentira. #}
-  {% set filas = [] %}
-  {% for p in datos.posiciones if p.valor %}
-    {% set mapeo = datos.mapeos.get(p.instrumento) or {} %}
-    {% set _ = filas.append({
-         'nombre': p.instrumento,
-         'clase': p.clase,
-         'ticker': mapeo.get('ticker', ''),
-         'valor': p.valor | float,
-         'moneda': p.moneda,
-    }) %}
-  {% endfor %}
-  {% set sin_precio = datos.posiciones | rejectattr('valor') | list %}
-  {% if filas %}
-    {% set filas = filas | sort(attribute='valor', reverse=true) %}
-    {% set total_valorado = filas | map(attribute='valor') | sum %}
-    {% set mayor = filas | map(attribute='valor') | max %}
-    {# Una sola escala: la mayor ocupa el ancho entero. `escala` evita dividir
-       por cero si alguna vez llega una cartera valorada en cero. #}
-    {% set escala = mayor if mayor > 0 else 1 %}
+     «Barras ordenadas», design/cartera-resumen/). El reparto lo calcula el
+     servicio en `Decimal` y en euros: acá sólo se dibuja lo que ya viene
+     resuelto, sin aritmética. Sólo entra lo que se puede valorar en euros; lo
+     que queda fuera se nombra en el pie con su motivo, en vez de caer a un 0 %
+     que sería mentira. #}
+  {% set comp = datos.composicion %}
+  {% if comp.filas %}
     <div class="composicion-cabecera">
       <h2>Composición</h2>
       <div class="composicion-total">
         <p class="etiqueta">Valor total</p>
-        <p class="cifra">
-          {% if datos.valor_total %}{{ datos.valor_total|float|round(2) }} EUR{% else %}—{% endif %}
-        </p>
+        <p class="cifra">{{ comp.total_eur }} EUR</p>
         <p class="detalle">
           {{ datos.posiciones|length }} {{ 'posición' if datos.posiciones|length == 1 else 'posiciones' }}
           · {{ datos.posiciones | selectattr('instrumento', 'in', datos.mapeos) | list | length }} con ticker
@@ -57,27 +39,30 @@
         <span class="composicion-pct">%</span>
         <span class="composicion-valor">Valor</span>
       </div>
-      {% for f in filas %}
+      {% for f in comp.filas %}
         <div class="composicion-fila">
           <span class="composicion-nombre">
-            {{ f.nombre }}
+            {{ f.instrumento }}
             <small>{% if f.ticker %}{{ f.ticker }} · {% endif %}{{ f.clase }}</small>
           </span>
           {# La barra es decorativa: el peso real va en texto al lado. #}
           <span class="composicion-carril" aria-hidden="true">
-            <span style="width: {{ (f.valor / escala * 100)|round(1) }}%"></span>
+            <span style="width: {{ f.ancho }}%"></span>
           </span>
-          <span class="composicion-pct">{{ (f.valor / total_valorado * 100)|round(1) }} %</span>
-          <span class="composicion-valor">{{ f.valor|round(2) }} {{ f.moneda }}</span>
+          <span class="composicion-pct">{{ f.peso }} %</span>
+          <span class="composicion-valor">{{ f.valor_eur }} EUR</span>
         </div>
       {% endfor %}
-      {% if datos.historial or sin_precio %}
+      {% if datos.historial or comp.sin_precio or comp.sin_divisa %}
         <p class="composicion-pie">
           {% if datos.historial %}
             <span>Valorado el {{ datos.historial[-1].fecha }}</span>
           {% endif %}
-          {% if sin_precio %}
-            <span>{{ sin_precio|map(attribute='instrumento')|join(', ') }}: sin precio, fuera del reparto</span>
+          {% if comp.sin_precio %}
+            <span>{{ comp.sin_precio|join(', ') }}: sin precio, fuera del reparto</span>
+          {% endif %}
+          {% if comp.sin_divisa %}
+            <span>{% for x in comp.sin_divisa %}{{ x.instrumento }} ({{ x.moneda }}){{ ', ' if not loop.last }}{% endfor %}: sin tipo de cambio, fuera del reparto</span>
           {% endif %}
         </p>
       {% endif %}

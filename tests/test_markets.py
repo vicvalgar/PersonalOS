@@ -151,6 +151,109 @@ def test_el_valor_total_suma_las_posiciones():
     assert c.valor_total({"Fondo X": Decimal("120"), "Otro": Decimal("60")}) == Decimal("1320.00")
 
 
+# --- Composición por peso ----------------------------------------------------
+
+def composicion_de(ops, precios, tipos=None, mapeos=None):
+    return s.composicion(s.derivar(ops), precios, tipos, mapeos)
+
+
+def test_los_pesos_suman_cien_aunque_no_den_exacto():
+    """Tres tercios: redondear cada peso por separado da 99.9, no 100."""
+    c = composicion_de(
+        [op(instrumento=n, cant="1", precio="1") for n in ("Alfa", "Beta", "Gamma")],
+        {"Alfa": Decimal("1"), "Beta": Decimal("1"), "Gamma": Decimal("1")},
+    )
+    assert [f.peso for f in c.filas] == [
+        Decimal("33.4"), Decimal("33.3"), Decimal("33.3"),
+    ]
+    assert sum((f.peso for f in c.filas), Decimal("0")) == Decimal("100.0")
+    assert c.total_eur == Decimal("3.00")
+
+
+def test_una_divisa_con_tipo_se_convierte_antes_de_pesar():
+    """El peso se calcula sobre euros, no sobre la moneda de la posición."""
+    c = composicion_de(
+        [
+            op(instrumento="Bitcoin", cant="10", precio="100", moneda="USD"),
+            op(instrumento="Fondo X", cant="2", precio="100"),
+        ],
+        {"Bitcoin": Decimal("100"), "Fondo X": Decimal("100")},
+        {"EUR": Decimal("1"), "USD": Decimal("1.25")},
+    )
+    por_nombre = {f.instrumento: f for f in c.filas}
+    assert por_nombre["Bitcoin"].valor_eur == Decimal("800.00")  # 1000 USD / 1.25
+    assert por_nombre["Bitcoin"].peso == Decimal("80.0")
+    assert por_nombre["Fondo X"].peso == Decimal("20.0")
+    assert c.total_eur == Decimal("1000.00")
+
+
+def test_sin_tipo_de_cambio_queda_fuera_y_se_nombra():
+    """Sin tasa no hay euro: fuera del reparto, y dicho como «sin tipo de cambio»."""
+    c = composicion_de(
+        [
+            op(instrumento="Bitcoin", cant="10", precio="100", moneda="USD"),
+            op(instrumento="Fondo X", cant="2", precio="100"),
+        ],
+        {"Bitcoin": Decimal("100"), "Fondo X": Decimal("100")},
+        {"EUR": Decimal("1")},
+    )
+    assert [f.instrumento for f in c.filas] == ["Fondo X"]
+    assert c.total_eur == Decimal("200.00")
+    assert c.sin_divisa == [{"instrumento": "Bitcoin", "moneda": "USD"}]
+    assert c.sin_precio == []
+
+
+def test_sin_precio_queda_fuera_y_se_nombra():
+    """Sin precio y sin tipo de cambio no son lo mismo: van en listas distintas."""
+    c = composicion_de(
+        [op(instrumento="Fondo X"), op(instrumento="Fondo Y")],
+        {"Fondo X": Decimal("120")},
+    )
+    assert [f.instrumento for f in c.filas] == ["Fondo X"]
+    assert c.sin_precio == ["Fondo Y"]
+    assert c.sin_divisa == []
+
+
+def test_las_filas_van_de_mayor_a_menor_valor():
+    c = composicion_de(
+        [
+            op(instrumento="Chico", cant="1", precio="1"),
+            op(instrumento="Grande", cant="1", precio="9"),
+            op(instrumento="Medio", cant="1", precio="5"),
+        ],
+        {"Chico": Decimal("1"), "Grande": Decimal("9"), "Medio": Decimal("5")},
+    )
+    assert [f.instrumento for f in c.filas] == ["Grande", "Medio", "Chico"]
+    assert [f.valor_eur for f in c.filas] == [
+        Decimal("9.00"), Decimal("5.00"), Decimal("1.00"),
+    ]
+
+
+def test_el_ancho_de_la_barra_se_mide_contra_el_mayor():
+    """Una sola escala: la mayor ocupa el ancho entero y el resto se mide contra ella."""
+    c = composicion_de(
+        [
+            op(instrumento="Grande", cant="10", precio="120"),
+            op(instrumento="Chico", cant="10", precio="40"),
+        ],
+        {"Grande": Decimal("120"), "Chico": Decimal("40")},
+    )
+    assert [f.ancho for f in c.filas] == [Decimal("100.0"), Decimal("33.3")]
+
+
+def test_la_composicion_es_decimal_y_lleva_el_ticker():
+    c = composicion_de(
+        [op(instrumento="Fondo X", cant="10", precio="100")],
+        {"Fondo X": Decimal("120")},
+        mapeos={"Fondo X": {"ticker": "VWCE.DE", "clase": "fondo", "moneda": "EUR"}},
+    )
+    f = c.filas[0]
+    assert f.ticker == "VWCE.DE"
+    assert f.clase == "fondo"
+    assert isinstance(f.valor_eur, Decimal) and isinstance(f.peso, Decimal)
+    assert f.peso == Decimal("100.0")
+
+
 # --- Validación --------------------------------------------------------------
 
 @pytest.mark.parametrize("kw,error", [
@@ -238,6 +341,30 @@ def test_actualizar_sugiere_un_ticker_parecido(conn, monkeypatch):
     r = m.actualizar(transporte=TransporteQueFalla())
     assert r["fallos"], r
     assert "¿quisiste decir VWCE.DE?" in r["fallos"][0]
+
+
+def test_el_modulo_expone_la_composicion(conn, monkeypatch):
+    """La plantilla recibe la composición ya calculada, en texto y sin aritmética."""
+    from modules.markets import module as mod
+
+    monkeypatch.setattr(mod.fuente, "tipos_ecb",
+                        lambda transporte=None, timeout=20.0: {"EUR": Decimal("1")})
+    m = Cartera(lambda: nullcontext(conn))
+    m.commands()["registrar"]({
+        "fecha": "2026-01-10", "instrumento": "Fondo X", "clase": "fondo",
+        "tipo": "compra", "cantidad": "10", "precio": "100",
+    })
+    s.guardar_precio(conn, "Fondo X", Decimal("120"))
+
+    comp = m.queries()["cartera"]()["composicion"]
+
+    assert comp["total_eur"] == "1200.00"
+    assert comp["filas"] == [{
+        "instrumento": "Fondo X", "ticker": "", "clase": "fondo",
+        "valor_eur": "1200.00", "peso": "100.0", "ancho": "100.0",
+    }]
+    assert comp["sin_precio"] == []
+    assert comp["sin_divisa"] == []
 
 
 def test_el_modulo_devuelve_la_cartera(conn):
