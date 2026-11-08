@@ -8,3 +8,11 @@ pyyaml>=6.0
 
 # Sólo para desarrollo y pruebas
 pytest>=8.0
+
+# Reader + TTS (F6). Todo local: después de la descarga del modelo, nada sale
+# del equipo. Kokoro 82M en fp32 — int8 es una regresión en CPUs sin VNNI
+# (RTF 0,27 -> 1,26) y deja de ser tiempo real.
+kokoro-onnx>=0.4
+onnxruntime>=1.17
+trafilatura>=2.0
+pypdf>=5.0
