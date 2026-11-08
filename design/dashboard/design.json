@@ -1,0 +1,28 @@
+{
+  "title": "Portada · el dashboard que se abre todos los días",
+  "brief": "Hito F2 del roadmap: la raíz deja de redirigir a Notas y pasa a ser un resumen diario con el tiempo de hoy y los días siguientes, el resumen de posiciones de la cartera, las notas sin organizar y lo que espera una decisión, con acceso a los cinco módulos. Tres estructuras distintas —columnas de tamaños distintos, rejilla de tarjetas iguales y flujo de lectura— con los mismos tokens, el mismo trazo fino y un solo acento.",
+  "feature": "odd/tasks/portada.md",
+  "artboards": [
+    {
+      "file": "01-columna-diaria.html",
+      "title": "Columna diaria",
+      "tradeoff": "Una columna estrecha de widgets pequeños junto a una ancha con cartera y notas: el clima siempre a la vista, pero manda en el orden de lectura, la cartera pierde ancho para sus barras y de las siete notas sólo caben dos",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-rejilla-de-tarjetas.html",
+      "title": "Rejilla de tarjetas",
+      "tradeoff": "Seis tarjetas del mismo tamaño, una por asunto, para barrer la pantalla en dos pasadas; al igualarlas ninguna manda —el clima pesa lo mismo que el índice de módulos— y el mismo esqueleto repetido es lo que el sistema pide evitar",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-briefing-del-dia.html",
+      "title": "Briefing del día",
+      "tradeoff": "Una sola columna de lectura, en orden y con las cifras grandes; es la menos densa —hay que bajar para ver la semana y la cartera— y la que menos compara: los pesos se leen como frase, no como barras",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

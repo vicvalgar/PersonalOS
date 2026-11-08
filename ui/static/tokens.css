@@ -631,7 +631,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 .cara-temp .min { font-size: var(--text-sm); color: var(--text-secondary); }
-.cara-prob { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--cielo-lluvia); }
+/* La probabilidad va en la paleta de texto, no en --cielo-lluvia: el cielo es
+   trazo, nunca texto (design/system.md). Como texto daba 4,38:1 sobre blanco y
+   2,54:1 en oscuro, por debajo de AA. El azul se queda en las gotas y las barras. */
+.cara-prob { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary); }
 .cara-prob.cero { color: var(--text-tertiary); }
 
 /* Trazo fino, no emoji: apunta abajo cerrada y arriba abierta. La rotación la
@@ -690,7 +693,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   margin: 0;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
-  color: var(--cielo-lluvia);
+  color: var(--text-secondary);
 }
 
 /* --- La franja de 24 horas ---------------------------------------------------

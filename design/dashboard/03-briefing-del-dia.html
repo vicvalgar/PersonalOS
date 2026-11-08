@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portada — Briefing del día</title>
+<style>
+  /* Tokens de design/system.md (ui/static/tokens.css), sin cambios de valor. */
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+
+    --text-xs: 12px;  --text-sm: 13px;  --text-base: 15px; --text-md: 17px;
+    --text-lg: 22px;  --text-xl: 28px;  --text-2xl: 34px;
+    --text-display: 76px;
+
+    --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+    --space-6: 24px; --space-8: 32px; --space-12: 48px;
+
+    --radius-control: 8px; --radius-card: 12px; --radius-sheet: 20px;
+
+    --accent: #007AFF;
+    --color-danger: #FF3B30;
+    --color-warning: #FF9500;
+    --color-success: #34C759;
+
+    --bg-base: #FFFFFF;
+    --bg-raised: #F2F2F7;
+    --text-primary: rgba(0,0,0,0.88);
+    --text-secondary: rgba(0,0,0,0.66);
+    --text-tertiary: rgba(0,0,0,0.55);
+    --separator: rgba(0,0,0,0.10);
+
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.08);
+
+    --cielo-sol: #E8A317;
+    --cielo-lluvia: #2E7CC4;
+    --cielo-nieve: #7FA8C9;
+
+    --dur-fast: 200ms; --dur-base: 300ms;
+    --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: var(--space-12) var(--space-8) var(--space-8);
+    background: var(--bg-base);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .lienzo { max-width: 760px; margin: 0 auto; }
+
+  .etiqueta {
+    margin: 0; font-size: var(--text-xs); font-weight: 600;
+    letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary);
+  }
+
+  /* ---------- La cabecera: la fecha manda, como en un periódico ---------- */
+  .cabecera { margin-bottom: var(--space-6); }
+  h1 {
+    margin: var(--space-1) 0 0;
+    font-size: var(--text-2xl); font-weight: 700; letter-spacing: -0.02em;
+  }
+  .sub {
+    margin: var(--space-2) 0 0;
+    font-family: var(--font-mono); font-size: var(--text-sm);
+    color: var(--text-secondary); font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- El flujo: una etiqueta en el margen y el texto a la derecha ---------- */
+  .bloque {
+    display: grid; grid-template-columns: 132px minmax(0, 1fr);
+    gap: var(--space-6);
+    padding: var(--space-4) 0;
+    border-top: 1px solid var(--separator);
+  }
+  .prosa { display: grid; gap: var(--space-3); min-width: 0; }
+
+  .titular { margin: 0; font-size: var(--text-lg); font-weight: 500; letter-spacing: -0.01em; }
+  .linea { margin: 0; color: var(--text-secondary); }
+  .linea strong { color: var(--text-primary); font-weight: 600; }
+
+  /* La línea del clima: la cifra de hoy y lo que se espera, en el mismo renglón. */
+  .clima-linea { display: flex; align-items: baseline; gap: var(--space-4); }
+  .cifra-media {
+    margin: 0; flex: 0 0 auto;
+    font-size: var(--text-2xl); font-weight: 700; letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .cifra-media .unidad { font-size: var(--text-md); color: var(--text-secondary); vertical-align: super; }
+
+  /* La única cifra protagonista de la pantalla. */
+  .cifra-display {
+    margin: 0;
+    font-size: var(--text-display); line-height: 1;
+    font-weight: 700; letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+  .cifra-display .moneda { font-size: var(--text-2xl); color: var(--text-secondary); }
+
+  .linea-mono {
+    margin: 0;
+    font-family: var(--font-mono); font-size: var(--text-sm);
+    color: var(--text-tertiary); font-variant-numeric: tabular-nums;
+  }
+
+  /* Lo que pide una decisión lleva el borde de advertencia del sistema: el color
+     es estado, nunca decoración, y el sentido lo lleva el texto. */
+  .aviso {
+    margin: 0; padding: var(--space-3) var(--space-4);
+    border-left: 3px solid var(--color-warning);
+    border-radius: var(--radius-control);
+    background: var(--bg-raised);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+  }
+  .aviso strong { color: var(--text-primary); font-weight: 600; }
+
+  /* ---------- Los módulos, al final del briefing ---------- */
+  .modulos {
+    display: flex; flex-wrap: wrap; gap: var(--space-1);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--separator);
+  }
+  .modulos a {
+    display: inline-flex; align-items: center;
+    min-height: 44px; padding: 0 var(--space-3);
+    border-radius: var(--radius-control);
+    color: var(--text-secondary); text-decoration: none;
+    font-size: var(--text-sm);
+    transition: background var(--dur-fast) var(--ease-spring),
+                color var(--dur-fast) var(--ease-spring);
+  }
+  .modulos a:hover { background: var(--bg-raised); color: var(--text-primary); }
+
+  /* ---------- La nota del pie ---------- */
+  .nota {
+    margin: var(--space-6) 0 0;
+    font-size: var(--text-sm); color: var(--text-tertiary);
+  }
+
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+
+  @media (max-width: 720px) {
+    .bloque { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  }
+</style>
+</head>
+<body>
+<div class="lienzo">
+
+  <header class="cabecera">
+    <p class="etiqueta">VictorIA</p>
+    <h1>Sábado 8 de noviembre</h1>
+    <p class="sub">09:14 · Espartinas</p>
+  </header>
+
+  <section class="bloque" aria-labelledby="b-clima">
+    <p class="etiqueta" id="b-clima">El tiempo</p>
+    <div class="prosa">
+      <p class="titular">Llueve débil sobre Espartinas.</p>
+      <div class="clima-linea">
+        <p class="cifra-media">17<span class="unidad">°</span></p>
+        <p class="linea">80 % de probabilidad y 4,2 mm hasta la noche; mínima 11°, máxima 20°.</p>
+      </div>
+      <p class="linea-mono">Domingo 17°/10° 90 % · Lunes 18°/11° · Martes 19°/10° 15 % · Miércoles 21°/12°</p>
+    </div>
+  </section>
+
+  <section class="bloque" aria-labelledby="b-cartera">
+    <p class="etiqueta" id="b-cartera">La cartera</p>
+    <div class="prosa">
+      <p class="cifra-display">1.625,84 <span class="moneda">€</span></p>
+      <p class="linea">
+        32 posiciones en 6 instrumentos con ticker, valoradas a las 09:14 con los
+        tipos ECB del día. Los tres pesos mayores son <strong>VWCE 12,5 %</strong>,
+        <strong>IWDA 10,5 %</strong> y <strong>renta fija 9,6 %</strong>.
+      </p>
+    </div>
+  </section>
+
+  <section class="bloque" aria-labelledby="b-notas">
+    <p class="etiqueta" id="b-notas">Las notas</p>
+    <div class="prosa">
+      <p class="titular">Siete notas siguen sin organizar.</p>
+      <p class="linea">Las dos últimas: «El problema de los tres cuerpos» y «Putinistán».</p>
+    </div>
+  </section>
+
+  <section class="bloque" aria-labelledby="b-decisiones">
+    <p class="etiqueta" id="b-decisiones">Las decisiones</p>
+    <div class="prosa">
+      <p class="titular">Dos deudas esperan cobro.</p>
+      <p class="aviso"><strong>1 gasto compartido</strong> espera tu confirmación en Finance.</p>
+    </div>
+  </section>
+
+  <nav class="modulos" aria-label="Módulos">
+    <a href="#">Notas</a>
+    <a href="#">Clima</a>
+    <a href="#">Cartera</a>
+    <a href="#">Finance</a>
+    <a href="#">Proyectos</a>
+  </nav>
+
+  <p class="nota">
+    Dirección 03, «Briefing del día»: una sola columna de lectura, en orden, con la
+    etiqueta en el margen y las cifras grandes. El coste: es la menos densa —hay que
+    bajar para ver la semana y la cartera entera— y no compara: los pesos se leen como
+    frase, no como barras, así que para saber cuánto pesa cada instrumento hay que ir a
+    Cartera.
+  </p>
+
+</div>
+</body>
+</html>

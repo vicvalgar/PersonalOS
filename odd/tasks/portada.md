@@ -1,0 +1,64 @@
+# Portada · el dashboard que se abre todos los días
+
+Hito F2 del roadmap: «el dashboard abre con el tiempo de hoy y la semana».
+Hoy la raíz redirige al módulo de Notas.
+
+## Specs
+
+**S1.** El usuario abre la app todos los días y quiere leer ahí lo que le interesa.
+Cita literal: «lo abriré todos los dias y leere cosas que me interesan y mis resumenes de
+posiciones y climea etcc».
+
+**S2.** La portada muestra el clima de hoy y los días siguientes, con la probabilidad de
+lluvia. Cita literal: «climea».
+
+**S3.** La portada muestra un resumen de las posiciones de la cartera. Cita literal:
+«mis resumenes de posiciones».
+
+**S4.** La portada es la raíz de la app: quien entra a `http://127.0.0.1:8000/` ve esto,
+no un módulo. Cita literal: «de ahi que sea landing page sabes».
+
+**S5.** La portada es un todo: da acceso a las partes de VictorIA. Cita literal: «para mi
+victorIA tiene varias partes, es un todo».
+
+**S6.** El diseño se apoya en referencias de GitHub con más de 100 estrellas. Cita
+literal: «De github mira repos que tengan más de 100 estrellas».
+
+## Tasks
+
+| ID | Spec | Qué | Ruta | Commit |
+| --- | --- | --- | --- | --- |
+| T1 | S6 | Investigar referencias con >100 estrellas y extraer patrones | inline | — |
+| T2 | S1-S6 | Tres direcciones de diseño en `design/dashboard/` | worker | — |
+| T3 | S1-S5 | Elegir dirección con el usuario en el canvas | canvas | — |
+| T4 | S1-S5 | Implementar la portada y el enrutado de la raíz | worker | — |
+| T5 | S1-S5 | Verificar contra la app real y cerrar | inline | — |
+
+## Log
+
+**L1** (usuario, literal): «Sigue con las implementaciones de victoria (mi landing page)
+consulta github si lo ves necesario apra coger ideas o partes»
+
+**L2** (usuario, literal): «Osea para mi victorIA tiene varias partes, es un todo como te
+has dado cuenta, una de ellas es que lo abriré todos los dias y leere cosas que me
+interesan y mis resumenes de posiciones y climea etcc , de ahi que sea landing page sabes.
+De github mira repos que tengan más de 100 estrellas»
+
+**L3** (decisión de T1): referencias consultadas, todas por encima de 100 estrellas —
+`glanceapp/glance` (38.041), `gethomepage/homepage`, `lissy93/dashy`, `Thysrael/Horizon`
+(12.944). Patrones tomados: columnas de tamaño variable con bloques autocontenidos, datos
+pedidos al cargar y cacheados sin sondeo en segundo plano, y su propia regla de «no
+introducir colores nuevos». No se copia código ni estilo visual.
+
+**L4** (T2 entregado): `design/dashboard/` con tres artboards estructuralmente distintos —
+`01-columna-diaria.html` (columnas de 300 px y ancha), `02-rejilla-de-tarjetas.html`
+(rejilla 3×2 de tarjetas iguales) y `03-briefing-del-dia.html` (flujo de lectura único de
+760 px). Los tres usan sólo tokens del sistema, cero referencias externas y HTML
+balanceado. La elección queda pendiente del usuario en el canvas; los otros dos son
+alternativas.
+
+**L5** (hallazgo del diseño, corregido): `--cielo-lluvia` se estaba usando como **texto**
+en `.cara-prob` y `.completo-lluvia` de la pantalla del clima, con 4,38:1 sobre blanco y
+2,54:1 en tema oscuro: falla AA, y contradice la regla del propio sistema («el cielo es
+trazo, nunca texto»). El texto pasó a `--text-secondary`; el azul se queda en las gotas y
+las barras.
