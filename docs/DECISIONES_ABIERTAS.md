@@ -21,6 +21,12 @@ Cada entrada tiene una **propuesta por defecto**. Mientras el usuario no decida,
 | **Q8** | ¿Fitness entra en el roadmap o se corta? | F6+, después de que el dashboard sea usable a diario | Bajo | Nada |
 | **Q9** | ¿Licencia del repositorio? | Repo privado; licencia a decidir cuando haya código que compartir | Bajo | Nada |
 | **Q10** | ¿Idioma de la interfaz? | Español en UI y documentación; inglés en identificadores y código | Bajo | F1 (UI) |
+| **Q14** | ¿Qué modelo de privacidad usa F5: sólo datos públicos, LLM local, o híbrido? Ver `docs/propuestas/F5-trading-agents.md` | Sólo datos públicos (modelo A): el agente ve tickers y precios, nunca cantidades ni el total | **Alto** | **F5 entero** |
+| **Q15** | ¿Reader descarga la URL o recibe el HTML pegado? Ver `docs/propuestas/F6-reader-tts.md` | Descarga, con User-Agent propio y plazo corto, igual que el clima | Bajo | Nada |
+
+Las decisiones de alcance de cada propuesta están numeradas **P1–P5** (F6) y **P6–P10**
+(F5) dentro de su documento. Acá sólo suben las que bloquean una fase o cambian un contrato
+compartido.
 
 ## Decisiones cerradas
 

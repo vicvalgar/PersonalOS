@@ -545,3 +545,27 @@ La portada es la pantalla que se abre todos los días. Una landing que tarda 20 
 **Decisión**
 
 Guardar los tipos del BCE no inventa nada: el BCE publica una vez al día. Lo que sí habría sido inventar es un total convertido con un cambio de hoy que no existe.
+
+---
+
+## 2026-11-08 · Dos propuestas de alcance: F6 y F5
+
+**Qué se hizo**
+
+- `docs/propuestas/F6-reader-tts.md` y `docs/propuestas/F5-trading-agents.md`. Propuestas, no tareas: nada se implementa hasta que se elija.
+- Una corrida de investigación sobre repos de más de 100 estrellas para los dos frentes, con estrellas y licencias verificadas aparte.
+- `DECISIONES_ABIERTAS.md`: **Q14** (modelo de privacidad de F5, **bloqueante**) y **Q15** (cómo obtiene el texto el Reader).
+
+**La decisión que cambió el rumbo de F6**
+
+El roadmap ya decía «Reader + TTS con **Kokoro**» y Q7 lo daba por hecho. La investigación propuso Piper, así que hubo que comprobar el dato: Piper migró a `OHF-Voice/piper1-gpl` con **GPL-3.0** y el `rhasspy/piper` original quedó **archivado** en octubre de 2025. Kokoro es **Apache-2.0**, 82 M de parámetros, y con `kokoro-onnx` no arrastra torch: RTF 0,12 en CPU (8× tiempo real), primer audio a 1,4 s, 934 MB de pico. Gana en las tres dimensiones que importan acá.
+
+Dos advertencias quedaron escritas antes de empezar: **int8 no es gratis** —en CPUs sin VNNI el RTF pasa de 0,27 a 1,26 y deja de ser tiempo real— y **las tres voces en español son latinoamericanas**, no de España.
+
+**El bloqueo de F5**
+
+El informe proponía alimentar al agente con «posiciones públicas». No existen: Cartera es `private` y el router falla cerrado. Quedaron tres modelos —sólo datos públicos, LLM local, híbrido— y la propuesta por defecto es el primero, porque es el único que no obliga a decidir antes un modelo local. **F5 no arranca hasta que eso se elija.**
+
+**Lección de método**
+
+Un subagente de investigación puede traer datos correctos y una recomendación equivocada: los repos y las estrellas estaban bien; lo que falló fue no leer el roadmap del propio proyecto, que ya tenía el motor decidido. **Antes de investigar afuera, leer lo que el proyecto ya decidió.** Y cuando una recomendación contradice una decisión previa, verificar el dato que la sostiene —la licencia de Piper cambió y eso no estaba en ningún resumen— en vez de aceptar la nueva.
