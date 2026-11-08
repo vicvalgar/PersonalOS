@@ -86,7 +86,7 @@ class Analisis(ModuloBase):
         }
 
     def informe(self, informe_id: int) -> dict:
-        """El informe con sus diez secciones.
+        """El informe con sus secciones.
 
         Un id desconocido devuelve la misma forma con `error` puesto y sin
         secciones: es un dato que falta, no una excepción que la pantalla tenga
@@ -107,6 +107,8 @@ class Analisis(ModuloBase):
                 "tokens_salida": 0,
                 "llamadas": 0,
                 "error": str(exc),
+                "cartera_incluida": False,
+                "escalado": False,
                 "secciones": {},
             }
         except Exception as exc:  # noqa: BLE001 - una query no tumba la pantalla
@@ -123,6 +125,8 @@ class Analisis(ModuloBase):
                 "llamadas": 0,
                 "error": f"no se pudo leer el informe {informe_id}: "
                          f"{type(exc).__name__}: {exc}",
+                "cartera_incluida": False,
+                "escalado": False,
                 "secciones": {},
             }
 
@@ -130,9 +134,17 @@ class Analisis(ModuloBase):
         """Los informes guardados, el más nuevo primero. Sin secciones."""
         return self._con(service.informes)
 
-    def analizar(self, ticker: str, *, hasta: str | None = None,
+    def analizar(self, ticker: str, *, incluir_cartera: bool = False,
+                 escalar: bool = False, hasta: str | None = None,
                  rondas: int = 1, router=None) -> dict:
         """Corre el análisis de un ticker y lo guarda.
+
+        `incluir_cartera` agrega el consejo sobre la posición del usuario y
+        `escalar` autoriza **un** reintento explícito de ese pedido al proveedor
+        externo si el modelo local no está (L13). Los dos van apagados por
+        defecto: sin ellos el módulo sigue siendo de sólo datos públicos y no lee
+        la cartera. `escalar` sin `incluir_cartera` no hace nada, porque no hay
+        pedido que escalar.
 
         `router` se inyecta sólo para probar sin red: en la app va `None` y el
         debate construye el router de verdad. Un fallo vuelve como `error`, nunca
@@ -141,7 +153,8 @@ class Analisis(ModuloBase):
         try:
             datos = self._con(
                 lambda conn: service.analizar(
-                    ticker, conn=conn, router=router, hasta=hasta, rondas=rondas
+                    ticker, conn=conn, router=router, hasta=hasta, rondas=rondas,
+                    incluir_cartera=incluir_cartera, escalar=escalar,
                 )
             )
         except Exception as exc:  # noqa: BLE001 - un command nunca lanza

@@ -37,8 +37,23 @@ primera pide máximo y mínimo, y si la base es anterior a que se guardaran, la
 segunda los deja en `None`. No se escribe en la tabla de otro módulo: el ATR se
 queda sin calcular y el informe lo dice, en vez de tocar un esquema ajeno.
 
-**Nunca lanza.** Ni una etapa, ni el debate, ni el guardado: cualquier fallo
-inesperado se convierte en un error en español dentro del resultado.
+**El consejo sobre la cartera es la única pieza que no es de sólo datos
+públicos**, y por eso no se corre salvo que se pida (`incluir_cartera=True`).
+Lleva la posición del usuario —cantidad, coste medio, valor y peso— y por eso se
+clasifica `private` en el punto de origen y **no se disfraza**: si el modelo local
+no está, el router lo rechaza y el informe lo dice. Escalarlo a Mistral es un
+acto explícito del usuario (`escalar=True`), por pedido, con
+`Escalado(modo="payload_completo", confirmar=True)`; nunca un interruptor global
+y nunca un fallback automático (L13).
+
+**La cartera se lee en un solo sitio**: `posicion()`, con un import perezoso de
+`modules.markets.service` para reutilizar `cartera()`, `precios()` y
+`composicion()`. Es la relajación del ADR 003 que L14 dejó escrita: una función,
+una dirección, y cero duplicación de las reglas del dinero.
+
+**Nunca lanza.** Ni una etapa, ni el debate, ni el consejo, ni el guardado:
+cualquier fallo inesperado se convierte en un error en español dentro del
+resultado.
 
 Sin FastAPI y sin Jinja: este archivo se prueba solo, y por eso se prueba.
 """
@@ -46,8 +61,12 @@ Sin FastAPI y sin Jinja: este archivo se prueba solo, y por eso se prueba.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Mapping
 from datetime import date, datetime, timezone
 from decimal import ROUND_HALF_EVEN, Decimal
+from typing import Any
+
+from core.router import Escalado, Peticion
 
 from . import citas, debate, fundamentales, indicadores, noticias, sentimiento
 from . import verificacion
@@ -58,14 +77,20 @@ __all__ = [
     "SECCIONES",
     "TABLAS",
     "analizar",
+    "consejo_cartera",
     "guardar",
     "informe",
     "informes",
+    "posicion",
 ]
 
-# Las diez secciones de un informe, en el orden en que se leen. Es una lista
-# cerrada: `guardar` rechaza una sección que no esté acá, para que la pantalla
-# nunca tenga que adivinar qué puede aparecer.
+# Las secciones de un informe, en el orden en que se leen. Es una lista cerrada:
+# `guardar` rechaza una sección que no esté acá, para que la pantalla nunca tenga
+# que adivinar qué puede aparecer.
+#
+# `consejo` va después del debate y antes de las auditorías porque es lo último
+# que se produce: el consejo sobre la cartera se apoya en los cuatro informes y
+# en la posición. Y es la única que puede llevar datos `private` (L13).
 SECCIONES = (
     "tecnico",
     "fundamentales",
@@ -75,6 +100,7 @@ SECCIONES = (
     "oso",
     "riesgo",
     "decision",
+    "consejo",
     "auditoria_cifras",
     "auditoria_citas",
 )
@@ -98,6 +124,10 @@ COLUMNAS = (
     "tokens_salida",
     "llamadas",
     "error",
+    # Las dos que dicen qué pasó con la cartera: si el consejo se pidió y si el
+    # pedido salió del equipo. Sin ellas el informe no puede contarlo.
+    "cartera_incluida",
+    "escalado",
 )
 
 TABLAS = [
@@ -113,7 +143,10 @@ TABLAS = [
         tokens_entrada INTEGER NOT NULL DEFAULT 0,
         tokens_salida  INTEGER NOT NULL DEFAULT 0,
         llamadas       INTEGER NOT NULL DEFAULT 0,
-        error          TEXT NOT NULL DEFAULT ''
+        error          TEXT NOT NULL DEFAULT '',
+        -- 0/1: si el consejo sobre la cartera se pidió y si el pedido se escaló
+        cartera_incluida INTEGER NOT NULL DEFAULT 0,
+        escalado         INTEGER NOT NULL DEFAULT 0
     );
     """,
     """
@@ -158,7 +191,8 @@ class _Contador:
 def _forma(informe_id: int | None, ticker: str, fecha: str, creado: str, *,
            rating: str = "", proveedor: str = "", modelo: str = "",
            tokens_entrada: int = 0, tokens_salida: int = 0, llamadas: int = 0,
-           error: str = "", secciones: dict | None = None) -> dict:
+           error: str = "", cartera_incluida: bool = False,
+           escalado: bool = False, secciones: dict | None = None) -> dict:
     """El informe completo, siempre con las mismas claves.
 
     Es el único sitio que construye la salida, para que `analizar()` y
@@ -177,8 +211,37 @@ def _forma(informe_id: int | None, ticker: str, fecha: str, creado: str, *,
         "tokens_salida": tokens_salida,
         "llamadas": llamadas,
         "error": error,
+        "cartera_incluida": bool(cartera_incluida),
+        "escalado": bool(escalado),
         "secciones": dict(secciones or {}),
     }
+
+
+# Las dos columnas que se agregaron después de la primera versión del módulo.
+COLUMNAS_CARTERA = ("cartera_incluida", "escalado")
+
+
+def _asegurar_columnas_cartera(conn: sqlite3.Connection) -> None:
+    """Añade `cartera_incluida` y `escalado` a una base creada antes de existir.
+
+    `CREATE TABLE IF NOT EXISTS` no toca una tabla que ya existe, así que una
+    base anterior se quedaría sin las columnas y el guardado fallaría. Se añaden
+    con `DEFAULT 0` y **no se rellenan**: los informes que ya estaban son de
+    antes del consejo, y un 0 dice la verdad —no se pidió— en vez de inventar un
+    valor. Es el mismo camino que usó Cartera para el máximo y el mínimo (L12).
+    """
+    columnas = {
+        fila[1]  # (cid, name, type, notnull, dflt_value, pk)
+        for fila in conn.execute("PRAGMA table_info(trading_informe)")
+    }
+    if not columnas:
+        return  # la tabla todavía no existe: la crea el DDL, ya con las columnas
+    for columna in COLUMNAS_CARTERA:
+        if columna not in columnas:
+            conn.execute(
+                f"ALTER TABLE trading_informe ADD COLUMN {columna} "
+                "INTEGER NOT NULL DEFAULT 0"
+            )
 
 
 def _fecha_de_analisis(hasta: object) -> tuple[str, str]:
@@ -623,10 +686,388 @@ def _auditar(textos: dict, informes: dict) -> tuple[str, str]:
     return cifras, citas_
 
 
+# --- La posición del usuario ------------------------------------------------
+
+
+def _posicion_vacia(ticker: str) -> dict:
+    """La forma de `posicion()` cuando no hay posición. Ceros no: `None`.
+
+    `tiene=False` con las cuatro cifras en `None` es lo que distingue «no la
+    tiene» de «la tiene en cero». Un cero presentado como tenencia es una
+    afirmación falsa sobre la cartera del usuario.
+    """
+    return {
+        "ticker": ticker,
+        "instrumento": "",
+        "tiene": False,
+        "cantidad": None,
+        "coste_medio": None,
+        "valor": None,
+        "moneda": "",
+        "peso": None,
+        "error": "",
+    }
+
+
+def posicion(conn: sqlite3.Connection, ticker: str) -> dict:
+    """La posición del usuario en `ticker`, leída de la cartera. Y **sólo acá**.
+
+    **Qué lee.** Las tablas del módulo Cartera —`markets_operacion`,
+    `markets_precio`, `markets_instrumento` y `markets_tipo_cambio`— a través de
+    `modules.markets.service`, que es quien sabe derivar una posición: coste medio
+    ponderado, moneda del instrumento y peso sobre el total valorado en euros. No
+    se reimplementa nada de eso acá.
+
+    **Por qué está permitido.** El ADR 003 prohíbe los imports cruzados entre
+    módulos. Se relaja para este caso y sólo para éste, como quedó escrito en L14
+    de `odd/tasks/trading-agents.md`: un import perezoso, en esta única función,
+    en una sola dirección y sin ciclo. La alternativa —replicar la derivación—
+    habría creado una **segunda** implementación de las reglas del dinero, y dos
+    implementaciones se separan con el tiempo: el peso que se lee acá podría
+    dejar de coincidir con el de la pantalla de Cartera. La salida correcta es un
+    servicio compartido en `core/` (ADR 003, regla 2), y queda como deuda
+    declarada, no como efecto secundario de agregar una función.
+
+    **Qué devuelve.** `ticker`, `instrumento`, `tiene`, `cantidad`,
+    `coste_medio`, `valor` (en `moneda`), `moneda`, `peso` (% del total valorado
+    en euros) y `error`. Si el usuario no tiene el ticker, `tiene` es `False` y
+    las cuatro cifras son `None`; `error` explica lo que sí faltó leer (un precio
+    guardado, un tipo de cambio) en vez de callarlo.
+
+    Nunca lanza: una cartera ilegible vuelve como `tiene=False` con su `error`.
+    """
+    limpio = ticker.strip().upper() if isinstance(ticker, str) else ""
+    if not limpio:
+        return {**_posicion_vacia(limpio), "error": "no se pidió ningún ticker"}
+
+    try:
+        # Import perezoso y en una sola dirección: ver el docstring y L14.
+        from modules.markets import service as cartera
+
+        cartera_ = cartera.cartera(conn)
+        precios_ = cartera.precios(conn)
+        mapeos = cartera.mapeos(conn)
+        tipos, _ = cartera.leer_tipos(conn)
+        reparto = cartera.composicion(cartera_, precios_, tipos, mapeos)
+    except Exception as exc:  # noqa: BLE001 - nunca lanza
+        return {
+            **_posicion_vacia(limpio),
+            "error": f"no se pudo leer la cartera: {type(exc).__name__}: {exc}",
+        }
+
+    # La posición se busca por el ticker mapeado y, si no hay mapeo, por el nombre
+    # del instrumento: el usuario escribe `nvda` y en la cartera está `NVDA`.
+    encontradas = [
+        pos for pos in cartera_.posiciones
+        if str((mapeos.get(pos.instrumento) or {}).get("ticker") or "").strip().upper()
+        == limpio
+        or pos.instrumento.strip().upper() == limpio
+    ]
+    if not encontradas:
+        return _posicion_vacia(limpio)
+
+    pos = encontradas[0]
+    valor = pos.valor(precios_.get(pos.instrumento))
+    fila = next((f for f in reparto.filas if f.instrumento == pos.instrumento), None)
+    peso = fila.peso if fila is not None else None
+
+    error = ""
+    if valor is None:
+        error = (
+            "no hay precio guardado para este instrumento, así que no hay valor "
+            "actual ni peso en la cartera"
+        )
+    elif peso is None:
+        error = (
+            "no se pudo repartir el peso sobre el total de la cartera "
+            "(¿falta el tipo de cambio de la moneda?)"
+        )
+
+    return {
+        "ticker": limpio,
+        "instrumento": pos.instrumento,
+        "tiene": True,
+        "cantidad": pos.cantidad,
+        "coste_medio": pos.coste_medio,
+        "valor": valor,
+        "moneda": pos.moneda,
+        "peso": peso,
+        "error": error,
+    }
+
+
+def _texto_posicion(posicion_: Mapping) -> str:
+    """La posición como líneas del prompt, sin ceros donde no hay tenencia."""
+    ticker = str(posicion_.get("ticker") or "")
+    if not posicion_.get("tiene"):
+        lineas = [f"El usuario no tiene ninguna posición en {ticker}."]
+        if posicion_.get("error"):
+            lineas.append(f"No se pudo leer la cartera: {posicion_['error']}.")
+        else:
+            lineas.append(
+                "No hay cantidad, ni coste, ni valor, ni peso: no es una posición "
+                "en cero, es que no la tiene."
+            )
+        return "\n".join(lineas)
+
+    moneda = str(posicion_.get("moneda") or "")
+    lineas = [f"Cantidad: {posicion_['cantidad']}"]
+    lineas.append(
+        f"Coste medio: {posicion_['coste_medio']}" + (f" {moneda}" if moneda else "")
+    )
+    if posicion_.get("valor") is None:
+        lineas.append("Valor actual: sin precio guardado")
+    else:
+        lineas.append(
+            f"Valor actual: {posicion_['valor']}" + (f" {moneda}" if moneda else "")
+        )
+    if posicion_.get("peso") is None:
+        lineas.append("Peso en la cartera: sin calcular")
+    else:
+        lineas.append(f"Peso en la cartera: {posicion_['peso']} %")
+    if posicion_.get("error"):
+        lineas.append(f"Aviso: {posicion_['error']}.")
+    return "\n".join(lineas)
+
+
+# --- El consejo sobre la cartera ---------------------------------------------
+
+# L13: la posición sale del equipo **sólo** si el usuario lo pide, y se declara
+# `private` para que el guard del ADR 002 la vea. No se disfraza de `internal` ni
+# de `public` para que pase: eso sería mentirle al guard.
+CLASIFICACION_CARTERA = "private"
+
+# La clave lógica del modelo, no un nombre de API: lo resuelve el router. No se
+# fija proveedor a propósito — `private` tiene que poder ir al local, y el
+# escalado elige el externo por su cuenta.
+MODELO_CONSEJO = "grande"
+MAX_TOKENS_CONSEJO = 1200
+TIMEOUT_CONSEJO = 120.0
+
+_PREGUNTA_CONSEJO = (
+    "Eres el asesor de cartera del usuario.\n\n"
+    "Con los informes de los analistas y la posición del usuario que van al final, "
+    "explica qué conviene hacer con esa posición y en qué se sostiene. Usa sólo lo "
+    "que está ahí: si un dato no aparece, dilo en vez de suponerlo.\n\n"
+    "No des una orden de compra ni de venta y no prometas rentabilidad: esto es una "
+    "lectura razonada, no una ejecución.\n\n"
+    "Responde en español, en prosa, en 200 palabras o menos."
+)
+
+
+def _consejo_vacio() -> dict:
+    """La forma que devuelve `consejo_cartera()`, siempre la misma."""
+    return {
+        "texto": "",
+        "escalado": False,
+        "uso": {"entrada": 0, "salida": 0, "llamadas": 0},
+        "error": "",
+    }
+
+
+def _fallo_consejo(salida: dict, error: str) -> dict:
+    """El único sitio que escribe `error` en el consejo.
+
+    El texto lleva el motivo porque la sección del informe tiene que poder leerse
+    sola: una sección vacía con un error en otra columna obliga a cruzar dos
+    sitios para entender que no hubo consejo.
+    """
+    salida["error"] = error
+    salida["texto"] = f"Consejo sobre la cartera: {error}."
+    return salida
+
+
+def _contexto_consejo(bloques: Mapping[str, str], posicion_: Mapping) -> str:
+    """Los cuatro informes verbatim y, al final, la posición del usuario.
+
+    El mismo bloque de informes que arma el debate (`debate._bloque_informes`),
+    para que el consejo lea exactamente lo que leyó el debate y no una versión
+    resumida que ya no es la del analista.
+    """
+    cabecera = f"POSICIÓN DEL USUARIO EN {str(posicion_.get('ticker') or '').strip()}"
+    return "\n\n".join((
+        debate._bloque_informes(bloques),
+        cabecera,
+        _texto_posicion(posicion_),
+    ))
+
+
+def _router_por_defecto(conn: sqlite3.Connection | None = None):
+    """El router real, con `conn` para que el escalado quede registrado.
+
+    ADR 006 §1 pide **registro obligatorio** del escalado, y ese registro es lo
+    único que permite auditar después una salida de datos privados. Con el router
+    sin `conn` la fila no se escribía y el escalado del consejo salía sin dejar
+    rastro: el informe decía `escalado=1` y nada más.
+
+    `core.config` se importa acá y no arriba para que este módulo se pueda
+    importar sin cargar `.env`, que es lo que hace `config.cargar()`.
+    """
+    from core import config
+    from core.router import Router
+
+    return Router.desde_config(config.cargar(), conn=conn)
+
+
+def _llamar_consejo(router: Any, salida: dict, peticion: Peticion, *,
+                    escalado: Any = None) -> tuple[str, str, bool]:
+    """Un pedido al router. Devuelve `(texto, error, respondio_el_proveedor)`.
+
+    `respondio_el_proveedor` distingue un **rechazo** de una respuesta vacía: un
+    rechazo es «no hay modelo local» y es lo único que justifica reintentar con
+    escalado. Una respuesta vacía la dio un proveedor que sí estaba, y escalar
+    por eso mandaría la posición afuera por un problema de `max_tokens`.
+
+    El uso se suma **antes** de mirar si salió bien: un rechazo devuelve `Uso()`
+    y sumar cero es correcto. Lo que no se hace nunca es estimar.
+    """
+    salida["uso"]["llamadas"] += 1
+    try:
+        resultado = router.enviar(peticion, escalado=escalado)
+    except Exception as exc:  # noqa: BLE001 - nunca lanza: se devuelve el motivo
+        return "", f"la llamada al router falló: {type(exc).__name__}: {exc}", False
+
+    uso = getattr(resultado, "uso", None)
+    salida["uso"]["entrada"] += int(getattr(uso, "prompt_tokens", 0) or 0)
+    salida["uso"]["salida"] += int(getattr(uso, "completion_tokens", 0) or 0)
+
+    if not getattr(resultado, "ok", False):
+        motivo = str(getattr(resultado, "error", "") or "").strip()
+        return "", f"el router rechazó el pedido: {motivo or 'sin motivo'}", False
+
+    texto = str(getattr(resultado, "respuesta", "") or "").strip()
+    if not texto:
+        salida_tokens = int(getattr(uso, "completion_tokens", 0) or 0)
+        aviso = (
+            f" y los {salida_tokens} tokens de salida se fueron en razonamiento: "
+            "subí max_tokens (M1c §4.1)"
+            if salida_tokens
+            else ""
+        )
+        return "", f"el proveedor devolvió una respuesta vacía{aviso}", True
+    return texto, "", True
+
+
+def consejo_cartera(informes: dict, posicion: dict, *, router=None,
+                    escalar: bool = False) -> dict:
+    """El consejo sobre la posición del usuario, por el router y en español.
+
+    `informes` son los cuatro informes de los analistas (texto o dict, se usan
+    tal cual) y `posicion` es lo que devuelve `posicion()`. El pedido se declara
+    **`private`**: lleva cantidades, coste y peso, que son datos del usuario.
+
+    **El camino preferido es el local.** Si el modelo local contesta, no se
+    escala nada, ni siquiera con `escalar=True`: el escalado es un plan B, no un
+    fallback automático (L13).
+
+    **Sin `escalar`, un rechazo no se escala.** El texto lleva el rechazo del
+    router y dice que escalar es una decisión del usuario. Una llamada, no dos.
+
+    **Con `escalar`, se reintenta una vez** con el mismo `Peticion` y
+    `Escalado(modo="payload_completo", confirmar=True)`, que es el mecanismo del
+    ADR 006 §1: por pedido, no persistente, con el payload visible y contado. Si
+    el reintento sale, `escalado` es `True`; si tampoco, `escalado` es `False` y
+    el error dice qué falló en cada intento.
+
+    Nunca lanza. Devuelve siempre `texto`, `escalado`, `uso` (medido, sumando los
+    dos intentos) y `error` (`""` en éxito).
+    """
+    salida = _consejo_vacio()
+
+    try:
+        if not isinstance(informes, Mapping):
+            return _fallo_consejo(
+                salida,
+                f"'informes' tiene que ser un diccionario, y llegó "
+                f"{type(informes).__name__}: no se hace ninguna llamada",
+            )
+        if not isinstance(posicion, Mapping):
+            return _fallo_consejo(
+                salida,
+                f"'posicion' tiene que ser un diccionario, y llegó "
+                f"{type(posicion).__name__}: no se hace ninguna llamada",
+            )
+
+        bloques = {
+            clave: debate._render(informes.get(clave)) for clave in debate.ANALISTAS
+        }
+        if not any(bloques.values()):
+            return _fallo_consejo(
+                salida,
+                "no hay ningún informe sobre el que aconsejar: los cuatro "
+                "analistas llegaron vacíos y un consejo sin datos es una invención",
+            )
+
+        if router is None:
+            router = _router_por_defecto()
+
+        peticion = Peticion(
+            pregunta=_PREGUNTA_CONSEJO,
+            clasificacion=CLASIFICACION_CARTERA,
+            contexto=_contexto_consejo(bloques, posicion),
+            modelo=MODELO_CONSEJO,
+            max_tokens=MAX_TOKENS_CONSEJO,
+            timeout=TIMEOUT_CONSEJO,
+        )
+
+        texto, error, respondio = _llamar_consejo(router, salida, peticion)
+        if not error:
+            salida["texto"] = texto
+            return salida
+
+        if respondio:
+            # El proveedor estaba y contestó vacío: no es «no hay local».
+            return _fallo_consejo(
+                salida, f"{error}. No se escala: el proveedor contestó, aunque vacío"
+            )
+
+        if not escalar:
+            return _fallo_consejo(
+                salida,
+                f"{error}. Escalar el pedido a un proveedor externo es una "
+                "decisión del usuario: no se hace por detrás",
+            )
+
+        texto, error_escalado, _ = _llamar_consejo(
+            router,
+            salida,
+            peticion,
+            escalado=Escalado(modo="payload_completo", confirmar=True),
+        )
+        if not error_escalado:
+            salida["texto"] = texto
+            salida["escalado"] = True
+            return salida
+        return _fallo_consejo(
+            salida, f"{error}. El escalado tampoco sirvió: {error_escalado}"
+        )
+    except Exception as exc:  # noqa: BLE001 - nunca lanza
+        return _fallo_consejo(
+            salida, f"el consejo falló: {type(exc).__name__}: {exc}"
+        )
+
+
+def _consejo(informes: dict, conn: sqlite3.Connection, ticker: str,
+             router, escalar: bool) -> dict:
+    """El consejo con la posición leída de la cartera, sin dejar escapar nada."""
+    try:
+        if router is None:
+            # Con `conn`: el escalado tiene que dejar fila en el registro.
+            router = _router_por_defecto(conn)
+        return consejo_cartera(
+            informes, posicion(conn, ticker), router=router, escalar=escalar
+        )
+    except Exception as exc:  # noqa: BLE001 - nunca lanza
+        return _fallo_consejo(
+            _consejo_vacio(), f"el consejo falló: {type(exc).__name__}: {exc}"
+        )
+
+
 # --- Lo que se usa desde fuera -----------------------------------------------
 
 
 def analizar(ticker: str, *, conn: sqlite3.Connection, router=None,
+             incluir_cartera: bool = False, escalar: bool = False,
              hasta: str | None = None, rondas: int = 1) -> dict:
     """Corre el análisis completo y lo guarda. Devuelve el informe guardado.
 
@@ -634,6 +1075,14 @@ def analizar(ticker: str, *, conn: sqlite3.Connection, router=None,
     cartera. `conn` es la conexión; `router` se inyecta para probar sin red y por
     defecto el debate construye el real; `hasta` es la fecha de análisis (ISO) y
     `rondas` cuántos intercambios del debate.
+
+    `incluir_cartera` es el interruptor de la posición, y por defecto está
+    apagado: sin él el módulo es de sólo datos públicos y **no se lee la
+    cartera**. Encendido agrega la sección `consejo`, que lleva la posición del
+    usuario y por eso se clasifica `private` (L13). `escalar` sólo tiene efecto
+    con el consejo pedido: autoriza **un** reintento explícito del pedido al
+    proveedor externo si el local no está. Apagar `incluir_cartera` devuelve el
+    módulo a sólo datos públicos sin cambiar una línea más.
 
     Nunca lanza. Si el guardado falla, `id` es `None` y `error` dice por qué: no
     hay un informe que devolver, y presentar uno sin id sería mentir.
@@ -686,6 +1135,28 @@ def analizar(ticker: str, *, conn: sqlite3.Connection, router=None,
     )
 
     uso = resultado.get("uso") or {}
+    tokens_entrada = int(uso.get("entrada") or 0)
+    tokens_salida = int(uso.get("salida") or 0)
+    llamadas = llamadas_red + int(uso.get("llamadas") or 0)
+
+    # El consejo sobre la cartera es lo único que puede llevar datos `private`, y
+    # por eso no se corre salvo que se pida. Es el único sitio de `analizar` que
+    # lee la cartera: `_consejo` llama a `posicion()`.
+    cartera_incluida = bool(incluir_cartera)
+    escalado = False
+    if cartera_incluida:
+        consejo = _consejo(informes, conn, limpio, router, escalar)
+        textos["consejo"] = str(consejo.get("texto") or "")
+        escalado = bool(consejo.get("escalado"))
+        uso_consejo = consejo.get("uso") or {}
+        tokens_entrada += int(uso_consejo.get("entrada") or 0)
+        tokens_salida += int(uso_consejo.get("salida") or 0)
+        llamadas += int(uso_consejo.get("llamadas") or 0)
+        if consejo.get("error"):
+            errores.append(f"consejo: {consejo['error']}")
+    else:
+        textos["consejo"] = ""
+
     datos = {
         "ticker": limpio,
         "fecha": fecha,
@@ -693,10 +1164,12 @@ def analizar(ticker: str, *, conn: sqlite3.Connection, router=None,
         "rating": str(resultado.get("rating") or ""),
         "proveedor": str(resultado.get("proveedor") or ""),
         "modelo": str(resultado.get("modelo") or ""),
-        "tokens_entrada": int(uso.get("entrada") or 0),
-        "tokens_salida": int(uso.get("salida") or 0),
-        "llamadas": llamadas_red + int(uso.get("llamadas") or 0),
+        "tokens_entrada": tokens_entrada,
+        "tokens_salida": tokens_salida,
+        "llamadas": llamadas,
         "error": "; ".join(errores),
+        "cartera_incluida": cartera_incluida,
+        "escalado": escalado,
         "secciones": {clave: textos.get(clave, "") for clave in SECCIONES},
     }
 
@@ -708,6 +1181,8 @@ def analizar(ticker: str, *, conn: sqlite3.Connection, router=None,
             rating=datos["rating"], proveedor=datos["proveedor"],
             modelo=datos["modelo"], tokens_entrada=datos["tokens_entrada"],
             tokens_salida=datos["tokens_salida"], llamadas=datos["llamadas"],
+            cartera_incluida=datos["cartera_incluida"],
+            escalado=datos["escalado"],
             error=(
                 f"{datos['error']}; " if datos["error"] else ""
             ) + f"no se pudo guardar el informe: {type(exc).__name__}: {exc}",
@@ -718,7 +1193,7 @@ def analizar(ticker: str, *, conn: sqlite3.Connection, router=None,
 
 
 def guardar(conn: sqlite3.Connection, datos: dict) -> int:
-    """Guarda un informe y sus diez secciones, y devuelve su id.
+    """Guarda un informe y todas sus secciones, y devuelve su id.
 
     `datos` es lo que devuelve `analizar()`. Las secciones que falten se guardan
     vacías —una etapa que no dejó texto es información— y una sección que no esté
@@ -746,6 +1221,9 @@ def guardar(conn: sqlite3.Connection, datos: dict) -> int:
             f"Las secciones son {', '.join(SECCIONES)}"
         )
 
+    # Una base creada antes del consejo no tiene las dos columnas nuevas.
+    _asegurar_columnas_cartera(conn)
+
     # SAVEPOINT y no BEGIN: vale igual si la conexión ya está en una transacción
     # (los tests comparten una en memoria) o si va en autocommit (la app), y así
     # un fallo a medio escribir no deja un informe sin secciones.
@@ -754,8 +1232,9 @@ def guardar(conn: sqlite3.Connection, datos: dict) -> int:
         cursor = conn.execute(
             "INSERT INTO trading_informe "
             "(ticker, fecha, creado, rating, proveedor, modelo, "
-            " tokens_entrada, tokens_salida, llamadas, error) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            " tokens_entrada, tokens_salida, llamadas, error, "
+            " cartera_incluida, escalado) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 str(datos.get("ticker") or ""),
                 str(datos.get("fecha") or ""),
@@ -767,6 +1246,8 @@ def guardar(conn: sqlite3.Connection, datos: dict) -> int:
                 int(datos.get("tokens_salida") or 0),
                 int(datos.get("llamadas") or 0),
                 str(datos.get("error") or ""),
+                1 if datos.get("cartera_incluida") else 0,
+                1 if datos.get("escalado") else 0,
             ),
         )
         informe_id = int(cursor.lastrowid)
@@ -787,7 +1268,7 @@ def guardar(conn: sqlite3.Connection, datos: dict) -> int:
 
 
 def _secciones(conn: sqlite3.Connection, informe_id: int) -> dict[str, str]:
-    """Las diez secciones de un informe, en el orden de `SECCIONES`.
+    """Las secciones de un informe, en el orden de `SECCIONES`.
 
     Las que falten vuelven vacías: la forma es siempre la misma, y así la
     pantalla no tiene que preguntar qué se guardó.
@@ -803,11 +1284,12 @@ def _secciones(conn: sqlite3.Connection, informe_id: int) -> dict[str, str]:
 
 
 def informe(conn: sqlite3.Connection, informe_id: int) -> dict:
-    """Un informe con sus diez secciones. Falla si el id no existe.
+    """Un informe con sus secciones. Falla si el id no existe.
 
     Levanta `ErrorTrading` (un `ValueError`) en vez de devolver un informe vacío:
     quien pinta la pantalla tiene que decir que no está, no inventarlo.
     """
+    _asegurar_columnas_cartera(conn)
     filas = conn.execute(
         f"SELECT {', '.join(COLUMNAS)} FROM trading_informe WHERE id = ?",
         (informe_id,),
@@ -822,6 +1304,8 @@ def informe(conn: sqlite3.Connection, informe_id: int) -> dict:
         modelo=datos["modelo"], tokens_entrada=datos["tokens_entrada"],
         tokens_salida=datos["tokens_salida"], llamadas=datos["llamadas"],
         error=datos["error"],
+        cartera_incluida=datos["cartera_incluida"],
+        escalado=datos["escalado"],
         secciones=_secciones(conn, datos["id"]),
     )
 
@@ -829,14 +1313,16 @@ def informe(conn: sqlite3.Connection, informe_id: int) -> dict:
 def informes(conn: sqlite3.Connection) -> list[dict]:
     """Los informes guardados, el más nuevo primero, sin sus secciones.
 
-    Es la lista para la pantalla: traer las diez secciones de cada informe para
+    Es la lista para la pantalla: traer las secciones de cada informe para
     pintar un índice sería trabajo que nadie lee.
     """
+    _asegurar_columnas_cartera(conn)
     return [
         _forma(
             fila[0], fila[1], fila[2], fila[3], rating=fila[4],
             proveedor=fila[5], modelo=fila[6], tokens_entrada=fila[7],
             tokens_salida=fila[8], llamadas=fila[9], error=fila[10],
+            cartera_incluida=fila[11], escalado=fila[12],
         )
         for fila in conn.execute(
             f"SELECT {', '.join(COLUMNAS)} FROM trading_informe "

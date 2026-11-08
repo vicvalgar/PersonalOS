@@ -263,7 +263,7 @@ def analizar(conn, monkeypatch, guion=None, **kw) -> dict:
 # --- El camino feliz ---------------------------------------------------------
 
 
-def test_el_camino_feliz_guarda_el_informe_y_las_diez_secciones(conn, monkeypatch):
+def test_el_camino_feliz_guarda_el_informe_y_todas_sus_secciones(conn, monkeypatch):
     sembrar(conn)
     datos = analizar(conn, monkeypatch)
 
@@ -282,7 +282,9 @@ def test_el_camino_feliz_guarda_el_informe_y_las_diez_secciones(conn, monkeypatc
         )
     ]
     assert sorted(guardadas) == sorted(s.SECCIONES)
-    assert len(guardadas) == 10
+    # Contra la constante, no contra un número: lo que se comprueba es que se
+    # guarden **todas** las secciones que el módulo declara, no cuántas son hoy.
+    assert len(guardadas) == len(s.SECCIONES)
 
 
 def test_el_tecnico_lee_los_cierres_guardados(conn, monkeypatch):
