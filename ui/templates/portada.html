@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% block titulo %}Portada · VictorIA{% endblock %}
+
+{% block contenido %}
+{#- Dirección 01, «Columna diaria» (design/dashboard/01-columna-diaria.html):
+    una columna estrecha con la fecha y el clima, y otra ancha con la cartera,
+    las notas y lo que espera una decisión. Cada bloque pinta lo que su módulo
+    ya devuelve y tiene su estado vacío: un dato que falta se omite, nunca se
+    pinta como 0 ni como None. Dos bloques van teñidos y sólo dos
+    (design/system.md, «Tintes»): el clima, que debe tener presencia, y lo que
+    espera una decisión; si se tiñe todo, ningún bloque destaca. El título de
+    cada bloque es también su puerta al módulo, así el acceso no gasta una fila
+    más de alto. -#}
+{% set MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] %}
+
+{#- Una fecha ISO en corto: «2026-11-06» se lee «6 nov». -#}
+{% macro fecha_corta(iso) -%}
+{% if iso and iso|length >= 10 %}{{ iso[8:10]|int }} {{ MESES[iso[5:7]|int - 1] }}{% else %}—{% endif %}
+{%- endmacro %}
+
+{#- Un número con un decimal y coma decimal: 4.2 se lee «4,2». -#}
+{% macro decimal(valor) -%}
+{{ '%.1f'|format(valor)|replace('.', ',') }}
+{%- endmacro %}
+
+{#- La probabilidad de lluvia: sin dato, una raya. Un 0 % afirmaría que no
+    llueve, y eso no consta. -#}
+{% macro probabilidad(valor) -%}
+{% if valor is none %}sin dato de lluvia{% else %}{{ valor }} % de probabilidad{% endif %}
+{%- endmacro %}
+
+{#- La escena del tiempo, trazo fino sin relleno: --text-primary para la nube y
+    la paleta del cielo sólo como acento del dibujo —--cielo-sol en el sol,
+    --cielo-lluvia en las gotas, --cielo-nieve en los copos—. El dibujo es
+    decorativo: la condición está escrita al lado, así que se oculta a los
+    lectores de pantalla. -#}
+{% macro escena(descripcion) -%}
+{% set d = descripcion|lower %}
+{% set lluvia = 'lluvia' in d or 'chubasco' in d or 'tormenta' in d or 'llovizna' in d %}
+{% set nieve = 'nieve' in d or 'granizo' in d or 'escarcha' in d %}
+<svg class="clima-escena" viewBox="0 0 96 72" fill="none" stroke="var(--text-primary)" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false">
+  <circle cx="30" cy="24" r="10" stroke="var(--cielo-sol)"/>
+  <path d="M22 50c-6 0-10-4-10-9s4-9 10-9c1.5-6 7-10 13-10 7.5 0 13.5 5.2 14.8 12.5 6 .5 10 5 10 10.5 0 6-5 10-11 10H22z"/>
+  {%- if lluvia %}
+  <g stroke="var(--cielo-lluvia)">
+    <line x1="30" y1="56" x2="27" y2="68"/>
+    <line x1="42" y1="56" x2="39" y2="68"/>
+    <line x1="54" y1="56" x2="51" y2="68"/>
+  </g>
+  {%- elif nieve %}
+  <g stroke="var(--cielo-nieve)">
+    <circle cx="32" cy="62" r="2"/>
+    <circle cx="46" cy="66" r="2"/>
+    <circle cx="58" cy="62" r="2"/>
+  </g>
+  {%- endif %}
+</svg>
+{%- endmacro %}
+
+<h1>Portada</h1>
+<p class="sub">Lo del día: el tiempo, la cartera, lo que espera en la bandeja y lo que pide una decisión.</p>
+
+<div class="portada">
+
+  {#- Columna estrecha: la fecha y el clima. -#}
+  <div class="portada-columna">
+
+    <section class="card widget" id="portada-ahora" aria-labelledby="w-ahora">
+      <h2 id="w-ahora">Ahora</h2>
+      <p class="ahora-fecha">{{ datos.ahora.fecha }}</p>
+      <p class="ahora-hora">{{ datos.ahora.hora }}</p>
+    </section>
+
+    <section class="card widget tinte-acento" id="portada-clima" aria-labelledby="w-clima">
+      <h2 id="w-clima"><a href="/modulo/clima">El tiempo</a></h2>
+      {% set hoy = datos.clima.hoy %}
+      {% if hoy %}
+        <div class="clima-cabeza">
+          <div>
+            <p class="etiqueta">{% if datos.clima.lugar %}{{ datos.clima.lugar }} · {% endif %}Hoy, {{ hoy.dia_semana }} {{ fecha_corta(hoy.fecha) }}</p>
+            {#- La cifra grande es el máximo del día: es el dato que hay. La
+                temperatura de ahora no la da la previsión diaria. -#}
+            <p class="grados">{{ hoy.t_max|round|int }}<span class="unidad">°</span></p>
+            <p class="cond">{{ hoy.descripcion }}</p>
+          </div>
+          {{ escena(hoy.descripcion) }}
+        </div>
+        <p class="clima-meta">máx {{ hoy.t_max|round|int }}° · mín {{ hoy.t_min|round|int }}°</p>
+        <p class="clima-meta">{{ probabilidad(hoy.prob_lluvia) }} · {{ decimal(hoy.lluvia_mm) }} mm</p>
+      {% else %}
+        <div class="vacio">
+          <strong>Sin previsión ahora mismo</strong>
+          {% if datos.clima.error %}{{ datos.clima.error }}. {% endif %}Abrí el clima para consultarla.
+        </div>
+      {% endif %}
+    </section>
+
+    {% if datos.clima.proximos %}
+      <section class="card widget" id="portada-dias" aria-labelledby="w-dias">
+        <h2 id="w-dias"><a href="/modulo/clima">Los próximos días</a></h2>
+        <ul class="dias">
+          {% for d in datos.clima.proximos %}
+            <li>
+              <span class="dia">{{ d.dia_semana|capitalize }}</span>
+              <span class="temps">{{ d.t_max|round|int }}° <span class="min">{{ d.t_min|round|int }}°</span></span>
+              {% if d.prob_lluvia is none %}
+                <span class="prob cero">—</span>
+              {% else %}
+                <span class="prob">{{ d.prob_lluvia }} %</span>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+
+  </div>
+
+  {#- Columna ancha: la cartera, las notas y lo que espera una decisión. -#}
+  <div class="portada-columna">
+
+    <section class="card widget" id="portada-cartera" aria-labelledby="w-cartera">
+      <h2 id="w-cartera"><a href="/modulo/cartera">Cartera</a></h2>
+      {% if datos.cartera.filas %}
+        <div class="cartera-cabeza">
+          <div>
+            {% if datos.cartera.total %}
+              <p class="cifra">{{ datos.cartera.total }} EUR</p>
+            {% elif datos.cartera.valorado %}
+              {#- Falta el precio de alguna posición: hay total parcial, no cero. -#}
+              <p class="cifra">{{ datos.cartera.valorado }} EUR</p>
+            {% endif %}
+            <p class="detalle">{{ datos.cartera.posiciones }} {{ 'posición' if datos.cartera.posiciones == 1 else 'posiciones' }} · {{ datos.cartera.con_ticker }} con ticker{% if not datos.cartera.total %} · sin precio en parte de la cartera{% endif %}</p>
+          </div>
+          {% set cambio = datos.cartera.cambio %}
+          {% if cambio %}
+            {#- El estado va en el triángulo, no en la letra: --color-success y
+                --color-danger no llegan a AA como texto en tema claro. -#}
+            <p class="cambio {{ 'sube' if cambio.sube else 'baja' }}">
+              {{ cambio.texto }}
+              {#- La variación es siempre desde la valoración anterior: «hoy» sólo
+                  cuando las dos son de días consecutivos y la última es de hoy. -#}
+              <span class="cuando">{% if cambio.hoy %}hoy{% else %}desde el {{ fecha_corta(cambio.desde) }}{% endif %}</span>
+            </p>
+          {% endif %}
+        </div>
+        <ul class="pesos">
+          {% for f in datos.cartera.filas %}
+            <li>
+              <span class="nombre">
+                {{ f.instrumento }}
+                <small>{% if f.ticker %}{{ f.ticker }} · {% endif %}{{ f.clase }}</small>
+              </span>
+              {#- La barra es decorativa: el peso real va en texto al lado. -#}
+              <span class="composicion-carril" aria-hidden="true"><span style="width: {{ f.ancho }}%"></span></span>
+              <span class="pct">{{ f.peso }} %</span>
+            </li>
+          {% endfor %}
+        </ul>
+        {% if datos.cartera.valorado_el %}
+          <p class="pie">Valorado el {{ fecha_corta(datos.cartera.valorado_el) }}</p>
+        {% endif %}
+      {% else %}
+        <div class="vacio">
+          <strong>Sin posiciones valoradas</strong>
+          {#- Sin precio no hay valor ni peso: se dice cuántas esperan, no un 0. -#}
+          {% if datos.cartera.posiciones %}
+            {{ datos.cartera.posiciones }} {{ 'posición espera' if datos.cartera.posiciones == 1 else 'posiciones esperan' }} un precio para poder valorarse.
+          {% else %}
+            Registrá una compra y la cartera se construye sola.
+          {% endif %}
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="card widget" id="portada-notas" aria-labelledby="w-notas">
+      <h2 id="w-notas"><a href="/modulo/captura">Notas sin organizar</a></h2>
+      {% if datos.notas.total %}
+        <p class="cuenta-notas">
+          <span class="num">{{ datos.notas.total }}</span>
+          {{ 'espera' if datos.notas.total == 1 else 'esperan' }} en la bandeja
+        </p>
+        {% if datos.notas.ultimas %}
+          <ul class="recientes">
+            {% for n in datos.notas.ultimas %}
+              <li><span class="titulo">{{ n.titulo }}</span></li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      {% else %}
+        <div class="vacio">
+          <strong>La bandeja está vacía</strong>
+          Mandá una nota al bot y aparece aquí.
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="card widget tinte-aviso" id="portada-pendientes" aria-labelledby="w-finance">
+      <h2 id="w-finance"><a href="/modulo/finance">Pendiente de decidir</a></h2>
+      {% if datos.pendientes.deudas or datos.pendientes.borradores %}
+        <ul class="pendientes">
+          {% if datos.pendientes.deudas %}
+            <li>
+              <span class="num">{{ datos.pendientes.deudas }}</span>
+              <span class="que">{{ 'deuda pendiente de cobro' if datos.pendientes.deudas == 1 else 'deudas pendientes de cobro' }}</span>
+            </li>
+          {% endif %}
+          {% if datos.pendientes.borradores %}
+            {#- El borde de advertencia es estado, no decoración: es el gasto que
+                espera que alguien lo confirme. -#}
+            <li class="avisa">
+              <span class="num">{{ datos.pendientes.borradores }}</span>
+              <span class="que">{{ 'gasto compartido por confirmar' if datos.pendientes.borradores == 1 else 'gastos compartidos por confirmar' }}</span>
+            </li>
+          {% endif %}
+        </ul>
+      {% else %}
+        <div class="vacio">
+          <strong>Nada espera una decisión</strong>
+          Sin deudas pendientes ni gastos por confirmar.
+        </div>
+      {% endif %}
+    </section>
+
+  </div>
+
+</div>
+{% endblock %}

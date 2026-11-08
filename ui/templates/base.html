@@ -11,6 +11,8 @@
   <aside>
     <div class="marca">VictorIA</div>
     <nav aria-label="Módulos">
+      {# La portada es la raíz: sin esta entrada no hay vuelta desde un módulo. #}
+      <a href="/" {% if activo == "portada" %}aria-current="page"{% endif %}>Portada</a>
       {% for m in modulos %}
         <a href="/modulo/{{ m.nombre }}"
            {% if m.nombre == activo %}aria-current="page"{% endif %}>{{ m.titulo }}</a>

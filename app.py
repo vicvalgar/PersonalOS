@@ -12,7 +12,8 @@ from __future__ import annotations
 import calendar
 import sqlite3
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Callable
 
@@ -96,22 +97,189 @@ def _contexto(request: Request, activo: str, **extra) -> dict:
     }
 
 
+# --- Portada -----------------------------------------------------------------
+#
+# La raíz de la app es la portada (S4): el resumen que el usuario abre todos los
+# días (S1). Cada bloque lee la query que su módulo ya expone y la recorta a lo
+# que cabe en una tarjeta; no hay una segunda consulta ni una cifra derivada que
+# el módulo no calcule, salvo la variación entre dos valoraciones guardadas, que
+# es una resta entre dos datos que ya existen. Un dato ausente se omite: nunca
+# se pinta un cero que afirmaría algo que no consta.
+
+_DIAS_SEMANA = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado",
+                "domingo")
+_MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+          "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+
+
+def _modulo(nombre: str):
+    """El módulo por su nombre, o None: el shell no los conoce de antemano."""
+    return next((m for m in modulos if m.nombre == nombre), None)
+
+
+def _ahora() -> dict:
+    """La fecha y la hora del equipo, ya en texto.
+
+    El nombre del día y del mes van aquí y no en la plantilla porque Jinja no
+    sabe sacarlos de un ISO sin una tabla de castellano, y esa tabla ya está en
+    este archivo.
+    """
+    momento = datetime.now()
+    return {
+        "fecha": f"{_DIAS_SEMANA[momento.weekday()].capitalize()} "
+                 f"{momento.day} de {_MESES[momento.month - 1]}",
+        "hora": momento.strftime("%H:%M"),
+    }
+
+
+def _portada_clima() -> dict:
+    """El tiempo de hoy y los cuatro días siguientes, si hay previsión.
+
+    Es la misma query que sirve la pantalla del clima: la portada no pide una
+    segunda previsión ni la pide a otro sitio. Sin caché y sin red, el módulo
+    devuelve `dias` vacío y su motivo, y la portada enseña su estado vacío con
+    ese motivo.
+    """
+    clima = _modulo("clima")
+    if clima is None:
+        return {"lugar": "", "hoy": None, "proximos": [], "error": ""}
+    datos = clima.queries()["prevision"]() or {}
+    dias = datos.get("dias") or []
+    return {
+        "lugar": datos.get("lugar") or "",
+        "hoy": dias[0] if dias else None,
+        "proximos": dias[1:5],
+        "error": datos.get("error") or "",
+    }
+
+
+def _cambio_del_dia(serie: list[dict]) -> dict | None:
+    """La variación entre las dos últimas valoraciones guardadas.
+
+    No hay un dato de «variación de hoy»: el módulo guarda una valoración por
+    día cuando se actualizan los precios. Con dos valoraciones la variación es
+    una resta honesta entre dos datos guardados; con una sola no hay variación
+    y se omite, en vez de pintar un 0 % que afirmaría un día plano.
+
+    La etiqueta viaja con la cifra porque la variación es siempre «desde la
+    valoración anterior»: sólo se puede decir «hoy» cuando las dos valoraciones
+    son de días consecutivos y la última es de hoy. Si entre las dos hay una
+    semana, decir «hoy» sería atribuir a un día la subida de siete.
+    """
+    if len(serie) < 2:
+        return None
+    previo = Decimal(serie[-2]["valor"])
+    ultimo = Decimal(serie[-1]["valor"])
+    if previo == 0:
+        return None
+    porcentaje = (ultimo - previo) / previo * 100
+    anterior = date.fromisoformat(serie[-2]["fecha"])
+    ultima = date.fromisoformat(serie[-1]["fecha"])
+    return {
+        "texto": f"{porcentaje:+.1f} %".replace(".", ","),
+        "sube": porcentaje >= 0,
+        "desde": serie[-2]["fecha"],
+        "hoy": ultima == date.today() and (ultima - anterior).days == 1,
+    }
+
+
+def _portada_cartera() -> dict:
+    """El total, cuántas posiciones hay y las tres de más peso.
+
+    El reparto por peso lo deriva el servicio en euros: acá sólo se recorta a
+    las tres primeras filas y se cuenta lo que ya viene contado. El total es el
+    texto ya redondeado del módulo; la plantilla no convierte a float.
+    """
+    cartera = _modulo("cartera")
+    if cartera is None:
+        return {"total": "", "valorado": "", "posiciones": 0, "con_ticker": 0,
+                "filas": [], "cambio": None, "valorado_el": ""}
+
+    consultas = cartera.queries()
+    datos = consultas["cartera"]()
+    mapeos = consultas["mapeos"]()
+    serie = consultas["historial"]()
+    posiciones = datos.get("posiciones") or []
+    reparto = datos.get("composicion") or {}
+    return {
+        "total": datos.get("valor_total_texto") or "",
+        # Lo que sí se pudo valorar: el total de arriba falta cuando alguna
+        # posición no tiene precio, y entonces se dice en vez de caer a cero.
+        "valorado": reparto.get("total_eur") or "",
+        "posiciones": len(posiciones),
+        "con_ticker": sum(1 for p in posiciones if p["instrumento"] in mapeos),
+        "filas": (reparto.get("filas") or [])[:3],
+        "cambio": _cambio_del_dia(serie),
+        "valorado_el": serie[-1]["fecha"] if serie else "",
+    }
+
+
+def _portada_notas() -> dict:
+    """Lo que sigue en la bandeja: cuánto hay y las dos últimas notas.
+
+    La bandeja no guarda fechas —son archivos y líneas del vault—, así que no se
+    inventa un «cuándo»: se enseña el título y el orden que da el módulo.
+    """
+    captura = _modulo("captura")
+    if captura is None:
+        return {"total": 0, "ultimas": []}
+    bandeja = captura.queries()["bandeja"]() or {}
+    return {
+        "total": bandeja.get("total") or 0,
+        "ultimas": (bandeja.get("notas") or [])[-2:],
+    }
+
+
+def _portada_pendientes() -> dict:
+    """Lo que espera una decisión: deudas pendientes y gastos sin confirmar.
+
+    Las deudas las cuenta el servicio (`deudas` ya excluye las saldadas y las
+    quitadas). Los borradores son gastos compartidos en estado `borrador`: un
+    gasto que todavía no es un gasto y espera que alguien lo cierre.
+    """
+    if _modulo_finance() is None:
+        return {"deudas": 0, "borradores": 0}
+    with conexion() as conn:
+        deudas = fin.deudas(conn)
+        borradores = [
+            gasto
+            for grupo in fin.grupos(conn)
+            for gasto in fin.gastos_compartidos(conn, grupo.id)
+            if gasto.estado == "borrador"
+        ]
+    return {"deudas": len(deudas), "borradores": len(borradores)}
+
+
+def _datos_portada() -> dict:
+    """Los cuatro bloques de la portada, ya recortados a lo que se pinta.
+
+    Todas las claves pueden venir vacías: la plantilla tiene un estado vacío por
+    bloque y no pinta un `None` en ninguno.
+    """
+    return {
+        "ahora": _ahora(),
+        "clima": _portada_clima(),
+        "cartera": _portada_cartera(),
+        "notas": _portada_notas(),
+        "pendientes": _portada_pendientes(),
+    }
+
+
 @app.get("/", response_class=HTMLResponse)
 def inicio(request: Request):
-    """Redirige al primer módulo. Sin módulos, muestra el estado vacío."""
+    """La portada: el resumen del día, no un módulo (S4).
+
+    Es la raíz porque es lo que el usuario abre todos los días (S1). Si un
+    módulo falta, su bloque queda en el estado vacío y el resto de la página
+    sigue (ADR 003, regla 1).
+    """
     if not modulos:
         return plantillas.TemplateResponse(
             request, "vacio.html", _contexto(request, activo="")
         )
-    # La bandeja primero: es lo que cambia y lo que el usuario viene a ver.
-    primero = next((m for m in modulos if m.nombre == "captura"), modulos[0])
-    if primero.nombre == "captura":
-        return plantillas.TemplateResponse(
-            request, "bandeja.html",
-            _contexto(request, activo="captura", datos=primero.queries()["bandeja"]()),
-        )
     return plantillas.TemplateResponse(
-        request, "clima.html", _contexto(request, activo=primero.nombre)
+        request, "portada.html",
+        _contexto(request, activo="portada", datos=_datos_portada()),
     )
 
 

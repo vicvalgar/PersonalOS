@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-columna-diaria.html",
+  "handoffs": {
+    "01-columna-diaria.html": {
+      "status": "in_progress",
+      "queued": true,
+      "sentAt": "2026-11-08T02:21:23.846Z",
+      "startedAt": "2026-11-08T02:21:38.566Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/portada.md",
+      "note": "Implementando la portada: raíz de la app con clima, cartera, notas y decisiones, leyendo de los módulos existentes."
+    }
+  }
+}

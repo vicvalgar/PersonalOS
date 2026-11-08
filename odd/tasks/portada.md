@@ -57,6 +57,19 @@ introducir colores nuevos». No se copia código ni estilo visual.
 balanceado. La elección queda pendiente del usuario en el canvas; los otros dos son
 alternativas.
 
+**L8** (T4 entregado): la portada es la raíz; cuatro bloques leen las queries existentes; la
+variación del día es la resta entre las dos últimas valoraciones guardadas y se etiqueta
+«hoy» sólo si son días consecutivos, si no «desde el <fecha>»; la bandeja no guarda fechas,
+así que las notas van sin «cuándo». Con una sola valoración el elemento se omite: no se
+inventa una variación. Verificado en vivo: 2.135,79 EUR, 32 posiciones, tres pesos al
+12,5 / 10,5 / 9,6 %, cero `None` en el HTML. Se agregó el enlace «Portada» al nav de
+`base.html`: sin él no había vuelta a la raíz desde ningún módulo.
+
+**L7** (T4 abierta): handoff de `design/dashboard/01-columna-diaria.html` para implementar.
+La portada pasa a ser la raíz de la app: hoy `/` redirige al módulo de Notas. Los cuatro
+bloques leen de las queries que los módulos ya exponen; si un dato no existe —la variación
+del día, por ejemplo— se omite en vez de inventarse.
+
 **L6** (usuario, literal): «Columna diaria pero con más coloretes que está soso»
 
 Decisión de T3: dirección **01 · Columna diaria**, con una pasada de color. El sistema no
