@@ -440,7 +440,7 @@ def _es_ano(crudo: str, escala: str, prefijo: str, sufijo: str) -> bool:
     return 1900 <= int(crudo) <= 2100
 
 
-def cifras(texto: str) -> list[dict]:
+def cifras(texto: str, *, excluir_nombres: bool = True) -> list[dict]:
     """Cada número del texto con lo necesario para identificarlo.
 
     Devuelve `[{"texto", "valor", "escala", "contexto"}]`, en el orden en que
@@ -479,7 +479,7 @@ def cifras(texto: str) -> list[dict]:
             continue
         if _en_url(texto, inicio, fin):
             continue
-        if _nombre_o_cuenta(texto, inicio, fin, crudo):
+        if excluir_nombres and _nombre_o_cuenta(texto, inicio, fin, crudo):
             continue
 
         with localcontext() as ctx:
@@ -646,7 +646,7 @@ def verificar(texto: str, informes: dict, *,
         # Los números de cada informe, ya con su escala aplicada. Se calculan una
         # vez por informe y no una vez por cifra del texto.
         numeros = {
-            clave: [cifra["valor"] for cifra in cifras(plano)]
+            clave: [cifra["valor"] for cifra in cifras(plano, excluir_nombres=False)]
             for clave, plano in planos.items()
         }
 

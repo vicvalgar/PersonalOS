@@ -410,3 +410,20 @@ def test_el_valor_de_un_indicador_se_audita_aunque_el_nombre_vaya_pegado():
     # Y la ventana entera sigue fuera, que es para lo que existe la exclusión.
     assert v.cifras("RSI 14") == []
     assert v.cifras("SMA 200") == []
+
+
+def test_la_ventana_del_informe_sostiene_la_ventana_del_texto():
+    """«SMA de 50» se audita; «SMA 50» del informe tiene que poder sostenerlo.
+
+    La exclusión de nombres de ventana es una regla de lectura del texto que se
+    audita, no de la fuente. Aplicada a los dos lados, el 50 del toro se quedaba
+    sin contra qué contrastar y salía «sin respaldo» — un falso positivo medido
+    en la corrida real de NVDA.
+    """
+    texto = "El precio esta por debajo de la SMA de 50 y de la SMA de 200."
+    informe = "SMA 20 211.55 · SMA 50 219.81 · SMA 200 204.67"
+
+    r = v.verificar(texto, {"tecnico": informe})
+
+    assert r["sin_respaldo"] == 0, r["cifras"]
+    assert all(c["respaldada"] for c in r["cifras"])

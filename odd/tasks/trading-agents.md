@@ -270,3 +270,22 @@ servicio, no en la librería.
 **Lección de método, la cuarta de la sesión**: el worker de T8 **se colgó al final pero había
 terminado el trabajo**. Un worker colgado no es un worker que no hizo nada; hay que mirar el árbol
 antes de rehacerlo.
+
+**L12** (T9 cerrada — verificación de punta a punta en la app): mapear NVDA, bajar precios de
+Yahoo y analizar. **Funcionó**, y con dos hallazgos.
+
+- **El OHLC está**: 65 filas, **65 con máximo y 65 con mínimo**. La migración aditiva de T1b
+  corrió sobre una base nueva y el ATR ya tiene de qué calcularse.
+- **El informe**: `ok`, rating **Mantener**, `mistral/mistral-large-latest`, **7.959 + 1.169
+  tokens**, **8 llamadas**. Las diez secciones guardadas.
+- **El 403 de StockTwits volvió**, y el informe lo dice con el motivo completo en vez de fingir
+  que no hay noticias. Es el camino de etapa fallida funcionando en producción.
+- **Auditoría de cifras**: 31 cifras, 1 sin respaldo — y **era un falso positivo mío**. El toro
+  escribe «SMA **de** 50», que se audita porque la «de» rompe la adyacencia; el informe escribe
+  «SMA 50», que la exclusión de nombres de ventana descartaba. Aplicada a los dos lados, el 50
+  del toro se quedaba sin contra qué contrastar.
+- **Arreglado**: la exclusión es una regla de lectura del **texto auditado**, no de la fuente. La
+  referencia conserva todos sus números. Verificado que no ablanda la auditoría: `9999999` sigue
+  sin respaldo.
+- **Auditoría de citas**: 0 citas en los cuatro textos. Esta corrida no citó nada, así que no
+  había nada que auditar — y el informe lo dice en vez de dar un 0 que parezca un aprobado.
