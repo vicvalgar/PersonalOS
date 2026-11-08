@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block titulo %}Lector · VictorIA{% endblock %}
+
+{% block contenido %}
+{#- S5: cero JavaScript. El reproductor es un `<audio>` nativo y los controles
+    son formularios que hacen POST y redirigen; no hay una línea de script.
+    El tipo de fuente lo elige el usuario y la pantalla no lo adivina por la
+    extensión: adivinar mal da un error que no explica nada. -#}
+{% set TIPOS = [
+  ('url', 'Artículo web', 'Una dirección http o https'),
+  ('pdf', 'PDF', 'La ruta del archivo en este equipo'),
+  ('nota', 'Nota del vault', 'La ruta de la nota .md')
+] %}
+
+{% if datos.error %}
+  {#- El error va arriba y la pantalla sigue: un fallo de extracción no borra lo
+      que el usuario escribió ni el párrafo en el que estaba. -#}
+  <div class="card lector-error">
+    <div class="vacio">
+      <strong>No se pudo leer</strong>
+      {{ datos.error }}
+    </div>
+  </div>
+{% endif %}
+
+{% if datos.documento and datos.parrafo %}
+  {#- El reproductor: el título, el párrafo actual y el `<audio>` que pide su
+      WAV al endpoint. -#}
+  <p class="volver"><a href="/modulo/lector">Todos los documentos</a></p>
+  <p class="etiqueta">{{ datos.documento.fuente }}</p>
+  <h1>{{ datos.documento.titulo }}</h1>
+  <p class="sub">
+    Párrafo <span class="lector-contador">{{ datos.parrafo.numero }} de {{ datos.parrafo.total }}</span>
+    · velocidad {{ datos.velocidad|replace('.', ',') }}×
+  </p>
+
+  <div class="card lector-lectura">
+    <p class="lector-texto">{{ datos.parrafo.texto }}</p>
+  </div>
+
+  <div class="card lector-audio">
+    {#- La espera se dice antes de que ocurra: el WAV se sintetiza al pedirlo y
+        el primer párrafo puede tardar. Un reproductor mudo sin explicación
+        parece roto. -#}
+    <p class="lector-espera">
+      El audio se genera al abrirlo: la primera vez que escuchás un párrafo puede tardar unos segundos. Después queda guardado.
+    </p>
+    {#- `&amp;` y no `&`: es texto de la plantilla, así que Jinja no lo escapa, y
+        un `&` suelto en un atributo es HTML inválido. El navegador lo lee igual. -#}
+    <audio controls autoplay preload="auto"
+           aria-label="Audio del párrafo {{ datos.parrafo.numero }} de {{ datos.parrafo.total }}"
+           src="/api/lector/audio?documento={{ datos.documento.id }}&amp;parrafo={{ datos.parrafo.indice }}">
+      Tu navegador no puede reproducir audio.
+      <a href="/api/lector/audio?documento={{ datos.documento.id }}&amp;parrafo={{ datos.parrafo.indice }}">Descargá el WAV</a>.
+    </audio>
+  </div>
+
+  <div class="lector-controles">
+    <form method="post" action="/modulo/lector/avanzar">
+      <input type="hidden" name="documento" value="{{ datos.documento.id }}">
+      <input type="hidden" name="delta" value="-1">
+      <button class="btn" type="submit"{% if datos.parrafo.indice == 0 %} disabled{% endif %}>Párrafo anterior</button>
+    </form>
+    <form method="post" action="/modulo/lector/avanzar">
+      <input type="hidden" name="documento" value="{{ datos.documento.id }}">
+      <input type="hidden" name="delta" value="1">
+      <button class="btn primary" type="submit"{% if datos.parrafo.indice >= datos.parrafo.total - 1 %} disabled{% endif %}>Párrafo siguiente</button>
+    </form>
+    <form class="lector-velocidad" method="post" action="/modulo/lector/velocidad">
+      <input type="hidden" name="documento" value="{{ datos.documento.id }}">
+      <label for="lector-velocidad">Velocidad
+        <select id="lector-velocidad" name="velocidad">
+          {% for v in datos.velocidades %}
+            <option value="{{ v }}"{% if v == datos.velocidad %} selected{% endif %}>{{ v|replace('.', ',') }}×</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button class="btn" type="submit">Aplicar</button>
+    </form>
+  </div>
+
+  {#- S4: el párrafo y la velocidad viven en SQLite, no en el navegador, así que
+      cerrar la app no pierde el punto donde quedaste. -#}
+  <p class="meta">documento {{ datos.documento.id }} · el estado vive en SQLite, no en el navegador</p>
+
+{% else %}
+  {#- Sin documento: el formulario para añadir uno. -#}
+  <h1>Lector</h1>
+  <p class="sub">Leé en voz alta un artículo, un PDF o una nota. La extracción y la voz pasan en este equipo.</p>
+
+  <div class="card">
+    <form class="formulario" method="post" action="/modulo/lector/guardar">
+      <label for="lector-origen">Qué querés leer
+        <input id="lector-origen" type="text" name="origen" value="{{ datos.origen }}"
+               placeholder="https://… o la ruta del archivo en este equipo" required>
+      </label>
+
+      <fieldset class="bloque lector-tipos">
+        <legend class="etiqueta">De dónde sale el texto</legend>
+        {#- Los chips son el mismo control de radio del sistema (`.persona` en
+            tokens.css): 44 px de alto, foco visible y borde de acento al elegir.
+            Acá no hay personas, pero el componente es el mismo. -#}
+        <div class="opciones">
+          {% for valor, nombre, ayuda in TIPOS %}
+            <label class="persona">
+              <input type="radio" name="tipo" value="{{ valor }}"{% if datos.tipo == valor %} checked{% endif %}>
+              <span class="cuerpo">{{ nombre }}</span>
+            </label>
+          {% endfor %}
+        </div>
+        <p class="ayuda">
+          El tipo lo elegís vos: el lector no adivina por la extensión.
+          {% for valor, nombre, ayuda in TIPOS %}<span class="lector-tipo-ayuda">{{ nombre }}: {{ ayuda }}.</span> {% endfor %}
+        </p>
+      </fieldset>
+
+      <div class="acciones">
+        <button class="btn primary" type="submit">Añadir y leer</button>
+      </div>
+    </form>
+  </div>
+
+  {% if datos.documentos %}
+    <h2>Lo que ya tenés</h2>
+    <ul class="lector-lista">
+      {% for d in datos.documentos %}
+        <li>
+          <a href="/modulo/lector?documento={{ d.id }}">{{ d.titulo or 'Sin título' }}</a>
+          <span class="lector-lista-meta">{{ d.fuente }} · {{ d.estado.parrafo + 1 }} de {{ d.estado.total }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="card lector-vacio">
+      <div class="vacio">
+        <strong>Todavía no hay nada para leer</strong>
+        Pegá una dirección o una ruta arriba y el lector la convierte en párrafos.
+      </div>
+    </div>
+  {% endif %}
+{% endif %}
+{% endblock %}

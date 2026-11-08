@@ -23,6 +23,7 @@ Sin FastAPI y sin Jinja: este archivo se prueba solo, y por eso se prueba.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import re
@@ -50,6 +51,15 @@ MODELO = CARPETA_MODELO / "kokoro-v1.0.onnx"
 VOCES = CARPETA_MODELO / "voices-v1.0.bin"
 
 VOZ_POR_DEFECTO = "ef_dora"
+
+# El WAV de cada párrafo se guarda aquí, al lado del modelo y dentro de `data/`
+# (ignorado por git): es caché, no fuente. La app pasa su propia carpeta, sacada
+# de `config.datos`, para que otro equipo o un test no escriban en el repo.
+CACHE = CARPETA_MODELO / "cache"
+
+# Un WAV siempre lleva 44 bytes de cabecera. Un archivo más corto es una escritura
+# a medias: se trata como si no estuviera en vez de servir medio segundo mudo.
+MINIMO_WAV = 44
 
 # La velocidad de lectura se guarda como texto de dos decimales, nunca como
 # `float`: es la misma regla que el dinero (S4). Los límites se comparan en
@@ -390,6 +400,62 @@ def sintetizar(
     motor = motor if motor is not None else _cargar_motor()
     muestras, frecuencia = motor.create(limpio, voice=voz, speed=velocidad, lang="es")
     return _wav(muestras, frecuencia), int(frecuencia)
+
+
+def clave_audio(texto: str, voz: str, velocidad: str) -> str:
+    """El nombre del WAV: el hash de (texto, voz, velocidad).
+
+    La velocidad entra como texto, que es su forma canónica en este proyecto
+    (S4), y se normaliza antes de hashear: `"1.1"` y `"1.10"` son el mismo
+    número, suenan igual y comparten archivo. El texto se limpia igual que en
+    `sintetizar`, para que la clave sea la del texto que se lee de verdad.
+    """
+    exacta = _velocidad_texto(velocidad)
+    carga = json.dumps([(texto or "").strip(), voz, exacta], ensure_ascii=False)
+    return hashlib.sha256(carga.encode("utf-8")).hexdigest()
+
+
+def sintetizar_cacheado(
+    texto: str,
+    *,
+    voz: str = VOZ_POR_DEFECTO,
+    velocidad: str = VELOCIDAD_POR_DEFECTO,
+    motor=None,
+    carpeta: Path | None = None,
+) -> bytes:
+    """El WAV del texto, sintetizado sólo la primera vez.
+
+    La síntesis es lo caro (RTF ~5 en este equipo, o sea cinco segundos de CPU
+    por cada segundo de audio): el mismo párrafo, a la misma voz y la misma
+    velocidad, no se vuelve a sintetizar. El archivo se escribe con otro nombre
+    y se renombra, así una respuesta nunca sirve un WAV a medio escribir.
+
+    La velocidad entra como texto de dos decimales, igual que en el estado (S4),
+    y se normaliza antes de hashear y antes de pasarla al motor: una velocidad
+    fuera de rango o un `float` se rechazan con `ErrorLector`, no se recortan.
+
+    `carpeta` se inyecta para que la app y los tests elijan dónde va la caché;
+    por defecto es `CACHE`, al lado del modelo. Levanta lo mismo que
+    `sintetizar`: `ValueError` si no hay texto y `RuntimeError` si falta el
+    modelo, porque son fallos del programa y quien llama tiene que enterarse.
+    """
+    limpio = (texto or "").strip()
+    if not limpio:
+        raise ValueError("No hay texto para sintetizar")
+
+    destino = Path(carpeta) if carpeta is not None else CACHE
+    ruta = destino / f"{clave_audio(limpio, voz, velocidad)}.wav"
+    if ruta.is_file() and ruta.stat().st_size > MINIMO_WAV:
+        return ruta.read_bytes()
+
+    wav, _ = sintetizar(
+        limpio, voz=voz, velocidad=float(_velocidad_texto(velocidad)), motor=motor
+    )
+    destino.mkdir(parents=True, exist_ok=True)
+    temporal = ruta.with_name(ruta.name + ".tmp")
+    temporal.write_bytes(wav)
+    temporal.replace(ruta)
+    return wav
 
 
 # --- Cola y estado (S4) -------------------------------------------------------

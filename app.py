@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import calendar
 import sqlite3
+import urllib.parse
 from contextlib import contextmanager
 from datetime import date, datetime
 from decimal import Decimal
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 from fastapi import Body, FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -28,6 +29,7 @@ from core import router as rt
 from core.money import ErrorDinero, formatear, repartir_igual
 from modules.designer import service as dsp
 from modules.finance import service as fin
+from modules.reader import service as lectura
 from modules import registry
 
 RAIZ = Path(__file__).resolve().parent
@@ -1028,6 +1030,322 @@ def api_finance_deuda_borrar(cuerpo: dict = Body(...)):
         return {"id": ident}
 
     return _accion_finance(accion)
+
+
+# --- Lector -------------------------------------------------------------------
+#
+# S5: cero JavaScript. El reproductor es un `<audio>` nativo y los controles son
+# formularios que hacen POST y redirigen; no hay una línea de script.
+#
+# `guardar` no es idempotente (dos envíos del mismo formulario son dos
+# documentos), así que después de guardar se redirige: recargar el reproductor no
+# duplica nada. Un fallo de extracción no se guarda y se dice en la pantalla.
+
+# Las siete velocidades que ofrece la pantalla. El servicio acepta de "0.90" a
+# "1.20" con dos decimales: el desplegable no puede mandar otra cosa, y lo que
+# llegue por fuera lo sigue rechazando el servicio, no la plantilla.
+VELOCIDADES_LECTOR = ("0.90", "0.95", "1.00", "1.05", "1.10", "1.15", "1.20")
+
+# El WAV de cada párrafo se guarda aquí, con el hash de (texto, voz, velocidad)
+# como nombre. `data/` está ignorado por git. Sale de `config.datos` y no de una
+# ruta fija: así otro equipo —o un test— no escribe en el repo.
+CARPETA_AUDIO = config.datos / "models" / "kokoro" / "cache"
+
+
+def _modulo_lector():
+    """El módulo Lector, o None: el shell no lo conoce de antemano."""
+    return _modulo("lector")
+
+
+def _formulario(crudo: bytes) -> dict[str, str]:
+    """Los campos de un formulario HTML, sin dependencias nuevas.
+
+    El navegador manda `application/x-www-form-urlencoded`, que `urllib` ya sabe
+    leer. `request.form()` de Starlette pide `python-multipart`, que no está en
+    `requirements.txt`: leerlo acá evita que la pantalla dependa de algo que la
+    app no declara.
+    """
+    pares = urllib.parse.parse_qs(
+        crudo.decode("utf-8", errors="replace"), keep_blank_values=True
+    )
+    return {clave: valores[0] for clave, valores in pares.items()}
+
+
+def _entero(valor: object, que: str) -> int:
+    """Un número de la URL o del formulario, o un error en español.
+
+    `ErrorLector` es un `ValueError` de dominio: quien lo atrapa pinta el mensaje
+    en la pantalla y nunca deja escapar un 500.
+    """
+    try:
+        return int(str(valor).strip())
+    except (TypeError, ValueError):
+        raise lectura.ErrorLector(f"«{valor}» no es un número de {que}") from None
+
+
+def _datos_lector(documento_id: int | None = None) -> dict:
+    """Lo que pinta la pantalla: el documento en curso, su párrafo y la lista.
+
+    Todo lo deriva el servicio; acá sólo se recorta a lo que la plantilla pinta.
+    Levanta `lectura.ErrorLector` si el documento no existe: quien llama decide
+    si eso es la pantalla con el error o un 404.
+    """
+    datos = {
+        "documento": None,
+        "parrafo": None,
+        "velocidad": lectura.VELOCIDAD_POR_DEFECTO,
+        "velocidades": VELOCIDADES_LECTOR,
+        "documentos": [],
+        "error": "",
+        # Lo que el usuario escribió, para no perderlo si la extracción falla.
+        "origen": "",
+        "tipo": "url",
+    }
+    lector = _modulo_lector()
+    if lector is None:
+        return datos
+
+    consultas = lector.queries()
+    datos["documentos"] = [
+        {**documento, "estado": consultas["estado"](documento["id"])}
+        for documento in consultas["documentos"]()
+    ]
+    if documento_id is None:
+        return datos
+
+    documento = consultas["documento"](documento_id)
+    estado = consultas["estado"](documento_id)
+    parrafos = documento["parrafos"]
+    total = len(parrafos)
+    # El servicio ya recorta al avanzar; esto es por si un documento guardado
+    # antes tuviera un estado que no cabe en sus párrafos.
+    indice = min(max(estado["parrafo"], 0), max(total - 1, 0))
+    datos["documento"] = {
+        "id": documento["id"],
+        "titulo": documento["titulo"] or "Sin título",
+        "fuente": documento["fuente"],
+    }
+    datos["parrafo"] = {
+        "indice": indice,
+        "numero": indice + 1,
+        "total": total,
+        "texto": parrafos[indice] if parrafos else "",
+    }
+    datos["velocidad"] = estado["velocidad"]
+    return datos
+
+
+def _pantalla_lector(request: Request, datos: dict):
+    """La pantalla del Lector, con el estado que se haya podido derivar."""
+    return plantillas.TemplateResponse(
+        request, "lector.html", _contexto(request, activo="lector", datos=datos)
+    )
+
+
+def _lector_con_error(request: Request, error: str, documento_id: int | None = None):
+    """La pantalla con un error del servicio: un mensaje, nunca un 500.
+
+    Si el documento existe, se pinta igual y el error va arriba: el usuario ve
+    qué pasó sin perder el párrafo en el que estaba.
+    """
+    datos = _datos_lector()
+    if documento_id is not None:
+        try:
+            datos = _datos_lector(documento_id)
+        except lectura.ErrorLector:
+            pass  # el documento no existe: queda la pantalla con el formulario
+    datos["error"] = error
+    return _pantalla_lector(request, datos)
+
+
+def _extraer_lector(origen: str, tipo: str) -> dict:
+    """El texto de la fuente, según lo que el usuario dijo que era.
+
+    El tipo lo elige él y no se adivina por la extensión: una URL sin `.pdf` y un
+    PDF sin `.pdf` existen, y adivinar mal da un error que no explica nada. Un
+    tipo que no se conoce se dice, en vez de caer a URL en silencio.
+    """
+    if not origen:
+        raise lectura.ErrorLector(
+            "Falta la dirección o la ruta de lo que querés leer"
+        )
+    if tipo == "url":
+        return lectura.extraer_url(origen)
+    if tipo == "pdf":
+        return lectura.extraer_pdf(Path(origen))
+    if tipo == "nota":
+        return lectura.extraer_nota(Path(origen))
+    raise lectura.ErrorLector(
+        f"No sé leer «{tipo}»: elegí artículo web, PDF o nota del vault"
+    )
+
+
+@app.get("/modulo/lector", response_class=HTMLResponse)
+def vista_lector(request: Request, documento: str = ""):
+    """El formulario si no hay documento; el reproductor si lo hay.
+
+    `?documento=N` es el único estado de la pantalla: no se guarda en ninguna
+    parte, así que abrir dos documentos en dos pestañas no se pisa.
+    """
+    if _modulo_lector() is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+    if not documento.strip():
+        return _pantalla_lector(request, _datos_lector())
+    try:
+        datos = _datos_lector(_entero(documento, "documento"))
+    except lectura.ErrorLector as error:
+        return _lector_con_error(request, str(error))
+    return _pantalla_lector(request, datos)
+
+
+@app.post("/modulo/lector/guardar")
+async def guardar_lector(request: Request):
+    """Extrae la fuente, la guarda y redirige al reproductor.
+
+    Redirige porque `guardar` no es idempotente: dos envíos del mismo formulario
+    son dos documentos. Un fallo de extracción no se guarda y se dice en la
+    pantalla, sin redirigir a ningún reproductor.
+    """
+    if _modulo_lector() is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+
+    campos = _formulario(await request.body())
+    origen = campos.get("origen", "").strip()
+    tipo = campos.get("tipo", "url").strip() or "url"
+
+    try:
+        extraccion = _extraer_lector(origen, tipo)
+    except lectura.ErrorLector as error:
+        datos = _datos_lector()
+        datos.update({"error": str(error), "origen": origen, "tipo": tipo})
+        return _pantalla_lector(request, datos)
+
+    if extraccion["error"]:
+        datos = _datos_lector()
+        datos.update({"error": extraccion["error"], "origen": origen, "tipo": tipo})
+        return _pantalla_lector(request, datos)
+
+    resultado = _modulo_lector().commands()["guardar"](extraccion)
+    if not resultado.get("ok"):
+        datos = _datos_lector()
+        datos.update(
+            {
+                "error": resultado.get("error") or "No se pudo guardar el documento",
+                "origen": origen,
+                "tipo": tipo,
+            }
+        )
+        return _pantalla_lector(request, datos)
+    return RedirectResponse(
+        f"/modulo/lector?documento={resultado['id']}", status_code=303
+    )
+
+
+@app.post("/modulo/lector/avanzar")
+async def avanzar_lector(request: Request):
+    """Mueve el párrafo y vuelve al reproductor. En los bordes, no se mueve."""
+    if _modulo_lector() is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+
+    campos = _formulario(await request.body())
+    documento_id = None
+    try:
+        documento_id = _entero(campos.get("documento", ""), "documento")
+        delta = _entero(campos.get("delta", "1"), "salto")
+        resultado = _modulo_lector().commands()["avanzar"](documento_id, delta)
+    except lectura.ErrorLector as error:
+        return _lector_con_error(request, str(error), documento_id)
+
+    if not resultado.get("ok"):
+        return _lector_con_error(
+            request, resultado.get("error") or "No se pudo avanzar", documento_id
+        )
+    return RedirectResponse(
+        f"/modulo/lector?documento={documento_id}", status_code=303
+    )
+
+
+@app.post("/modulo/lector/velocidad")
+async def velocidad_lector(request: Request):
+    """Cambia la velocidad de lectura y vuelve al reproductor.
+
+    Una velocidad que el servicio no acepta es un mensaje en la pantalla: la
+    velocidad se rechaza, nunca se recorta en silencio.
+    """
+    if _modulo_lector() is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+
+    campos = _formulario(await request.body())
+    documento_id = None
+    try:
+        documento_id = _entero(campos.get("documento", ""), "documento")
+        resultado = _modulo_lector().commands()["velocidad"](
+            documento_id, campos.get("velocidad", "")
+        )
+    except lectura.ErrorLector as error:
+        return _lector_con_error(request, str(error), documento_id)
+
+    if not resultado.get("ok"):
+        return _lector_con_error(
+            request, resultado.get("error") or "No se pudo cambiar la velocidad",
+            documento_id,
+        )
+    return RedirectResponse(
+        f"/modulo/lector?documento={documento_id}", status_code=303
+    )
+
+
+@app.get("/api/lector/audio")
+def audio_lector(documento: str = "", parrafo: str = ""):
+    """El WAV del párrafo, sintetizado la primera vez y guardado en disco.
+
+    Sin JavaScript, el `<audio>` pide esto directamente. La síntesis es lenta
+    (RTF ~5 en este equipo), así que el WAV se cachea por hash de (texto, voz,
+    velocidad): el mismo párrafo no se sintetiza dos veces.
+
+    `no-store` porque la URL no lleva la velocidad: si se cambia la velocidad y
+    el navegador sirviera su copia, se oiría la anterior.
+    """
+    if _modulo_lector() is None:
+        return JSONResponse(
+            status_code=404, content={"error": "módulo no disponible"}
+        )
+
+    consultas = _modulo_lector().queries()
+    try:
+        documento_id = _entero(documento, "documento")
+        indice = _entero(parrafo, "párrafo")
+        datos = consultas["documento"](documento_id)
+        estado = consultas["estado"](documento_id)
+    except lectura.ErrorLector as error:
+        return JSONResponse(status_code=404, content={"error": str(error)})
+
+    parrafos = datos["parrafos"]
+    if not 0 <= indice < len(parrafos):
+        return JSONResponse(
+            status_code=404,
+            content={"error": f"El documento no tiene un párrafo {indice + 1}"},
+        )
+
+    try:
+        wav = lectura.sintetizar_cacheado(
+            parrafos[indice], velocidad=estado["velocidad"], carpeta=CARPETA_AUDIO
+        )
+    except (RuntimeError, ValueError) as error:
+        # Falta el modelo o no hay texto: se dice, no se devuelve un WAV vacío.
+        return JSONResponse(status_code=503, content={"error": str(error)})
+
+    return Response(
+        content=wav, media_type="audio/wav", headers={"Cache-Control": "no-store"}
+    )
 
 
 @app.get("/api/bandeja")

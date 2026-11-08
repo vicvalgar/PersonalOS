@@ -1246,3 +1246,123 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   .portada { grid-template-columns: minmax(0, 1fr); }
   .pesos li { grid-template-columns: 120px minmax(0, 1fr) 56px; }
 }
+
+/* --- Lector: leer en voz alta sin JavaScript ----------------------------------
+   S5: la pantalla es HTML y CSS. El reproductor es un `<audio>` nativo y los
+   controles son formularios que hacen POST y redirigen; no hay una línea de
+   script. Reutiliza .card, .formulario, .btn, .vacio, .etiqueta, .persona y
+   .meta; lo propio es el texto del párrafo, la espera, la fila de controles y la
+   lista de documentos guardados.
+
+   El párrafo va en --text-md con medida corta: es lo único que se lee de corrido
+   en la app, y una línea de 880 px cansa. No se añade ningún color: el acento es
+   el del sistema y el resto es texto y separador. */
+
+.lector-error { margin-bottom: var(--space-6); }
+
+.lector-lectura { padding: var(--space-6); }
+.lector-texto {
+  margin: 0;
+  max-width: 62ch;
+  font-size: var(--text-md);
+  line-height: 1.65;
+}
+
+/* El contador en mono y tabular: «3 de 12» no baila al cambiar de párrafo. */
+.lector-contador {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.lector-audio {
+  margin-top: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+}
+.lector-audio audio { width: 100%; display: block; }
+
+/* La espera se dice antes de que ocurra: el primer párrafo tarda y un
+   reproductor mudo sin explicación parece roto. */
+.lector-espera {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* Los controles: dos formularios de avance y uno de velocidad. Se alinean por
+   abajo para que los botones y el desplegable compartan la línea de base. */
+.lector-controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.lector-controles form { margin: 0; }
+
+.lector-velocidad { display: flex; align-items: flex-end; gap: var(--space-2); }
+.lector-velocidad label {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.lector-velocidad select {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  background: var(--bg-base);
+  border: 1px solid var(--text-secondary);
+  border-radius: var(--radius-control);
+}
+
+/* La ayuda del tipo de fuente: dice qué se espera en el campo sin una segunda
+   pantalla ni un texto de error después del envío. */
+.lector-tipos .ayuda {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.lector-tipo-ayuda { color: var(--text-tertiary); }
+
+.lector-vacio { margin-top: var(--space-6); }
+
+/* Los documentos guardados: el título es la puerta para retomar donde quedaste
+   (S4), y el estado va al lado en mono. */
+.lector-lista { list-style: none; margin: 0; padding: 0; }
+.lector-lista li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-raised);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+}
+.lector-lista li + li { margin-top: var(--space-2); }
+.lector-lista a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+.lector-lista a:hover { text-decoration: underline; }
+.lector-lista-meta {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .lector-controles { flex-direction: column; align-items: stretch; }
+  .lector-controles .btn { width: 100%; }
+  .lector-velocidad { flex-direction: column; align-items: stretch; }
+}
