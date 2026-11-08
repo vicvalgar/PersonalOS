@@ -747,7 +747,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
               visibility var(--dur-fast) var(--ease-spring);
   pointer-events: none;
 }
+/* `:focus` además de `:focus-visible`: en táctil no hay hover y `:focus-visible`
+   no se dispara con un toque, así que el tooltip quedaría inalcanzable con el dedo.
+   El anillo de foco sigue siendo sólo de `:focus-visible`. */
 .franja-hora:hover .franja-tooltip,
+.franja-hora:focus .franja-tooltip,
 .franja-hora:focus-visible .franja-tooltip { opacity: 1; visibility: visible; }
 .franja-hora:first-child .franja-tooltip { left: 0; transform: none; }
 .franja-hora:last-child .franja-tooltip { left: auto; right: 0; transform: none; }
@@ -781,6 +785,15 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   .rejilla-dias { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .completo-cabeza { grid-template-columns: minmax(0, 1fr); }
   .datos-dia { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* La franja de 24 horas no cabe en un móvil: a 360 px cada hora quedaría en 9 px,
+   imposible de apuntar. En vez de perder horas, se desplaza en horizontal con un
+   ancho mínimo por hora. El SVG y la rejilla de celdas comparten contenedor, así
+   que escalan juntos y la curva sigue alineada con sus horas. */
+@media (max-width: 700px) {
+  .franja { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .franja-grafico { min-width: 600px; }
 }
 
 /* --- Cartera: composición por peso -------------------------------------------
