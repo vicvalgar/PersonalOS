@@ -103,6 +103,23 @@ El terciario estaba en `0.34` (2,38:1) y no se leía. Para que llegue a AA tendr
 que igualarse al secundario, así que el secundario subió a `0.66` y la jerarquía
 se mantiene. Los tres valores están calculados, no elegidos a ojo.
 
+### Cielo
+
+Fuente: `ui/static/tokens.css`. Es la única excepción al «un solo acento», y está
+acotada: son **trazos de dibujo** de las escenas del clima, nunca texto, nunca
+relleno detrás de texto. El sol y la lluvia tienen que leerse de un vistazo, y
+para eso hace falta color; los semánticos no sirven porque son de estado.
+
+| Token | Claro | Oscuro | Uso |
+| --- | --- | --- | --- |
+| `--cielo-sol` | `#E8A317` | `#F5C044` | Disco y rayos del sol |
+| `--cielo-lluvia` | `#2E7CC4` | `#5FA8E8` | Gotas y rayas de lluvia |
+| `--cielo-nieve` | `#7FA8C9` | `#A6C9E4` | Copos de nieve y granizo |
+
+Las nubes se quedan en `--text-primary`: el color es el acento del dibujo, no su
+relleno. Sin degradados y sin brillo, para no caer en lo que la lista «Qué
+evitar» prohíbe.
+
 ### Personas
 
 Un color por persona en los gastos compartidos. Se usa en el punto del avatar y

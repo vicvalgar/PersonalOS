@@ -5,8 +5,10 @@
 {% if datos and datos.dias %}
 {#- Dirección 03, «Tarjetas por día» (design/clima/): hoy en una tarjeta ancha
     con su escena y los seis días siguientes en tarjetas, cada una con la suya.
-    Las escenas son trazo fino sin relleno: --text-primary para el dibujo y
-    --accent sólo para el sol y las gotas. Sin imágenes ni fuentes externas. -#}
+    Las escenas son trazo fino sin relleno: --text-primary para las nubes y
+    demás formas, y la paleta del cielo sólo como acento del dibujo —--cielo-sol
+    en el sol, --cielo-lluvia en las gotas, --cielo-nieve en los copos—. Sin
+    imágenes, sin fuentes externas, sin rellenos ni brillos. -#}
 {% set MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] %}
 {% set MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
                        'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'] %}
@@ -36,8 +38,8 @@
 {% else %}{% set tipo = 'nublado' %}{% endif %}
 <svg viewBox="0 0 96 72" fill="none" stroke="var(--text-primary)" stroke-width="2.2" stroke-linecap="round"{% if anunciada %} role="img" aria-label="{{ descripcion }}"{% else %} aria-hidden="true"{% endif %}>
   {%- if tipo == 'sol' %}
-  <circle cx="48" cy="34" r="13" stroke="var(--accent)"/>
-  <g stroke="var(--accent)">
+  <circle cx="48" cy="34" r="13" stroke="var(--cielo-sol)"/>
+  <g stroke="var(--cielo-sol)">
     <line x1="48" y1="10" x2="48" y2="16"/>
     <line x1="48" y1="52" x2="48" y2="58"/>
     <line x1="24" y1="34" x2="30" y2="34"/>
@@ -48,7 +50,7 @@
     <line x1="61" y1="21" x2="65" y2="17"/>
   </g>
   {%- elif tipo == 'sol-nubes' %}
-  <circle cx="34" cy="26" r="11" stroke="var(--accent)"/>
+  <circle cx="34" cy="26" r="11" stroke="var(--cielo-sol)"/>
   <path d="{{ NUBE }}" transform="translate(14 4)"/>
   {%- elif tipo == 'nublado' %}
   <path d="{{ NUBE }}" transform="translate(14 4)"/>
@@ -61,25 +63,27 @@
   </g>
   {%- elif tipo == 'nieve' %}
   <path d="{{ NUBE }}" transform="translate(14 4)"/>
-  <circle cx="36" cy="61" r="2"/>
-  <circle cx="48" cy="67" r="2"/>
-  <circle cx="60" cy="61" r="2"/>
+  <g stroke="var(--cielo-nieve)">
+    <circle cx="36" cy="61" r="2"/>
+    <circle cx="48" cy="67" r="2"/>
+    <circle cx="60" cy="61" r="2"/>
+  </g>
   {%- elif tipo == 'llovizna' %}
   <path d="{{ NUBE }}" transform="translate(14 4)"/>
-  <g stroke="var(--accent)">
+  <g stroke="var(--cielo-lluvia)">
     <line x1="38" y1="58" x2="36" y2="65"/>
     <line x1="56" y1="58" x2="54" y2="65"/>
   </g>
   {%- elif tipo == 'lluvia' %}
   <path d="{{ NUBE }}" transform="translate(14 4)"/>
-  <g stroke="var(--accent)">
+  <g stroke="var(--cielo-lluvia)">
     <line x1="34" y1="58" x2="31" y2="68"/>
     <line x1="48" y1="58" x2="45" y2="68"/>
     <line x1="62" y1="58" x2="59" y2="68"/>
   </g>
   {%- elif tipo == 'lluvia-fuerte' %}
   <path d="{{ NUBE }}" transform="translate(14 4)"/>
-  <g stroke="var(--accent)">
+  <g stroke="var(--cielo-lluvia)">
     <line x1="28" y1="57" x2="24" y2="70"/>
     <line x1="40" y1="57" x2="36" y2="70"/>
     <line x1="52" y1="57" x2="48" y2="70"/>
@@ -88,7 +92,7 @@
   </g>
   {%- else %}
   <path d="{{ NUBE }}" transform="translate(14 4)"/>
-  <g stroke="var(--accent)">
+  <g stroke="var(--cielo-lluvia)">
     <line x1="28" y1="57" x2="24" y2="70"/>
     <line x1="40" y1="57" x2="36" y2="70"/>
     <line x1="52" y1="57" x2="48" y2="70"/>

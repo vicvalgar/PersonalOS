@@ -100,6 +100,13 @@ def _grados(hoy: str) -> str:
     return encontrado.group(1)
 
 
+def _escena(trozo: str) -> str:
+    """El SVG de la escena de un trozo de HTML."""
+    encontrado = re.search(r"<svg.*?</svg>", trozo, re.S)
+    assert encontrado, "el trozo no tiene escena"
+    return encontrado.group(0)
+
+
 # --- Hoy: la tarjeta ancha ---------------------------------------------------
 
 
@@ -153,6 +160,24 @@ def test_las_escenas_de_las_tarjetas_son_decorativas(cliente):
 
     assert rejilla.count('aria-hidden="true"') == 6
     assert 'role="img"' not in rejilla, "el nombre del día y la condición ya lo dicen"
+
+
+def test_solo_el_sol_y_la_lluvia_llevan_color_y_la_nube_sigue_en_tinta(cliente):
+    _sembrar()
+
+    html = _pagina(cliente)
+    sol = _escena(_hoy(html))
+    lluvia = _escena(_tarjetas(_rejilla(html))[1])
+
+    assert 'stroke="var(--cielo-sol)"' in sol, "el sol se pinta con el amarillo del cielo"
+    assert "--accent" not in sol, "el acento de la interfaz no es color de dibujo"
+    assert 'stroke="var(--cielo-lluvia)"' in lluvia, "la lluvia se pinta con el azul del cielo"
+    assert "--accent" not in lluvia, "el acento de la interfaz no es color de dibujo"
+    assert 'stroke="var(--text-primary)"' in lluvia, "la escena sigue siendo trazo de tinta"
+    nube = re.search(r'<path d="M20 50[^"]*"[^>]*>', lluvia)
+    assert nube, "el día de lluvia no tiene nube"
+    assert "stroke" not in nube.group(0), "la nube hereda la tinta: el color es el acento, no el relleno"
+    assert "--cielo-sol" not in lluvia, "un día de lluvia no lleva sol"
 
 
 def test_la_lluvia_solo_se_ve_cuando_es_mayor_que_cero(cliente):

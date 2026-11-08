@@ -43,6 +43,13 @@
   --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
   --shadow-md: 0 4px 16px rgba(0,0,0,0.08);
 
+  /* Paleta de cielo: el color de las escenas del clima. No es acento ni estado:
+     es trazo de dibujo, y por eso vive aparte. Las nubes se quedan en
+     --text-primary para que el color sea el acento del dibujo, no su relleno. */
+  --cielo-sol: #E8A317;
+  --cielo-lluvia: #2E7CC4;
+  --cielo-nieve: #7FA8C9;
+
   --dur-fast: 200ms; --dur-base: 300ms;
   --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -61,6 +68,10 @@ html[data-theme="dark"] {
   --persona-2: #AB7B00;
   --persona-3: #BF6699;
   --persona-4: #41946D;
+  /* Los mismos tres del cielo, aclarados para que se lean sobre negro. */
+  --cielo-sol: #F5C044;
+  --cielo-lluvia: #5FA8E8;
+  --cielo-nieve: #A6C9E4;
   --shadow-sm: 0 1px 2px rgba(0,0,0,0.40);
   --shadow-md: 0 4px 16px rgba(0,0,0,0.55);
 }
@@ -80,6 +91,9 @@ html[data-theme="dark"] {
     --persona-2: #AB7B00;
     --persona-3: #BF6699;
     --persona-4: #41946D;
+    --cielo-sol: #F5C044;
+    --cielo-lluvia: #5FA8E8;
+    --cielo-nieve: #A6C9E4;
     --shadow-sm: 0 1px 2px rgba(0,0,0,0.40);
     --shadow-md: 0 4px 16px rgba(0,0,0,0.55);
   }
