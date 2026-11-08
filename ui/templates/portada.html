@@ -77,7 +77,9 @@
       {% if hoy %}
         <div class="clima-cabeza">
           <div>
-            <p class="etiqueta">{% if datos.clima.lugar %}{{ datos.clima.lugar }} · {% endif %}Hoy, {{ hoy.dia_semana }} {{ fecha_corta(hoy.fecha) }}</p>
+            {#- La portada no sale a la red: si la caché es vieja, se dice de
+                cuándo es en vez de llamarla «hoy». -#}
+            <p class="etiqueta">{% if datos.clima.lugar %}{{ datos.clima.lugar }} · {% endif %}{% if datos.clima.desactualizado %}Previsión del {{ fecha_corta(hoy.fecha) }}{% else %}Hoy, {{ hoy.dia_semana }} {{ fecha_corta(hoy.fecha) }}{% endif %}</p>
             {#- La cifra grande es el máximo del día: es el dato que hay. La
                 temperatura de ahora no la da la previsión diaria. -#}
             <p class="grados">{{ hoy.t_max|round|int }}<span class="unidad">°</span></p>
@@ -160,6 +162,10 @@
         {% if datos.cartera.valorado_el %}
           <p class="pie">Valorado el {{ fecha_corta(datos.cartera.valorado_el) }}</p>
         {% endif %}
+        {%- if datos.cartera.tipos_viejos %}
+          {#- El total es real, pero convertido con el cambio de otro día. -#}
+          <p class="pie">Tipos del BCE del {{ fecha_corta(datos.cartera.tipos_el) }}</p>
+        {%- endif %}
       {% else %}
         <div class="vacio">
           <strong>Sin posiciones valoradas</strong>

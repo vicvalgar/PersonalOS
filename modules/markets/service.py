@@ -21,7 +21,7 @@ from __future__ import annotations
 import difflib
 import sqlite3
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_FLOOR, ROUND_HALF_EVEN, localcontext
 
 from .precios import a_eur
@@ -470,6 +470,15 @@ TABLAS_PRECIOS = [
         actualizado  TEXT NOT NULL
     );
     """,
+    # Los tipos del BCE se guardan para que abrir una pantalla no dependa de que
+    # el BCE conteste. El BCE publica una vez al día: guardarlos no inventa nada.
+    """
+    CREATE TABLE IF NOT EXISTS markets_tipo_cambio (
+        moneda      TEXT PRIMARY KEY,
+        unidades    TEXT NOT NULL,
+        obtenido_en TEXT NOT NULL
+    );
+    """,
 ]
 
 TABLAS.extend(TABLAS_PRECIOS)
@@ -485,6 +494,34 @@ def mapear(conn: sqlite3.Connection, instrumento: str, ticker: str,
         "VALUES (?,?,?,?) ON CONFLICT(instrumento) DO UPDATE SET "
         "ticker=excluded.ticker, clase=excluded.clase, moneda=excluded.moneda",
         (instrumento, ticker.strip(), clase, moneda),
+    )
+
+
+def leer_tipos(conn: sqlite3.Connection) -> tuple[dict[str, Decimal], datetime | None]:
+    """Los tipos de cambio guardados y cuándo se obtuvieron.
+
+    Devuelve `({}, None)` si nunca se guardaron. Quien sume decide qué hacer con
+    un diccionario vacío: nunca se asume 1:1 (ver `a_eur`).
+    """
+    filas = conn.execute(
+        "SELECT moneda, unidades, obtenido_en FROM markets_tipo_cambio"
+    ).fetchall()
+    if not filas:
+        return {}, None
+    tipos = {fila["moneda"]: Decimal(fila["unidades"]) for fila in filas}
+    return tipos, datetime.fromisoformat(filas[0]["obtenido_en"])
+
+
+def guardar_tipos(conn: sqlite3.Connection, tipos: dict[str, Decimal]) -> None:
+    """Reemplaza los tipos guardados por los que acaban de llegar del BCE."""
+    if not tipos:
+        return
+    ahora = datetime.now(timezone.utc).isoformat()
+    conn.executemany(
+        "INSERT INTO markets_tipo_cambio (moneda, unidades, obtenido_en) "
+        "VALUES (?,?,?) ON CONFLICT(moneda) DO UPDATE SET "
+        "unidades=excluded.unidades, obtenido_en=excluded.obtenido_en",
+        [(moneda, str(unidades), ahora) for moneda, unidades in tipos.items()],
     )
 
 

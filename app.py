@@ -139,17 +139,25 @@ def _portada_clima() -> dict:
     segunda previsión ni la pide a otro sitio. Sin caché y sin red, el módulo
     devuelve `dias` vacío y su motivo, y la portada enseña su estado vacío con
     ese motivo.
+
+    Se pide con `refrescar=False`: la portada es la pantalla que se abre todos
+    los días y no puede quedarse esperando a Open-Meteo. Sirve la caché aunque
+    esté vieja, y `desactualizado` viaja para que la plantilla diga de cuándo es
+    en vez de llamarla «hoy».
     """
     clima = _modulo("clima")
     if clima is None:
-        return {"lugar": "", "hoy": None, "proximos": [], "error": ""}
-    datos = clima.queries()["prevision"]() or {}
+        return {"lugar": "", "hoy": None, "proximos": [], "error": "",
+                "desactualizado": False, "obtenido_el": ""}
+    datos = clima.queries()["prevision"](refrescar=False) or {}
     dias = datos.get("dias") or []
     return {
         "lugar": datos.get("lugar") or "",
         "hoy": dias[0] if dias else None,
         "proximos": dias[1:5],
         "error": datos.get("error") or "",
+        "desactualizado": bool(datos.get("desactualizado")),
+        "obtenido_el": (datos.get("obtenido_en") or "")[:10],
     }
 
 
@@ -193,10 +201,14 @@ def _portada_cartera() -> dict:
     cartera = _modulo("cartera")
     if cartera is None:
         return {"total": "", "valorado": "", "posiciones": 0, "con_ticker": 0,
-                "filas": [], "cambio": None, "valorado_el": ""}
+                "filas": [], "cambio": None, "valorado_el": "", "tipos_el": ""}
 
     consultas = cartera.queries()
-    datos = consultas["cartera"]()
+    # `refrescar=False`: la portada no sale a la red. Los tipos del BCE se leen
+    # guardados, y `tipos_el` dice de cuándo son para no presentar una conversión
+    # vieja como si fuera de hoy.
+    datos = consultas["cartera"](refrescar=False)
+    tipos_el = datos.get("tipos_el") or ""
     mapeos = consultas["mapeos"]()
     serie = consultas["historial"]()
     posiciones = datos.get("posiciones") or []
@@ -211,6 +223,10 @@ def _portada_cartera() -> dict:
         "filas": (reparto.get("filas") or [])[:3],
         "cambio": _cambio_del_dia(serie),
         "valorado_el": serie[-1]["fecha"] if serie else "",
+        # De cuándo son los tipos con los que se convirtió a euros. Si no son de
+        # hoy, la plantilla lo dice: el total es real, pero con cambio de ayer.
+        "tipos_el": tipos_el,
+        "tipos_viejos": bool(datos.get("tipos_viejos")),
     }
 
 

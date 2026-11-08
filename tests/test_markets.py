@@ -377,3 +377,65 @@ def test_el_modulo_devuelve_la_cartera(conn):
     assert len(c["posiciones"]) == 1
     assert c["posiciones"][0]["coste"] == "1000.00"
     assert c["coste_total"] == "1000.00"
+
+
+# --- Tipos del BCE: guardados, para no depender de la red --------------------
+
+def test_los_tipos_del_bce_se_guardan_al_consultarlos(conn, monkeypatch):
+    """Una consulta con red deja los tipos guardados para la próxima vez."""
+    from modules.markets import module as mod
+
+    monkeypatch.setattr(mod.fuente, "tipos_ecb",
+                        lambda transporte=None, timeout=4.0: {
+                            "EUR": Decimal("1"), "USD": Decimal("1.10")})
+    Cartera(lambda: nullcontext(conn)).queries()["cartera"]()
+
+    tipos, obtenido = s.leer_tipos(conn)
+    assert tipos == {"EUR": Decimal("1"), "USD": Decimal("1.10")}
+    assert obtenido is not None
+
+
+def test_sin_red_la_cartera_se_valora_con_los_tipos_guardados(conn, monkeypatch):
+    """Guardados los tipos, el total no depende de que el BCE conteste."""
+    from modules.markets import module as mod
+
+    s.guardar_tipos(conn, {"EUR": Decimal("1"), "USD": Decimal("1.10")})
+    monkeypatch.setattr(mod.fuente, "tipos_ecb",
+                        lambda transporte=None, timeout=4.0: {})
+    m = Cartera(lambda: nullcontext(conn))
+    m.commands()["registrar"]({
+        "fecha": "2026-01-10", "instrumento": "Acción USA", "clase": "accion",
+        "tipo": "compra", "cantidad": "1", "precio": "100", "moneda": "USD",
+    })
+    s.mapear(conn, "Acción USA", "AAPL", moneda="USD")
+    s.guardar_precio(conn, "Acción USA", Decimal("110"))
+
+    datos = m.queries()["cartera"]()
+    assert datos["valor_total_texto"] == "100.00", "110 USD a 1,10 por euro"
+    assert datos["tipos_el"], "la pantalla tiene que poder decir de cuándo son"
+
+
+def test_unos_tipos_viejos_se_usan_y_se_fechán(conn, monkeypatch):
+    """Sin red y con tipos de enero, se convierte y se dice la fecha."""
+    from modules.markets import module as mod
+
+    s.guardar_tipos(conn, {"EUR": Decimal("1"), "USD": Decimal("1.10")})
+    conn.execute("UPDATE markets_tipo_cambio SET obtenido_en = ?",
+                 ("2026-01-01T00:00:00+00:00",))
+    monkeypatch.setattr(mod.fuente, "tipos_ecb",
+                        lambda transporte=None, timeout=4.0: {})
+
+    datos = Cartera(lambda: nullcontext(conn)).queries()["cartera"]()
+    assert datos["tipos_el"] == "2026-01-01"
+    assert datos["tipos_viejos"] is True
+
+
+def test_la_portada_no_refresca_los_tipos(conn, monkeypatch):
+    """`refrescar=False` no sale a la red aunque no haya nada guardado."""
+    from modules.markets import module as mod
+
+    salidas = []
+    monkeypatch.setattr(mod.fuente, "tipos_ecb",
+                        lambda transporte=None, timeout=4.0: salidas.append(1) or {})
+    Cartera(lambda: nullcontext(conn)).queries()["cartera"](refrescar=False)
+    assert salidas == []

@@ -53,11 +53,15 @@
           <span class="composicion-valor">{{ f.valor_eur }} EUR</span>
         </div>
       {% endfor %}
-      {% if datos.historial or comp.sin_precio or comp.sin_divisa %}
+      {% if datos.historial or comp.sin_precio or comp.sin_divisa or datos.tipos_viejos %}
         <p class="composicion-pie">
           {% if datos.historial %}
             <span>Valorado el {{ datos.historial[-1].fecha }}</span>
           {% endif %}
+          {%- if datos.tipos_viejos %}
+            {#- El total es real, pero convertido con el cambio de otro día. -#}
+            <span>Tipos del BCE del {{ datos.tipos_el }}</span>
+          {%- endif %}
           {% if comp.sin_precio %}
             <span>{{ comp.sin_precio|join(', ') }}: sin precio, fuera del reparto</span>
           {% endif %}

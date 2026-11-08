@@ -83,3 +83,14 @@ en `.cara-prob` y `.completo-lluvia` de la pantalla del clima, con 4,38:1 sobre 
 2,54:1 en tema oscuro: falla AA, y contradice la regla del propio sistema («el cielo es
 trazo, nunca texto»). El texto pasó a `--text-secondary`; el azul se queda en las gotas y
 las barras.
+
+**L9** (deuda declarada en L8, cerrada con autorización del usuario: «sigue con lo que
+propones»): la portada ya no sale a la red. `GET /` llamaba a `tipos_ecb()` y a
+`prevision()` sin transporte, así que con la red colgada podía esperar hasta ~20 s antes de
+degradar. Ahora los tipos del BCE se guardan en `markets_tipo_cambio` (TTL 24 h) y las dos
+queries aceptan `refrescar=False`: la portada lee lo guardado y no consulta. Medido con la
+red colgada y la caché vacía: **7 ms**. Lo que se sirve viejo se dice —«Previsión del 6
+nov» en vez de «Hoy», «Tipos del BCE del 1 ene» junto al total— en vez de presentarlo como
+de hoy. Los plazos de red bajan a 4 s (eran 10 s y 20 s). Las pantallas de módulo conservan
+su contrato: refrescan, y una caché vieja sin red sigue siendo estado vacío con motivo.
+533 tests en verde (10 nuevos); comprobado contra el servidor real.

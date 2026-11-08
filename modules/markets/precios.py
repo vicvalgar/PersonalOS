@@ -132,11 +132,15 @@ def hoy() -> str:
 ECB = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
 
 
-def tipos_ecb(transporte: Transporte | None = None, timeout: float = 20.0) -> dict[str, Decimal]:
+def tipos_ecb(transporte: Transporte | None = None, timeout: float = 4.0) -> dict[str, Decimal]:
     """Tipos de cambio del BCE: unidades de cada divisa por un euro.
 
     Es la fuente oficial y no necesita clave. Si falla, se devuelve un diccionario
     vacío y quien sume tiene que decidir qué hacer: nunca se asume 1:1.
+
+    El plazo por defecto es corto a propósito: esto se pide al abrir una pantalla,
+    y una red colgada no puede dejar la página esperando. Los tipos se guardan
+    (`service.leer_tipos`), así que el camino normal no sale a la red.
     """
     import re
 

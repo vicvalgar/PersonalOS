@@ -46,7 +46,7 @@ class Clima(ModuloBase):
         # Un `commands` vacío es válido; uno inventado no.
         return {}
 
-    def prevision(self, buscador=service.obtener_remoto) -> dict:
+    def prevision(self, buscador=service.obtener_remoto, *, refrescar: bool = True) -> dict:
         """La previsión de siete días que consume la plantilla.
 
         Cada día es un `service.Dia` con los campos de siempre (`fecha`,
@@ -72,7 +72,11 @@ class Clima(ModuloBase):
         pantalla distinga «no consta» de «cero UV» o «sin rachas». Una caché
         anterior a estos campos se lee igual y los deja todos en `None`.
 
+        `refrescar=False` no sale a la red: sirve la caché aunque esté vieja y lo
+        marca con `desactualizado`. La portada lo usa para no bloquearse esperando
+        a Open-Meteo; la pantalla del clima refresca.
+
         El proveedor entrega un gestor de contexto: el módulo no cierra nada.
         """
         with self._conn_provider() as conn:
-            return service.previsión(conn, buscador=buscador)
+            return service.previsión(conn, buscador=buscador, refrescar=refrescar)

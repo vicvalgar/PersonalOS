@@ -230,22 +230,41 @@ def _url(lat: float, lon: float) -> str:
     return f"{API}?{urllib.parse.urlencode(params)}"
 
 
-def obtener_remoto(lat: float = LATITUD, lon: float = LONGITUD, timeout: float = 10.0) -> dict:
+def obtener_remoto(lat: float = LATITUD, lon: float = LONGITUD, timeout: float = 4.0) -> dict:
+    """La previsión desde Open-Meteo.
+
+    El plazo es corto a propósito: esto se pide al abrir una pantalla, y una red
+    colgada no puede dejar la página esperando. La caché de 3 h hace que el
+    camino normal no salga a la red.
+    """
     req = urllib.request.Request(_url(lat, lon), headers={"User-Agent": "VictorIA/0.1"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode())
 
 
-def leer_cache(conn: sqlite3.Connection, clave: str) -> dict | None:
+def leer_cache_crudo(conn: sqlite3.Connection, clave: str) -> tuple[dict, datetime] | None:
+    """La caché tal como está, sin mirar la edad.
+
+    Devuelve el payload y cuándo se obtuvo. Quien la use decide si sirve: una
+    previsión vieja es un dato con fecha, no una previsión de hoy.
+    """
     fila = conn.execute(
         "SELECT obtenido_en, payload FROM weather_cache WHERE celda = ?", (clave,)
     ).fetchone()
     if not fila:
         return None
-    obtenido = datetime.fromisoformat(fila["obtenido_en"])
+    return json.loads(fila["payload"]), datetime.fromisoformat(fila["obtenido_en"])
+
+
+def leer_cache(conn: sqlite3.Connection, clave: str) -> dict | None:
+    """La caché, sólo si está fresca."""
+    guardado = leer_cache_crudo(conn, clave)
+    if guardado is None:
+        return None
+    payload, obtenido = guardado
     if datetime.now(timezone.utc) - obtenido > TTL:
         return None
-    return json.loads(fila["payload"])
+    return payload
 
 
 def guardar_cache(conn: sqlite3.Connection, clave: str, payload: dict) -> None:
@@ -300,24 +319,51 @@ def previsión(
     buscador=obtener_remoto,
     lat: float = LATITUD,
     lon: float = LONGITUD,
+    refrescar: bool = True,
 ) -> dict:
     """Devuelve la previsión, usando caché si está fresca.
 
     `buscador` se inyecta para poder probar sin red.
+
+    `refrescar=False` no sale a la red: sirve la caché aunque esté vieja, y lo
+    dice con `desactualizado`. Es lo que usa la portada, que se abre todos los
+    días y no puede quedarse esperando a un servidor que quizá no conteste. Sin
+    caché y sin permiso de salir a la red devuelve el estado vacío con su motivo:
+    no se inventa una previsión.
+
+    Con `refrescar=True` el contrato es el de siempre: caché fresca o consulta,
+    y si la consulta falla, el estado vacío con el motivo. Una previsión vieja no
+    se hace pasar por fresca en la pantalla que sí puede refrescar.
+
+    `obtenido_en` viaja siempre que haya caché, para que la pantalla pueda decir
+    de cuándo es lo que enseña.
     """
     clave = celda(lat, lon)
-    cacheado = leer_cache(conn, clave)
-    if cacheado is not None:
-        return {"lugar": NOMBRE_LUGAR, "celda": clave, "desde_cache": True,
-                "dias": interpretar(cacheado)}
+    guardado = leer_cache_crudo(conn, clave)
+    if guardado is not None:
+        payload, obtenido = guardado
+        fresco = datetime.now(timezone.utc) - obtenido <= TTL
+        if fresco or not refrescar:
+            return {"lugar": NOMBRE_LUGAR, "celda": clave, "desde_cache": True,
+                    "desactualizado": not fresco,
+                    "obtenido_en": obtenido.isoformat(),
+                    "dias": interpretar(payload)}
+
+    if not refrescar:
+        return {"lugar": NOMBRE_LUGAR, "celda": clave, "desde_cache": False,
+                "desactualizado": False, "obtenido_en": "",
+                "error": "Sin previsión guardada", "dias": []}
 
     try:
         payload = buscador(lat, lon)
     except Exception as exc:  # noqa: BLE001 - sin red, se dice y se sigue
         return {"lugar": NOMBRE_LUGAR, "celda": clave, "desde_cache": False,
+                "desactualizado": False, "obtenido_en": "",
                 "error": f"No se pudo consultar el tiempo: {type(exc).__name__}",
                 "dias": []}
 
     guardar_cache(conn, clave, payload)
     return {"lugar": NOMBRE_LUGAR, "celda": clave, "desde_cache": False,
+            "desactualizado": False,
+            "obtenido_en": datetime.now(timezone.utc).isoformat(),
             "dias": interpretar(payload)}

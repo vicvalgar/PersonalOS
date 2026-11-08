@@ -519,3 +519,29 @@ El módulo sólo pedía agregados diarios. Se amplió la petición a Open-Meteo 
 **Pendiente**
 
 - En táctil el tooltip depende de `:focus`; funciona, pero no hay hover. Un tooltip que siga al dedo necesitaría JavaScript.
+
+---
+
+## 2026-11-08 · La portada no espera a la red
+
+**Qué se hizo**
+
+- La portada dejó de salir a internet. Medido con la red colgada y la caché vacía: **7 ms** (antes podía llegar a ~20 s).
+- Los tipos del BCE se guardan en `markets_tipo_cambio`. El camino normal de la cartera ya no depende de que el BCE conteste: **2 ms** con los tipos guardados.
+- `previsión(refrescar=False)` y `cartera(refrescar=False)` son el contrato de la portada: leen lo guardado y no consultan. Las pantallas de módulo siguen refrescando.
+- Plazos de red a 4 s (eran 10 s en Open-Meteo y 20 s en el BCE).
+- Lo que se sirve viejo se dice: «Previsión del 6 nov» en vez de «Hoy», y «Tipos del BCE del 1 ene» junto al total.
+
+**Por qué**
+
+La portada es la pantalla que se abre todos los días. Una landing que tarda 20 s porque la red se colgó no es una landing: es una espera. Y el arreglo no es un timeout más corto —eso sólo acorta la espera—, es que la portada no tenga nada que esperar.
+
+**Lo que no cambia**
+
+- La pantalla del clima y la de cartera sí refrescan: caché fresca, o consulta, o estado vacío con el motivo. Una previsión de hace una semana no se hace pasar por fresca ahí.
+- Sin tipos guardados no se asume 1:1: el total sigue siendo `None` y la pantalla lo dice.
+- 533 tests en verde (10 nuevos). Comprobado contra el servidor real: 52 ms con caché vieja, 11 ms con tipos de enero y una posición en USD.
+
+**Decisión**
+
+Guardar los tipos del BCE no inventa nada: el BCE publica una vez al día. Lo que sí habría sido inventar es un total convertido con un cambio de hoy que no existe.

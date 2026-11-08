@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -450,3 +451,72 @@ def test_la_pagina_sigue_diciendo_de_donde_sale_el_dato(cliente):
     assert "37.4,-6.1" in html, "la celda de rejilla, no la ubicación exacta"
     assert "desde caché" in html
     assert "Open-Meteo" in html
+
+
+# --- La caché y la red: la portada no espera ---------------------------------
+
+def _nunca(*_args, **_kwargs):
+    """Un buscador que falla si alguien lo llama: aquí no se sale a la red."""
+    raise RuntimeError("sin red en las pruebas")
+
+
+def _envejecer(dias: int = 7) -> None:
+    """Retrasa la caché para que deje de estar fresca."""
+    with shell.conexion() as conn:
+        conn.execute("UPDATE weather_cache SET obtenido_en = ?",
+                     ((datetime.now(timezone.utc) - timedelta(days=dias)).isoformat(),))
+
+
+def test_refrescar_false_no_llama_al_buscador(cliente):
+    """Sin permiso de salir a la red, el módulo sirve la caché y no consulta."""
+    _sembrar()
+    llamadas = []
+
+    def buscador(*args, **kwargs):
+        llamadas.append(1)
+        return _nunca()
+
+    with shell.conexion() as conn:
+        datos = clima.previsión(conn, buscador=buscador, refrescar=False)
+
+    assert llamadas == []
+    assert datos["desde_cache"] is True
+    assert datos["desactualizado"] is False
+    assert len(datos["dias"]) == 7
+
+
+def test_una_cache_vieja_se_sirve_marcada(cliente):
+    """Vieja y sin permiso de refrescar: se sirve, pero se dice que es vieja."""
+    _sembrar()
+    _envejecer()
+
+    with shell.conexion() as conn:
+        datos = clima.previsión(conn, buscador=_nunca, refrescar=False)
+
+    assert datos["desactualizado"] is True
+    assert datos["obtenido_en"], "la pantalla tiene que poder decir de cuándo es"
+    assert len(datos["dias"]) == 7
+
+
+def test_sin_cache_y_sin_red_lo_dice_en_vez_de_inventar(cliente):
+    with shell.conexion() as conn:
+        datos = clima.previsión(conn, buscador=_nunca, refrescar=False)
+
+    assert datos["dias"] == []
+    assert datos["error"] == "Sin previsión guardada"
+
+
+def test_refrescar_conserva_el_contrato_de_siempre(cliente):
+    """La pantalla del clima sí refresca: caché vieja y sin red es estado vacío.
+
+    Servir una previsión de hace una semana como si fuera de hoy sería peor que
+    no servir ninguna.
+    """
+    _sembrar()
+    _envejecer()
+
+    with shell.conexion() as conn:
+        datos = clima.previsión(conn, buscador=_nunca)
+
+    assert datos["dias"] == [], "una previsión vieja no se hace pasar por fresca"
+    assert "No se pudo consultar el tiempo" in datos["error"]

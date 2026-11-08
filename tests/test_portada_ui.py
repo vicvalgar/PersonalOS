@@ -16,7 +16,7 @@ import os
 import re
 import shutil
 import tempfile
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -375,3 +375,43 @@ def test_una_deuda_saldada_no_espera_decision(cliente):
     pendientes = _seccion(_pagina(cliente), "portada-pendientes")
 
     assert "Nada espera una decisión" in pendientes
+
+
+# --- La portada no espera a la red ------------------------------------------
+
+def test_la_portada_no_sale_a_la_red(cliente, monkeypatch):
+    """La pantalla que se abre todos los días no espera a ningún servidor.
+
+    Ni los tipos del BCE ni la previsión: si la red cuelga, la portada no se
+    entera. Lo que no esté guardado se dice, no se espera.
+    """
+    salidas = []
+    monkeypatch.setattr("modules.markets.precios.tipos_ecb",
+                        lambda *a, **k: salidas.append("bce") or {})
+    original = _modulo("clima").prevision
+
+    def espia(*args, **kwargs):
+        if kwargs.get("refrescar", True):
+            salidas.append("clima")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(_modulo("clima"), "prevision", espia)
+
+    html = _pagina(cliente)
+
+    assert salidas == [], f"la portada salió a la red: {salidas}"
+    assert "Sin previsión ahora mismo" in html
+
+
+def test_una_cache_vieja_se_ensena_con_su_fecha(cliente):
+    """La portada sirve lo guardado aunque sea viejo, y dice de cuándo es."""
+    _sembrar_clima()
+    with shell.conexion() as conn:
+        conn.execute("UPDATE weather_cache SET obtenido_en = ?",
+                     ((datetime.now(timezone.utc) - timedelta(days=7)).isoformat(),))
+
+    bloque = _seccion(_pagina(cliente), "portada-clima")
+
+    assert "Previsión del" in bloque
+    assert "Hoy," not in bloque, "una previsión de hace una semana no es hoy"
+    assert "24" in bloque, "el dato sigue ahí: es viejo, no ausente"

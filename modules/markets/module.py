@@ -11,6 +11,7 @@ monetarias, que sí estaban bien resueltas.
 
 from __future__ import annotations
 
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Callable
 
@@ -19,6 +20,9 @@ from core.module import ModuloBase
 from . import fondos as gestora
 from . import precios as fuente
 from . import service
+
+# El BCE publica los tipos una vez al día: guardarlos 24 h no envejece el dato.
+TTL_TIPOS = timedelta(hours=24)
 
 
 def _con_sugerencia(mensaje: str, ticker: str, conocidos: list[str]) -> str:
@@ -70,13 +74,41 @@ class Cartera(ModuloBase):
             "actualizar_fondos": self.actualizar_fondos,
         }
 
-    def cartera(self) -> dict:
+    def _tipos(self, conn, refrescar: bool) -> tuple[dict[str, Decimal], str]:
+        """Los tipos del BCE, de la caché o de la red, según `refrescar`.
+
+        `refrescar=False` no sale a la red: sirve lo guardado aunque sea viejo.
+        Es lo que usa la portada, que se abre todos los días y no puede quedarse
+        esperando a un servidor que quizá no conteste. Devuelve también la fecha
+        de los tipos, para que la pantalla pueda decir de cuándo son.
+
+        Sin red y sin caché devuelve un diccionario vacío: quien sume decide, y
+        nunca se asume 1:1 (ver `a_eur`).
+        """
+        guardados, obtenido = service.leer_tipos(conn)
+        fecha = obtenido.date().isoformat() if obtenido else ""
+        fresco = obtenido is not None and datetime.now(obtenido.tzinfo) - obtenido <= TTL_TIPOS
+
+        if guardados and (fresco or not refrescar):
+            return guardados, fecha
+        if not refrescar:
+            return guardados, fecha
+
+        tipos = fuente.tipos_ecb()
+        if tipos:
+            service.guardar_tipos(conn, tipos)
+            return tipos, date.today().isoformat()
+        # Sin red se sigue con lo guardado: un tipo viejo es un dato, no una
+        # invención. La pantalla dice de cuándo es.
+        return guardados, fecha
+
+    def cartera(self, refrescar: bool = True) -> dict:
         def _hacer(conn):
             c = service.cartera(conn)
             pr = service.precios(conn)
             mapa = service.mapeos(conn)
             # Los mismos tipos que valora el total: una sola salida a la red.
-            tipos = fuente.tipos_ecb()
+            tipos, tipos_el = self._tipos(conn, refrescar)
             reparto = service.composicion(c, pr, tipos, mapa)
             # Los importes viajan como texto ya redondeado con exponente explícito.
             # La plantilla no convierte a float para redondear: eso perdería la
@@ -106,6 +138,11 @@ class Cartera(ModuloBase):
                 "valor_total": str(c.valor_total(pr, tipos) or ""),
                 "coste_total_texto": _texto(c.coste_total_eur(tipos), "0.01"),
                 "valor_total_texto": _texto(c.valor_total(pr, tipos), "0.01"),
+                # De cuándo son los tipos con los que se convirtió a euros. Si no
+                # son de hoy, la pantalla lo dice: el total es real, pero con el
+                # cambio de otro día.
+                "tipos_el": tipos_el,
+                "tipos_viejos": bool(tipos_el) and tipos_el != date.today().isoformat(),
                 "avisos": c.avisos,
                 "composicion": {
                     "filas": [
