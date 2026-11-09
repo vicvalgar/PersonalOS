@@ -146,3 +146,17 @@ Hoy el módulo `trading` analiza **un** ticker y el consejo es un texto. Esto es
 - `03-dos-paneles.html` — «lo que tenés» a la izquierda (composición y moneda) y «lo que el análisis dice» a la derecha; la única que dice en voz alta que las posiciones que pesan no tienen consejo.
 
 Ninguno implementado todavía: se elige uno y después se cablea.
+
+**L18 — la pantalla se rediseñó, y el proyecto cambia de idioma.** El usuario eligió el tablero **01 · Por veredicto** con el panel **«Lo que tienes»** del 03 como resumen. Implementado en `f2d9b58`.
+
+**Qué cambió en la pantalla**: el veredicto pasó de chip por fila a **sección** — tres bloques con punto de estado y cuenta, y la fila sólo dice a quién. El color vive en el punto y nunca en la letra, porque los semánticos no pasan AA como texto en tema claro; el título del bloque dice la palabra, así que el color no es la única señal. Lo que no se pudo analizar se agrupa por motivo: trece fondos con el mismo «serie insuficiente» son una línea con un trece. En la cartera real son cuatro grupos —13, 2, 1, 1— y 7.500 bytes menos de HTML.
+
+**La composición se lee en vivo, no de la corrida.** Qué tienes es un hecho sobre la cartera y el consejo es un hecho sobre un análisis: si la composición saliera de la corrida, abrir la pantalla un lunes mostraría la cartera del viernes. El consejo sigue siendo la corrida guardada, con su fecha. Una clase sin tipo de cambio no se dibuja como un cero en la barra: se dice en la leyenda, que es lo que pasa hoy con las 15 posiciones en dólares.
+
+**Los tests que fijaban el HTML viejo se actualizaron a la estructura nueva, no se debilitaron**: el veredicto se afirma sobre el bloque que contiene la posición, y un fondo sin serie se afirma que no tiene fila de veredicto.
+
+**Idioma**: el proyecto pasa a **castellano de España**. Nada de voseo. Aplica a respuestas, copia de interfaz, docstrings, comentarios y documentación nueva; el texto rioplatense que ya existe se convierte cuando se toca.
+
+**Cartera, 2026-11-09**: se vendieron NOW y LMT enteras y se compraron 0,17057421 NVDA a 178,34 $ (30,42 $). NVDA queda en 0,61471872 con coste medio 210,0798. Los precios de venta son los últimos guardados porque el usuario dijo que daba igual: la posición se cerró entera.
+
+**Pendiente que propuso el usuario**: LMT queda «en la recámara» como acción a estudiar **una vez al mes** por si conviene comprarla, y quiere lo mismo con otros tipos de acción. Es una lista de seguimiento con revisión periódica, no una feature del consejo: necesita su propio documento cuando se aborde.
