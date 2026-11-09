@@ -79,6 +79,20 @@ def interpretar(isin: str, html: str) -> ValorLiquidativo:
     return ValorLiquidativo(isin=isin, valor=valor, fecha=fecha)
 
 
+def fecha_iso(fecha: str) -> str:
+    """La fecha de quefondos (dd/mm/aaaa) en ISO, o "" si no se entiende.
+
+    El histórico guarda ISO porque ordena y compara como texto. Una fecha que no
+    se puede leer no se adivina: se devuelve vacío y quien la use decide qué
+    hacer, que nunca es inventarse el día.
+    """
+    m = re.fullmatch(r"(\d{2})/(\d{2})/(\d{4})", (fecha or "").strip())
+    if not m:
+        return ""
+    dia, mes, anio = m.groups()
+    return f"{anio}-{mes}-{dia}"
+
+
 def obtener(isin: str, transporte: Transporte | None = None,
             timeout: float = 20.0) -> ValorLiquidativo:
     transporte = transporte or Transporte()

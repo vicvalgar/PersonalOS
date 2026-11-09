@@ -237,6 +237,15 @@ class Cartera(ModuloBase):
                     continue
                 valor = gestora.valor_de(n, nav.valor)
                 service.guardar_precio(conn, isin, nav.valor, "EUR")
+                # El NAV es el único cierre que tiene un fondo: sin él en el
+                # histórico no hay serie, y sin serie no hay lectura técnica.
+                # La fecha la publica quefondos; si no se entiende, no se
+                # escribe la fila en vez de inventarse el día.
+                fecha = gestora.fecha_iso(nav.fecha)
+                if fecha:
+                    service.guardar_cierres(
+                        conn, isin, [fuente.Cierre(fecha, nav.valor)]
+                    )
                 actualizados.append({
                     "isin": isin, "nav": str(nav.valor), "fecha": nav.fecha,
                     "valor": str(valor),
