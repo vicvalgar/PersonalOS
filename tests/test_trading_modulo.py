@@ -514,8 +514,8 @@ def test_el_modulo_cumple_el_contrato(conn):
     assert m.tablas == s.TABLAS
     assert m.prefijo_tablas == "trading"
     assert all("trading_" in ddl for ddl in m.tablas)
-    assert set(m.queries()) == {"informe", "informes"}
-    assert set(m.commands()) == {"analizar"}
+    assert set(m.queries()) == {"informe", "informes", "consejo"}
+    assert set(m.commands()) == {"analizar", "consejo"}
 
 
 def test_el_command_analizar_devuelve_ok_y_el_id(conn, monkeypatch):

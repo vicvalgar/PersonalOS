@@ -1585,3 +1585,179 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
+
+/* --- El consejo por posición: la cartera entera con su veredicto ------------
+   T8. Reutiliza .card, .formulario, .btn, .vacio, .etiqueta, .volver y las
+   piezas del Análisis (.trading-datos, .trading-marca, .trading-aviso,
+   .trading-linea). Lo propio es la fila de la posición, la insignia de clase, la
+   palabra del veredicto, la exposición por moneda y la sección de redes.
+
+   El color es estado y nunca sustituye a la palabra: un veredicto que la
+   auditoría no sostuvo lleva --borde-aviso y --tinte-aviso **y** las palabras
+   «sin respaldo» o «sin auditar» escritas al lado. La palabra del veredicto no
+   tiene color propio: las tres de S1 son una escala, no un semáforo, y pintarlas
+   de verde y rojo afirmaría una dirección que el motivo todavía no dijo. No hay
+   ningún valor literal: los colores son los del sistema. */
+
+/* Una fila por posición. El borde izquierdo está en todas —el separador en las
+   normales, el aviso en las que no se sostuvieron— para que la marca no corra el
+   texto de la fila marcada. */
+.trading-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1.4fr);
+  gap: var(--space-3);
+  align-items: baseline;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--separator);
+}
+.trading-fila + .trading-fila { border-top: 1px solid var(--separator); }
+.trading-fila-cabecera {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.trading-fila-sin-respaldo {
+  border-left-color: var(--borde-aviso);
+  background: var(--tinte-aviso);
+  color: var(--text-primary);
+}
+.trading-fila-nombre { font-weight: 600; overflow-wrap: anywhere; }
+.trading-ticker {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+/* La insignia de clase dice lo que la posición **es**, con la misma palabra que
+   usa el resto de la app: no se traduce, no se agrupa y no se adivina. */
+.trading-insignia {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* La palabra del veredicto, en la tipografía de las cifras y sin color de
+   estado: lo que distingue un veredicto sostenido de uno que no lo está es la
+   marca de al lado, no el tono. */
+.trading-veredicto { white-space: nowrap; }
+.trading-veredicto-palabra {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.trading-sin-veredicto {
+  font-size: var(--text-xs);
+  font-style: italic;
+  color: var(--text-tertiary);
+}
+
+.trading-motivo { font-size: var(--text-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
+/* El detalle técnico de por qué un veredicto no se pudo auditar. Va en
+   --text-secondary y no en el terciario: esta línea puede caer sobre
+   --tinte-aviso, donde el terciario queda en 4,66:1 —pasa AA, pero por debajo
+   del 7,04:1 del secundario—, y no vale la pena dejar el margen tan fino. */
+.trading-motivo-error {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* Las tres palabras de S1 con su recuento guardado. */
+.trading-palabras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.trading-palabras li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+}
+.trading-palabra { font-size: var(--text-sm); color: var(--text-secondary); }
+.trading-cuenta {
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+.trading-respaldo {
+  margin: var(--space-4) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--separator);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* La exposición por moneda: una fila por moneda y ningún total, porque sin tipo
+   de cambio el total entre monedas no existe. */
+.trading-monedas { margin-bottom: var(--space-2); }
+.trading-monedas-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: var(--space-4);
+  align-items: baseline;
+  padding: var(--space-3) var(--space-4);
+}
+.trading-monedas-fila + .trading-monedas-fila { border-top: 1px solid var(--separator); }
+.trading-monedas-cabecera {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.trading-monedas-fila span:nth-child(n+2) {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.trading-moneda { font-weight: 600; }
+.trading-nota {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+/* La sección de redes: se pinta siempre, también cuando no hay datos, y el
+   motivo va en el título para que no se lea como una sección que se perdió. */
+.trading-redes {
+  margin-bottom: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+}
+.trading-redes-titulo {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+/* Las cifras de la sección usan la rejilla de datos del informe; sólo se les da
+   el aire que las separa del motivo escrito arriba. */
+.trading-redes-datos { margin-top: var(--space-3); }
+
+/* La concentración es un nombre, no una cifra: va en la tipografía de lectura,
+   igual que el rating del informe. */
+.trading-datos dd.trading-concentracion {
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}

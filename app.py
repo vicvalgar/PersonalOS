@@ -1482,6 +1482,7 @@ def _datos_trading(informe_id: int | None = None) -> dict:
     secciones, y eso es un mensaje en la pantalla, nunca un 500.
     """
     datos = {
+        "modo": "informe",
         "informe": None,
         "informes": [],
         "error": "",
@@ -1490,6 +1491,10 @@ def _datos_trading(informe_id: int | None = None) -> dict:
         "debate": [],
         "consejo": None,
         "auditorias": [],
+        # El consejo de la cartera entera es otra pantalla, con su propio
+        # `datos`: acá van en None para que la plantilla nunca lea un indefinido.
+        "corrida": None,
+        "redes": {},
     }
     modulo = _modulo_trading()
     if modulo is None:
@@ -1546,6 +1551,74 @@ def _pantalla_trading(request: Request, datos: dict):
     return plantillas.TemplateResponse(
         request, "trading.html", _contexto(request, activo="trading", datos=datos)
     )
+
+
+def _datos_consejo() -> dict:
+    """Lo que pinta la pantalla del consejo por posición.
+
+    **Lee la última corrida guardada y no corre nada.** Mirar no cuesta dinero;
+    correr cuesta llamadas al modelo, y por eso correr es un POST. Sin corridas
+    `corrida` queda en `None` y la pantalla ofrece correrla, que es lo único que
+    se puede hacer con una base que todavía no tiene consejo.
+
+    `redes` lo deriva el módulo con la regla del análisis: la pantalla no decide
+    qué clase pide lectura de redes, sólo la muestra.
+    """
+    datos = {"modo": "consejo", "corrida": None, "redes": {}, "error": ""}
+    modulo = _modulo_trading()
+    if modulo is None:
+        return datos
+    leido = modulo.queries()["consejo"]() or {}
+    corrida = leido.get("consejo") or {}
+    datos["redes"] = leido.get("redes") or {}
+    datos["error"] = str(corrida.get("error") or "")
+    if corrida.get("id") is not None:
+        datos["corrida"] = corrida
+    return datos
+
+
+def _pantalla_consejo(request: Request, datos: dict):
+    """La pantalla del consejo por posición, con lo que se haya podido leer."""
+    return plantillas.TemplateResponse(
+        request, "trading.html", _contexto(request, activo="trading", datos=datos)
+    )
+
+
+@app.get("/modulo/trading/consejo", response_class=HTMLResponse)
+def vista_consejo(request: Request):
+    """El consejo de la cartera entera, leído de la última corrida guardada.
+
+    Un GET no corre nada: la corrida cuesta llamadas al modelo y la escribe el
+    POST. Sin corridas la pantalla dice que todavía no hay ninguna y ofrece
+    correrla, en vez de correrla sola al abrirla.
+    """
+    if _modulo_trading() is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+    return _pantalla_consejo(request, _datos_consejo())
+
+
+@app.post("/modulo/trading/consejo")
+def correr_consejo(request: Request):
+    """Corre el consejo de la cartera y redirige con 303 a la corrida guardada.
+
+    Redirige porque la corrida no es idempotente y cuesta: dos POST son dos
+    corridas —igual que dos análisis son dos informes—, así que un refresco del
+    navegador sobre el POST no puede crear una segunda por accidente. Un fallo
+    —una cartera que no se pudo leer, un guardado que no entra— no redirige: se
+    dice en la pantalla y la corrida anterior sigue siendo la última.
+    """
+    if _modulo_trading() is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+    resultado = _modulo_trading().commands()["consejo"]()
+    if not resultado.get("ok"):
+        datos = _datos_consejo()
+        datos["error"] = resultado.get("error") or "No se pudo correr el consejo"
+        return _pantalla_consejo(request, datos)
+    return RedirectResponse("/modulo/trading/consejo", status_code=303)
 
 
 @app.get("/modulo/trading", response_class=HTMLResponse)
