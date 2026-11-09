@@ -1615,11 +1615,15 @@ def _agrupar_consejo(posiciones: list) -> tuple[list, list]:
         if p.get("veredicto"):
             continue
         motivo = str(p.get("motivo") or "sin motivo escrito").strip()
-        # La primera frase es la etiqueta del grupo; el resto es la explicación
-        # larga, que se repite igual en las trece y no aporta en una cabecera.
-        corto = motivo.split(". ")[0].rstrip(".")
+        # La primera frase es la etiqueta del grupo y **agrupa**: «0 de 20» y
+        # «15 de 20» son dos motivos distintos y no se pueden fundir. El resto es
+        # la explicación larga, que se repite igual en las trece y no aporta en
+        # una cabecera.
+        frase, _, resto = motivo.partition(". ")
+        corto = frase.rstrip(".")
         grupo = por_motivo.setdefault(
-            corto, {"motivo": corto, "cuantas": 0, "cuales": []}
+            corto,
+            {"motivo": corto, "explicacion": resto.strip(), "cuantas": 0, "cuales": []},
         )
         grupo["cuantas"] += 1
         grupo["cuales"].append(str(p.get("ticker") or p.get("instrumento") or ""))

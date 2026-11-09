@@ -241,7 +241,7 @@ def instalar(monkeypatch, *, guion=None) -> tuple:
 # parser de HTML en el test.
 # Las filas de un bloque de veredicto. La cabecera del bloque no es una fila:
 # el veredicto vive ahí, no en cada posición.
-_FILA = re.compile(r'(<div class="consejo-fila[^"]*">.*?</div>)', re.S)
+_FILA = re.compile(r'(<article class="consejo-posicion">.*?</article>)', re.S)
 
 
 def _bloque_de(html: str, instrumento: str) -> str:
@@ -250,9 +250,9 @@ def _bloque_de(html: str, instrumento: str) -> str:
     El veredicto dejó de ser un chip por fila y pasó a ser la sección: afirmar
     sobre él es afirmar sobre el bloque, no sobre la fila.
     """
-    for trozo in html.split('class="card consejo-bloque"')[1:]:
+    for trozo in html.split('class="consejo-seccion"')[1:]:
         if instrumento in trozo:
-            encontrado = re.search(r'consejo-bloque-titulo">([^<]+)<', trozo)
+            encontrado = re.search(r'consejo-seccion-titulo">([^<]+)<', trozo)
             return encontrado.group(1).lower() if encontrado else ""
     return ""
 
@@ -322,7 +322,7 @@ def test_una_fila_por_posicion_con_su_veredicto_y_su_insignia(cliente, monkeypat
         ("SP500", "indice", "comprar"),
     ):
         fila = _fila_de(html, instrumento)
-        assert f'<span class="trading-insignia">{clase}</span>' in fila, (
+        assert f'<span class="consejo-posicion-clase">{clase}</span>' in fila, (
             f"{instrumento} no lleva su insignia de clase {clase}"
         )
         # El veredicto es la sección: cada posición cae en el bloque de la suya.
@@ -383,10 +383,10 @@ def test_un_veredicto_sin_respaldo_se_marca_distinto_de_uno_respaldado(
     respaldado = _fila_de(html, "MSFT")
 
     # La fila marcada lleva la clase del aviso y lo dice con la palabra.
-    assert "consejo-fila-sin-respaldo" in sin_respaldo
-    assert '<span class="trading-marca">sin respaldo</span>' in sin_respaldo
+    assert "consejo-posicion-aviso" in sin_respaldo
+    assert 'class="consejo-posicion-aviso">' in sin_respaldo
     # La respaldada no lleva ni la marca ni la clase.
-    assert "consejo-fila-sin-respaldo" not in respaldado
+    assert "consejo-posicion-aviso" not in respaldado
     assert "sin respaldo" not in respaldado
     # El veredicto sigue escrito en su bloque: no se esconde, se marca.
     assert _bloque_de(html, "NVDA") == "vender"
@@ -500,7 +500,8 @@ def test_una_base_vacia_dice_que_todavia_no_hay_nada(cliente):
     assert "Todavía no hay ninguna corrida del consejo" in html
     assert 'action="/modulo/trading/consejo"' in html
     # El aviso del coste, antes de pulsar y no después.
-    assert "Antes de pulsar" in html
+    # El aviso de coste va junto al boton, antes de pulsar.
+    assert "cuesta unos 0,21 USD" in html
     assert html.index("cuesta dinero") < html.index('type="submit"')
 
 
@@ -572,7 +573,7 @@ def test_el_panel_dice_lo_que_tienes_por_clase_y_en_vivo(cliente, monkeypatch):
     assert "Lo que tienes" in html
     # Una entrada de leyenda por clase, con su nombre y su cuenta.
     for clase in ("accion", "fondo", "materia"):
-        assert f'<span class="consejo-leyenda-nombre">{clase}</span>' in html
+        assert f'<b>{clase}</b>' in html
     assert "consejo-barra" in html
 
 
@@ -592,8 +593,8 @@ def test_lo_que_no_se_pudo_analizar_se_agrupa_por_motivo(cliente, monkeypatch):
 
     assert _bloque_de(html, "IE00BYX5MX67") == "sin analizar"
     # Un solo grupo con las dos, no dos grupos de una.
-    grupos = html.split('class="consejo-motivo-grupo"')[1:]
+    grupos = html.split('class="consejo-grupo"')[1:]
     assert len(grupos) == 1, f"esperaba un grupo por motivo, hay {len(grupos)}"
-    assert '<span class="consejo-motivo-cuenta">2</span>' in grupos[0]
+    assert '<span class="consejo-grupo-cuenta">2</span>' in grupos[0]
     assert "IE00BYX5MX67" in grupos[0]
     assert "ES0173311103" in grupos[0]

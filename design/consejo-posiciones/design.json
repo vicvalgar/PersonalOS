@@ -18,6 +18,13 @@
       "height": 1500
     },
     {
+      "file": "04-documento.html",
+      "title": "Documento",
+      "tradeoff": "Una sola superficie y la jerarquía la hace el tipo, no las cajas: la respuesta en grande arriba, secciones separadas por espacio y una regla fina, y la clase como etiqueta mono sin borde. Corrige lo que la crítica de UI señala del 01: cuatro tarjetas idénticas compitiendo, una píldora por fila y la respuesta escondida en etiquetas de 12 px. Se pierde el aspecto de «tablero»: es una página para leer, no para escanear columnas.",
+      "width": 1440,
+      "height": 1800
+    },
+    {
       "file": "03-dos-paneles.html",
       "title": "Dos paneles",
       "tradeoff": "Separa «lo que tenés» de «lo que el análisis dice»: a la izquierda la composición por clase y la exposición por moneda, a la derecha los veredictos agrupados. Es la única que dice en voz alta que las 15 posiciones en dólares no tienen peso y que las que sí pesan son justo las que no tienen consejo. Más estructura y más cromo; en pantalla angosta se apila y pierde el contraste entre los dos paneles.",

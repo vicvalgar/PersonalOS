@@ -28,91 +28,64 @@
       que redirige con 303, porque la corrida no es idempotente y dos POST son
       dos corridas. -#}
   <p class="volver"><a href="/modulo/trading">Los informes de un instrumento</a></p>
-  <h1>Consejo sobre tu cartera</h1>
-  <p class="sub">
-    Una palabra por posición —comprar, mantener o vender— con su motivo y la
-    clase de cada cosa. Lo que no se pudo analizar lo dice, en vez de recibir un
-    «mantener» que nadie sostiene.
-  </p>
+  <h1>El consejo de tu cartera</h1>
 
   {% if datos.corrida %}
     {% set r = datos.corrida.resumen %}
-    <p class="etiqueta">Corrida {{ datos.corrida.id }} · guardada el {{ datos.corrida.creado }}</p>
+    <p class="consejo-meta">
+      Corrida {{ datos.corrida.id }} · {{ datos.corrida.creado }}
+      {%- if datos.corrida.proveedor %} · {{ datos.corrida.proveedor }}{% endif %}
+      {%- if datos.corrida.modelo %} / {{ datos.corrida.modelo }}{% endif %}
+    </p>
 
-    {#- Lo que tienes, en vivo. La composición se lee de la cartera y no de la
-        corrida: qué tienes es un hecho sobre la cartera, y abrir la pantalla un
-        lunes no puede mostrar la cartera del viernes. -#}
-    {% if datos.composicion %}
-      <section class="card consejo-tengo">
-        <h2 class="consejo-titulo-seccion">Lo que tienes</h2>
-
-        {#- La barra sólo apila lo que tiene peso. Una clase sin tipo de cambio no
-            se dibuja como un cero: se dice aparte, en la leyenda. -#}
-        <div class="consejo-barra" role="img"
-             aria-label="Composición de la cartera por clase">
-          {% for c in datos.composicion %}
-            {% if c.peso is not none %}
-              <span class="consejo-barra-seg consejo-clase-{{ c.clase }}" style="width: {{ c.peso }}%"></span>
-            {% endif %}
-          {% endfor %}
+    {#- La respuesta, arriba y en grande: es lo único que se viene a leer. Con
+        las cifras en etiquetas de 12 px, la página contesta pero no se entera
+        nadie. -#}
+    <div class="consejo-respuesta">
+      {% for b in datos.bloques %}
+        <div class="consejo-respuesta-cifra">
+          <span class="consejo-respuesta-n">{{ b.cuantas }}</span>
+          <span class="consejo-respuesta-q">{{ b.palabra }}</span>
         </div>
+      {% endfor %}
+      {% if r.sin_analizar %}
+        <div class="consejo-respuesta-cifra consejo-respuesta-sin">
+          <span class="consejo-respuesta-n">{{ r.sin_analizar }}</span>
+          <span class="consejo-respuesta-q">sin analizar</span>
+        </div>
+      {% endif %}
+    </div>
 
-        <ul class="consejo-leyenda">
-          {% for c in datos.composicion %}
-            <li>
-              <span class="consejo-leyenda-marca consejo-clase-{{ c.clase }}"></span>
-              <span class="consejo-leyenda-nombre">{{ c.clase }}</span>
-              <span class="consejo-leyenda-valor">{{ c.posiciones }}{% if c.peso is not none %} · {{ c.peso }} %{% else %} · sin peso{% endif %}</span>
-            </li>
-          {% endfor %}
-        </ul>
-
-        {% if r.monedas %}
-          <div class="consejo-monedas">
-            {% for m in r.monedas %}
-              <div class="consejo-moneda-fila">
-                <span class="consejo-moneda-codigo">{{ m.moneda }}</span>
-                <span class="consejo-moneda-cuenta">{{ m.posiciones }} posiciones</span>
-                <span class="consejo-moneda-valor">{% if m.valor is not none %}{{ m.valor }} {{ m.moneda }}{% else %}sin valor{% endif %}</span>
-              </div>
-            {% endfor %}
-          </div>
-          {#- Sin tipo de cambio no hay total entre monedas: sumarlas daría un
-              número plausible y falso (L13). -#}
-          <p class="consejo-nota">
-            No hay un total entre monedas: sin tipo de cambio, ese número sería plausible y falso.
-          </p>
-        {% endif %}
-
-        <p class="consejo-respaldo">
-          {{ r.respaldados }} respaldados · {{ r.sin_respaldo }} sin respaldo · {{ r.sin_auditar }} sin auditar
-        </p>
-      </section>
-    {% endif %}
-
-    {#- El veredicto es la sección: así la sección ya dice qué hacer y la fila
-        sólo dice a quién. Con 32 filas planas las tres palabras se leen igual. -#}
+    {#- El veredicto es la sección, y la sección la separa el espacio y una regla
+        fina, no una tarjeta: cuatro cajas idénticas compitiendo no dejan que
+        nada mande. -#}
     {% for b in datos.bloques %}
-      <section class="card consejo-bloque">
-        <div class="consejo-bloque-cabecera">
+      <section class="consejo-seccion">
+        <div class="consejo-seccion-cabecera">
           <span class="consejo-punto consejo-punto-{{ b.palabra }}"></span>
-          <h2 class="consejo-bloque-titulo">{{ b.palabra|capitalize }}</h2>
-          <span class="consejo-bloque-cuenta">{{ b.cuantas }}</span>
+          <h2 class="consejo-seccion-titulo">{{ b.palabra|capitalize }}</h2>
+          <span class="consejo-seccion-cuenta">{{ b.cuantas }}</span>
         </div>
         {% for p in b.filas %}
-          {#- La fila de un veredicto que la auditoría no sostuvo lleva el aviso
-              del sistema y lo dice con la palabra: el color no sustituye al texto. -#}
-          <div class="consejo-fila{% if not p.respaldado %} consejo-fila-sin-respaldo{% endif %}">
-            <span class="trading-fila-nombre">{{ p.instrumento }}{% if p.ticker %}<span class="trading-ticker">{{ p.ticker }}</span>{% endif %}</span>
-            {#- La insignia dice lo que la posición **es**: un fondo es un fondo,
-                un índice es un índice y una materia es una materia. -#}
-            <span class="trading-insignia">{{ p.clase or 'sin clase' }}</span>
-            <span class="trading-motivo">
-              {%- if p.motivo %}{{ p.motivo }}{% else %}<span class="trading-vacia">sin motivo escrito</span>{% endif %}
-              {%- if not p.respaldado %}<span class="trading-marca">{% if p.auditado %}sin respaldo{% else %}sin auditar{% endif %}</span>{% endif %}
-              {%- if p.error %}<span class="trading-motivo-error">{{ p.error }}</span>{% endif %}
-            </span>
-          </div>
+          <article class="consejo-posicion">
+            <div class="consejo-posicion-cabecera">
+              <span class="consejo-posicion-nombre">{{ p.instrumento }}</span>
+              {% if p.ticker %}<span class="consejo-posicion-ticker">{{ p.ticker }}</span>{% endif %}
+              {#- La clase es una etiqueta mono discreta, sin borde: una píldora
+                  por fila convierte la página en un formulario. -#}
+              <span class="consejo-posicion-clase">{{ p.clase or 'sin clase' }}</span>
+            </div>
+            <p class="consejo-posicion-motivo">
+              {%- if p.motivo %}{{ p.motivo }}{% else %}sin motivo escrito{% endif %}
+            </p>
+            {% if not p.respaldado %}
+              <span class="consejo-posicion-aviso">
+                {%- if p.auditado %}Sin respaldo: la auditoría no encontró sus cifras en los informes.
+                {%- else %}Sin auditar.{% endif -%}
+              </span>
+            {% endif %}
+            {% if p.error %}<p class="consejo-nota">{{ p.error }}</p>{% endif %}
+          </article>
         {% endfor %}
       </section>
     {% endfor %}
@@ -120,23 +93,53 @@
     {#- Lo que no se pudo analizar, agrupado por motivo: trece fondos con el mismo
         «serie insuficiente» son una línea con un trece, no trece filas iguales. -#}
     {% if datos.sin_analizar %}
-      <section class="card consejo-bloque">
-        <div class="consejo-bloque-cabecera">
+      <section class="consejo-seccion">
+        <div class="consejo-seccion-cabecera">
           <span class="consejo-punto consejo-punto-sin"></span>
-          <h2 class="consejo-bloque-titulo">Sin analizar</h2>
-          <span class="consejo-bloque-cuenta">{{ r.sin_analizar }}</span>
+          <h2 class="consejo-seccion-titulo">Sin analizar</h2>
+          <span class="consejo-seccion-cuenta">{{ r.sin_analizar }}</span>
         </div>
-        <div class="consejo-motivos">
-          {% for g in datos.sin_analizar %}
-            <div class="consejo-motivo-grupo">
-              <span class="consejo-motivo-cuenta">{{ g.cuantas }}</span>
-              <span class="consejo-motivo-texto">
-                <b>{{ g.motivo }}</b>
-                <span class="consejo-motivo-cuales">{{ g.cuales|join(' · ') }}</span>
-              </span>
+        {% for g in datos.sin_analizar %}
+          <div class="consejo-grupo">
+            <div class="consejo-grupo-cabecera">
+              <span class="consejo-grupo-cuenta">{{ g.cuantas }}</span>
+              <span class="consejo-grupo-motivo">{{ g.motivo }}</span>
             </div>
-          {% endfor %}
+            {% if g.explicacion %}<p class="consejo-nota">{{ g.explicacion }}</p>{% endif %}
+            <p class="consejo-grupo-cuales">{{ g.cuales|join(' · ') }}</p>
+          </div>
+        {% endfor %}
+      </section>
+    {% endif %}
+
+    {#- Lo que tienes, en vivo: la composición se lee de la cartera y no de la
+        corrida. Abrir la pantalla un lunes no puede mostrar la cartera del
+        viernes. -#}
+    {% if datos.composicion %}
+      <section class="consejo-seccion consejo-tengo">
+        <p class="consejo-tengo-titulo">Lo que tienes</p>
+        <div class="consejo-barra" role="img" aria-label="Composición de la cartera por clase">
+          {% for c in datos.composicion %}{% if c.peso is not none %}
+            <span class="consejo-barra-seg consejo-clase-{{ c.clase }}" style="width: {{ c.peso }}%"></span>
+          {% endif %}{% endfor %}
         </div>
+        <ul class="consejo-leyenda">
+          {% for c in datos.composicion %}
+            <li>
+              <span class="consejo-leyenda-marca consejo-clase-{{ c.clase }}"></span>
+              <b>{{ c.clase }}</b> {{ c.posiciones }}{% if c.peso is not none %} · {{ c.peso }} %{% else %} · sin peso{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+        {% if r.monedas %}
+          <p class="consejo-monedas">
+            {% for m in r.monedas %}
+              <span>{{ m.moneda }} <b>{% if m.valor is not none %}{{ m.valor }} {{ m.moneda }}{% else %}sin valor{% endif %}</b> · {{ m.posiciones }} posiciones{% if m.peso is none %}, sin tipo de cambio{% endif %}</span>
+            {% endfor %}
+          </p>
+          <p class="consejo-nota">No hay un total entre monedas: sin tipo de cambio, ese número sería plausible y falso.</p>
+        {% endif %}
+        <p class="consejo-nota">{{ r.respaldados }} respaldados · {{ r.sin_respaldo }} sin respaldo · {{ r.sin_auditar }} sin auditar</p>
       </section>
     {% endif %}
 
@@ -144,8 +147,8 @@
     <div class="card trading-vacio">
       <div class="vacio">
         <strong>Todavía no hay ninguna corrida del consejo</strong>
-        Corré el consejo y cada posición de tu cartera sale con su veredicto y su
-        motivo. Tarda y cuesta dinero, así que no se corre solo al abrir la pantalla.
+        Ejecuta el consejo y cada posición de tu cartera sale con su veredicto y su
+        motivo. Tarda y cuesta dinero, así que no se ejecuta solo al abrir la pantalla.
       </div>
     </div>
   {% endif %}
@@ -208,13 +211,11 @@
   {#- El único camino que corre el modelo. Va al final y con el aviso antes del
       botón: la corrida tarda y cuesta, y el usuario tiene que saberlo antes de
       pulsar. -#}
-  <div class="card">
-    <form class="formulario" method="post" action="/modulo/trading/consejo">
-      <p class="trading-aviso">
-        <strong>Antes de pulsar:</strong> el consejo analiza la cartera entera por lotes y hace varias llamadas a un modelo de lenguaje. Tarda y cuesta dinero.
-      </p>
-      <div class="acciones">
+  <div class="consejo-acciones">
+    <form method="post" action="/modulo/trading/consejo">
+      <div class="consejo-acciones-fila">
         <button class="btn primary" type="submit">{% if datos.corrida %}Volver a correr el consejo{% else %}Correr el consejo{% endif %}</button>
+        <p class="consejo-nota">Una corrida cuesta unos 0,21 USD y cambia el consejo: dos corridas iguales dieron veredictos distintos.</p>
       </div>
     </form>
   </div>
@@ -272,7 +273,7 @@
     <p class="trading-caveat">
       El rating es la opinión de un modelo sobre datos públicos. No es una recomendación de inversión ni un consejo: es una lectura del material que se le pasó.
     </p>
-    <p class="meta">generado {{ datos.informe.creado }} · tokens y llamadas medidos en esta corrida; sin precio en euros porque no hay un precio verificado para el modelo</p>
+    <p class="consejo-meta">generado {{ datos.informe.creado }} · tokens y llamadas medidos en esta corrida; sin precio en euros porque no hay un precio verificado para el modelo</p>
   </div>
 
   {% if datos.informe.error %}
@@ -350,7 +351,7 @@
     </div>
   {% endfor %}
 
-  <p class="meta">las auditorías dicen «sin respaldo», nunca «falso»: no saben si una cifra es verdad, sólo si está en el material que se le dio al modelo</p>
+  <p class="consejo-meta">las auditorías dicen «sin respaldo», nunca «falso»: no saben si una cifra es verdad, sólo si está en el material que se le dio al modelo</p>
 
 {% else %}
   {#- Sin informe: el formulario y la lista de los que ya existen. -#}
