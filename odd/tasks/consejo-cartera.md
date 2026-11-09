@@ -27,7 +27,7 @@ Hoy el módulo `trading` analiza **un** ticker y el consejo es un texto. Esto es
 - **T5 · S3, S4 · worker · `df4dd09` — HECHA.** Auditoría por instrumento: las cifras y las citas de cada veredicto se contrastan contra **sus** informes, no contra el lote entero. Es lo que impide que un lote cruce números de un ticker con el veredicto de otro. Ver L12.
 - **T6 · S1, S5 · worker · `cae47d1` — HECHA.** Consejo por posición y resumen de cartera: acción (comprar / mantener / vender), motivo, clase de evidencia, y arriba concentración, moneda y lo que los lotes dijeron en conjunto. El escalado a Mistral sigue registrado en `router_tool_call_log`. Ver L13.
 - **T7 · S1 · worker · `e3e3a0a` — HECHA.** Persistencia de los veredictos por posición, para que la pantalla los muestre sin volver a correr el análisis. `guardar_consejo()` y `consejo_guardado()`, cuatro tablas. Ver L14.
-- **T8 · S1, S3 · inline · commit —** Pantalla: cada posición con su veredicto y su insignia de clase, y la sección de redes visible aunque diga «sin datos, y este es el motivo».
+- **T8 · S1, S3 · worker · `3d7adf3` — HECHA.** Pantalla: cada posición con su veredicto y su insignia de clase, y la sección de redes visible aunque diga «sin datos, y este es el motivo». `GET`/`POST /modulo/trading/consejo`. Ver L15.
 - **T9 · S1 · inline · commit —** Corrida real sobre las 32 posiciones: llamadas, tokens, y el informe honesto de qué no pudo decir cada clase.
 
 ## Log
@@ -57,6 +57,16 @@ Hoy el módulo `trading` analiza **un** ticker y el consejo es un texto. Esto es
 3. **El ticker no es requisito, y lo dijo un test.** El primer diseño pedía ticker y el test del fondo sin mapear lo desmintió: un fondo **sí** tiene serie, bajo su ISIN, escrita por T1. Lo que decide es la cantidad de cierres guardados; el ticker sólo hace falta para **traer** datos nuevos. Con el diseño viejo, los 13 fondos habrían dicho «no tiene ticker mapeado» en vez de «serie insuficiente: 1 de 20 cierres», que es la verdad y la que le sirve al usuario.
 
 **`sin_serie` no es una identidad.** Es el estado de una posición que no se puede analizar. La insignia de T8 muestra lo que la posición **es** (`fondo`) y el motivo dice por qué no hay veredicto. Un badge «sin_serie» sobre un fondo no le dice nada a nadie.
+
+**L15 — T8: la pantalla, y los dos huecos que dice en vez de tapar.** `GET /modulo/trading/consejo` lee la última corrida guardada y **no corre nada**; el `POST` llama a `consejo_posiciones()` y después a `guardar_consejo()` explícitamente, y responde 303. Una corrida sin posiciones no se guarda: un fallo de lectura no puede esconder la corrida anterior detrás de un cero.
+
+**El test del contrato del módulo fijaba la superficie como conjunto exacto**, así que declarar la consulta y el comando nuevos obligó a cambiar dos líneas suyas. Eso es el pin quedando exacto, no un test debilitado — la alternativa era que el shell llamara al módulo por fuera de su superficie declarada, que es justo lo que ese test existe para impedir. El worker paró y preguntó en vez de elegir solo; la decisión fue A y el cambio son dos líneas, verificado con `git diff --numstat` (2 2).
+
+**Dos huecos que la pantalla declara en vez de rellenar.** La sección de redes puede decir *por qué* no hay datos, pero no mostrarlos: el informe de sentimiento no está en las entradas de `consejo_posiciones()` ni en las columnas de T7. Y un veredicto «sin respaldo» se puede marcar pero no explicar: los textos de auditoría tampoco se persisten. Los dos son **una columna de distancia** — exactamente el hueco que L14 anticipó — y quedan anotados, no inventados.
+
+**Dos agregados deliberados, por alcanzabilidad**: el formulario «Volver a correr el consejo» cuando ya hay una corrida (sin él la pantalla es un callejón sin salida después de la primera, y T9 necesita correrlo de verdad), y los enlaces cruzados entre la pantalla del informe y la del consejo (sin ellos la pantalla nueva sólo se alcanza escribiendo la URL).
+
+**RED no observado, y dicho.** El worker escribió los tests después de la implementación; lo que sí observó es el diferencial base-vs-cambio: el mismo archivo de tests contra una copia de `HEAD` da 13 fallos, contra el cambio da 13 verdes. Es evidencia válida de que los tests muerden, pero **no es test-first**, y queda escrito como lo que fue.
 
 **L14 — T7: la persistencia, y un choque de nombres que sólo ve la suite entera.** Cuatro tablas: la corrida con su resumen, sus veredictos, el recuento por palabra y la exposición por moneda. **Una corrida es una corrida** —dos corridas son dos corridas, igual que dos análisis son dos informes— y leer devuelve la última entera: un veredicto viejo junto a un resumen nuevo describiría una cartera que nunca existió. Los recuentos por palabra son filas y no tres columnas fijas: una palabra nueva en el vocabulario no obliga a migrar el esquema ni se pierde en silencio.
 
