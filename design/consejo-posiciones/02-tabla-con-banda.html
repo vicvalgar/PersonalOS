@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Consejo por posición · 02 tabla con banda</title>
+<style>
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    --text-xs: 12px; --text-sm: 13px; --text-base: 15px; --text-md: 17px;
+    --text-lg: 22px; --text-xl: 28px; --text-2xl: 34px;
+    --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+    --space-6: 24px; --space-8: 32px; --space-12: 48px;
+    --radius-control: 8px; --radius-card: 12px;
+    --accent: #007AFF; --color-danger: #FF3B30; --color-warning: #FF9500; --color-success: #34C759;
+    --borde-aviso: #B45309;
+    --bg-base: #FFFFFF; --bg-raised: #F2F2F7;
+    --text-primary: rgba(0,0,0,0.88); --text-secondary: rgba(0,0,0,0.66);
+    --text-tertiary: rgba(0,0,0,0.55); --separator: rgba(0,0,0,0.10);
+    --tinte-aviso: color-mix(in srgb, var(--color-warning) 10%, var(--bg-base));
+    --tinte-acento: color-mix(in srgb, var(--accent) 10%, var(--bg-base));
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg-raised); color: var(--text-primary);
+    font-family: var(--font-sans); font-size: var(--text-base);
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 1180px; margin: 0 auto; padding: var(--space-8) var(--space-6) var(--space-12); display: grid; gap: var(--space-4); }
+
+  .cabecera { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+  h1 { margin: 0; font-size: var(--text-2xl); letter-spacing: -0.02em; }
+  .cuando { margin: 0; font-size: var(--text-sm); color: var(--text-tertiary); font-family: var(--font-mono); }
+
+  /* Control segmentado: el filtro es también el resumen. */
+  .segmentado {
+    display: flex; gap: 2px; padding: 3px;
+    background: var(--bg-raised); border-radius: var(--radius-control);
+    width: fit-content; max-width: 100%; overflow-x: auto;
+  }
+  .seg {
+    display: flex; align-items: baseline; gap: var(--space-2);
+    padding: var(--space-2) var(--space-3); border-radius: 6px;
+    border: 0; background: transparent; cursor: pointer;
+    font-family: inherit; font-size: var(--text-sm); color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .seg[aria-pressed="true"] { background: var(--bg-base); color: var(--text-primary); box-shadow: var(--shadow-sm); }
+  .seg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .seg-n { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-tertiary); }
+
+  .tabla { background: var(--bg-base); border-radius: var(--radius-card); box-shadow: var(--shadow-sm); overflow: hidden; }
+
+  .thead {
+    display: grid; grid-template-columns: 4px minmax(0,1.1fr) 96px 104px minmax(0,1.9fr);
+    gap: var(--space-4); align-items: center;
+    padding: var(--space-3) var(--space-6) var(--space-3) calc(var(--space-6) - 4px);
+    border-bottom: 1px solid var(--separator);
+    position: sticky; top: 0; background: var(--bg-base); z-index: 1;
+  }
+  .th {
+    font-size: var(--text-xs); color: var(--text-tertiary);
+    text-transform: uppercase; letter-spacing: 0.04em; font-weight: 500;
+  }
+
+  .fila {
+    display: grid; grid-template-columns: 4px minmax(0,1.1fr) 96px 104px minmax(0,1.9fr);
+    gap: var(--space-4); align-items: baseline;
+    padding: var(--space-3) var(--space-6) var(--space-3) calc(var(--space-6) - 4px);
+  }
+  .fila + .fila { border-top: 1px solid var(--separator); }
+  /* La banda es el estado: 4 px a la izquierda, nunca la letra. */
+  .banda { align-self: stretch; border-radius: 2px; margin: calc(var(--space-3) * -1) 0; }
+  .b-vender { background: var(--color-danger); }
+  .b-comprar { background: var(--color-success); }
+  .b-mantener { background: var(--text-tertiary); }
+  .b-sin { background: repeating-linear-gradient(180deg, var(--separator) 0 4px, transparent 4px 8px); }
+
+  .nombre { font-weight: 600; overflow-wrap: anywhere; }
+  .ticker { display: block; font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 400; color: var(--text-tertiary); }
+
+  /* La clase es una columna de verdad, no un adorno pegado al nombre. */
+  .clase { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); }
+  .clase-marca { width: 8px; height: 8px; border-radius: 2px; flex: 0 0 auto; }
+  .c-accion { background: var(--text-secondary); }
+  .c-fondo { background: var(--accent); }
+  .c-materia { background: var(--borde-aviso); }
+  .c-gestionado { background: var(--text-tertiary); }
+  .c-efectivo { background: var(--separator); border: 1px solid var(--text-tertiary); }
+
+  .veredicto { font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; }
+  .veredicto.sin { font-weight: 400; font-style: italic; color: var(--text-tertiary); font-family: var(--font-sans); font-size: var(--text-xs); }
+
+  .motivo { font-size: var(--text-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
+  .fila-aviso { background: var(--tinte-aviso); }
+  .fila-aviso .banda { background: var(--borde-aviso); }
+  .marca { display: block; margin-top: 2px; font-size: var(--text-xs); color: var(--text-secondary); }
+
+  /* Las 17 sin analizar: atenuadas de a una, agrupadas por motivo al final. */
+  .fila-sin .nombre, .fila-sin .motivo { color: var(--text-tertiary); font-weight: 400; }
+  .grupo {
+    padding: var(--space-2) var(--space-6);
+    background: var(--bg-raised);
+    font-size: var(--text-xs); color: var(--text-tertiary);
+    text-transform: uppercase; letter-spacing: 0.04em;
+    border-top: 1px solid var(--separator);
+  }
+
+  .pie { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
+  .btn {
+    height: 44px; padding: 0 var(--space-4); border-radius: var(--radius-control);
+    border: 1px solid var(--separator); background: var(--bg-base);
+    color: var(--text-primary); font-family: inherit; font-size: var(--text-base); cursor: pointer;
+  }
+  .btn.primary { background: var(--text-primary); color: var(--bg-base); border-color: transparent; }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .nota { margin: 0; font-size: var(--text-xs); color: var(--text-tertiary); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="cabecera">
+    <h1>El consejo de tu cartera</h1>
+    <p class="cuando">2026-11-09 12:49 · mistral-large</p>
+  </header>
+
+  <div class="segmentado" role="group" aria-label="Filtrar por veredicto">
+    <button class="seg" aria-pressed="true">Todas <span class="seg-n">32</span></button>
+    <button class="seg" aria-pressed="false">Vender <span class="seg-n">1</span></button>
+    <button class="seg" aria-pressed="false">Comprar <span class="seg-n">6</span></button>
+    <button class="seg" aria-pressed="false">Mantener <span class="seg-n">8</span></button>
+    <button class="seg" aria-pressed="false">Sin analizar <span class="seg-n">17</span></button>
+  </div>
+
+  <div class="tabla">
+    <div class="thead">
+      <span></span>
+      <span class="th">Posición</span>
+      <span class="th">Clase</span>
+      <span class="th">Veredicto</span>
+      <span class="th">Motivo</span>
+    </div>
+
+    <div class="fila">
+      <span class="banda b-vender"></span>
+      <span class="nombre">ServiceNow<span class="ticker">NOW</span></span>
+      <span class="clase"><span class="clase-marca c-accion"></span>acción</span>
+      <span class="veredicto">vender</span>
+      <span class="motivo">caída técnica y operativa (despidos, AI disruptiva) sin señales de recuperación</span>
+    </div>
+
+    <div class="fila">
+      <span class="banda b-comprar"></span>
+      <span class="nombre">NVIDIA<span class="ticker">NVDA</span></span>
+      <span class="clase"><span class="clase-marca c-accion"></span>acción</span>
+      <span class="veredicto">comprar</span>
+      <span class="motivo">descuento del 40 % respecto a máximos y liderazgo en AI</span>
+    </div>
+    <div class="fila">
+      <span class="banda b-comprar"></span>
+      <span class="nombre">Alphabet<span class="ticker">GOOGL</span></span>
+      <span class="clase"><span class="clase-marca c-accion"></span>acción</span>
+      <span class="veredicto">comprar</span>
+      <span class="motivo">fundamentales robustos y descuento técnico, aunque los riesgos regulatorios persisten</span>
+    </div>
+    <div class="fila">
+      <span class="banda b-comprar"></span>
+      <span class="nombre">ASPI<span class="ticker">ASPI</span></span>
+      <span class="clase"><span class="clase-marca c-accion"></span>acción</span>
+      <span class="veredicto">comprar</span>
+      <span class="motivo">inicio de producción de helio y proyecciones de EBITDA positivas</span>
+    </div>
+    <div class="fila">
+      <span class="banda b-comprar"></span>
+      <span class="nombre">Fly<span class="ticker">FLY</span></span>
+      <span class="clase"><span class="clase-marca c-accion"></span>acción</span>
+      <span class="veredicto">comprar</span>
+      <span class="motivo">entrada en el programa lunar de la NASA y repunte reciente</span>
+    </div>
+    <div class="fila">
+      <span class="banda b-comprar"></span>
+      <span class="nombre">PulteGroup<span class="ticker">PHM</span></span>
+      <span class="clase"><span class="clase-marca c-accion"></span>acción</span>
+      <span class="veredicto">comprar</span>
+      <span class="motivo">momentum alcista (RSI 63) y rally postelectoral en vivienda</span>
+    </div>
+    <div class="fila">
+      <span class="banda b-comprar"></span>
+      <span class="nombre">Plata<span class="ticker">SI=F</span></span>
+      <span class="clase"><span class="clase-marca c-materia"></span>materia</span>
+      <span class="veredicto">comprar</span>
+      <span class="motivo">tendencia alcista con la debilidad del dólar como catalizador</span>
+    </div>
+
+    <div class="fila fila-aviso">
+      <span class="banda"></span>
+      <span class="nombre">Palantir<span class="ticker">PLTR</span></span>
+      <span class="clase"><span class="clase-marca c-accion"></span>acción</span>
+      <span class="veredicto">mantener</span>
+      <span class="motivo">crecimiento en AI empresarial, pero alta volatilidad y sentimiento polarizado<span class="marca">sin respaldo: la auditoría no encontró sus cifras en los informes</span></span>
+    </div>
+    <div class="fila">
+      <span class="banda b-mantener"></span>
+      <span class="nombre">Apple<span class="ticker">AAPL</span></span>
+      <span class="clase"><span class="clase-marca c-accion"></span>acción</span>
+      <span class="veredicto">mantener</span>
+      <span class="motivo">equilibrio técnico y fundamentales sólidos, pero sin catalizadores claros</span>
+    </div>
+    <div class="fila">
+      <span class="banda b-mantener"></span>
+      <span class="nombre">Chevron<span class="ticker">CVX</span></span>
+      <span class="clase"><span class="clase-marca c-accion"></span>acción</span>
+      <span class="veredicto">mantener</span>
+      <span class="motivo">fortaleza financiera y dividendo atractivo, pero debilidad técnica</span>
+    </div>
+    <div class="fila">
+      <span class="banda b-mantener"></span>
+      <span class="nombre">Lithium Americas<span class="ticker">LAC</span></span>
+      <span class="clase"><span class="clase-marca c-accion"></span>acción</span>
+      <span class="veredicto">mantener</span>
+      <span class="motivo">potencial en litio, pero sin ingresos reportados y corrección técnica</span>
+    </div>
+    <div class="fila">
+      <span class="banda b-mantener"></span>
+      <span class="nombre">Lockheed Martin<span class="ticker">LMT</span></span>
+      <span class="clase"><span class="clase-marca c-accion"></span>acción</span>
+      <span class="veredicto">mantener</span>
+      <span class="motivo">backlog récord y estabilidad defensiva, pero la incertidumbre política frena el impulso</span>
+    </div>
+    <div class="fila">
+      <span class="banda b-mantener"></span>
+      <span class="nombre">Redwire<span class="ticker">RDW</span></span>
+      <span class="clase"><span class="clase-marca c-accion"></span>acción</span>
+      <span class="veredicto">mantener</span>
+      <span class="motivo">backlog creciente, pero pérdidas persistentes y debilidad técnica</span>
+    </div>
+    <div class="fila">
+      <span class="banda b-mantener"></span>
+      <span class="nombre">Rocket Lab<span class="ticker">RKLB</span></span>
+      <span class="clase"><span class="clase-marca c-accion"></span>acción</span>
+      <span class="veredicto">mantener</span>
+      <span class="motivo">retraso en Neutron y ventas del CFO generan cautela</span>
+    </div>
+    <div class="fila">
+      <span class="banda b-mantener"></span>
+      <span class="nombre">Platino<span class="ticker">PL=F</span></span>
+      <span class="clase"><span class="clase-marca c-materia"></span>materia</span>
+      <span class="veredicto">mantener</span>
+      <span class="motivo">lateralizado sin drivers claros, pese a la correlación con el oro</span>
+    </div>
+
+    <div class="grupo">Sin analizar · 13 fondos con serie insuficiente (0 de 20 cierres)</div>
+    <div class="fila fila-sin">
+      <span class="banda b-sin"></span>
+      <span class="nombre">IE00BYX5MX67</span>
+      <span class="clase"><span class="clase-marca c-fondo"></span>fondo</span>
+      <span class="veredicto sin">sin veredicto</span>
+      <span class="motivo">la serie del NAV arranca hoy y crece un cierre por día</span>
+    </div>
+    <div class="fila fila-sin">
+      <span class="banda b-sin"></span>
+      <span class="nombre">ES0173311103</span>
+      <span class="clase"><span class="clase-marca c-fondo"></span>fondo</span>
+      <span class="veredicto sin">sin veredicto</span>
+      <span class="motivo">la serie del NAV arranca hoy y crece un cierre por día</span>
+    </div>
+    <div class="fila fila-sin">
+      <span class="banda b-sin"></span>
+      <span class="nombre">ES0146309002</span>
+      <span class="clase"><span class="clase-marca c-fondo"></span>fondo</span>
+      <span class="veredicto sin">sin veredicto</span>
+      <span class="motivo">la serie del NAV arranca hoy y crece un cierre por día</span>
+    </div>
+    <div class="fila fila-sin">
+      <span class="banda b-sin"></span>
+      <span class="nombre">y 10 fondos más</span>
+      <span class="clase"><span class="clase-marca c-fondo"></span>fondo</span>
+      <span class="veredicto sin">sin veredicto</span>
+      <span class="motivo">IE00064TWYK9 · IE000N4ZYX28 · IE0031786696 · LU0082087510 · LU0273148055 · LU0374901568 · LU0625737910 · LU1223082196 · NO0013620781 · ES0165265002</span>
+    </div>
+
+    <div class="grupo">Sin analizar · 1 acción a cinco sesiones de entrar</div>
+    <div class="fila fila-sin">
+      <span class="banda b-sin"></span>
+      <span class="nombre">OCI1<span class="ticker">OCI1.DE</span></span>
+      <span class="clase"><span class="clase-marca c-accion"></span>acción</span>
+      <span class="veredicto sin">sin veredicto</span>
+      <span class="motivo">15 de 20 cierres: le faltan cinco sesiones</span>
+    </div>
+
+    <div class="grupo">Sin analizar · posiciones declaradas</div>
+    <div class="fila fila-sin">
+      <span class="banda b-sin"></span>
+      <span class="nombre">Revolut Robo-advisor</span>
+      <span class="clase"><span class="clase-marca c-gestionado"></span>gestionado</span>
+      <span class="veredicto sin">sin veredicto</span>
+      <span class="motivo">un robo-advisor no publica desglose, así que no hay nada que analizar</span>
+    </div>
+    <div class="fila fila-sin">
+      <span class="banda b-sin"></span>
+      <span class="nombre">MyInvestor Cartera Automatizada</span>
+      <span class="clase"><span class="clase-marca c-gestionado"></span>gestionado</span>
+      <span class="veredicto sin">sin veredicto</span>
+      <span class="motivo">un robo-advisor no publica desglose, así que no hay nada que analizar</span>
+    </div>
+    <div class="fila fila-sin">
+      <span class="banda b-sin"></span>
+      <span class="nombre">Efectivo</span>
+      <span class="clase"><span class="clase-marca c-efectivo"></span>efectivo</span>
+      <span class="veredicto sin">sin veredicto</span>
+      <span class="motivo">no cotiza; su valor es el que declaraste</span>
+    </div>
+  </div>
+
+  <div class="pie">
+    <button class="btn primary">Volver a correr el consejo</button>
+    <p class="nota">Una corrida cuesta ~0,21 USD y cambia el consejo: dos corridas iguales dieron veredictos distintos.</p>
+  </div>
+</main>
+</body>
+</html>

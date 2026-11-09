@@ -133,3 +133,16 @@ Hoy el módulo `trading` analiza **un** ticker y el consejo es un texto. Esto es
 **Una clase desconocida no recorta nada.** `evidencia_para("derivado")` devuelve las cuatro etapas. Recortar evidencia por un nombre que no se reconoce sería decidir sin saber; el informe ya sabe mostrar el error de cada fuente sin datos.
 
 **La ventana mínima son 20 cierres** (`MINIMO_CIERRES`): la SMA de 20 y Bollinger de 20 son las ventanas más cortas que el informe lee para decir una tendencia. Por debajo no es «plana», es «todavía no se sabe», y el motivo dice cuántos hay y cuántos faltan.
+
+**L17 — la pantalla no distingue, y el diseño se abre como feature propia.** Con la feature cerrada, el usuario la miró y dijo: «no me gusta y no sirve para diferenciar del todo». Las cuatro cosas a distinguir, elegidas por él: el veredicto, qué se analizó y qué no, la clase, y la jerarquía de la lista entera.
+
+**El diagnóstico está en el propio CSS de T8.** La palabra del veredicto no tiene color a propósito —«las tres de S1 son una escala, no un semáforo, y pintarlas de verde y rojo afirmaría una dirección que el motivo todavía no dijo»—, así que `comprar`, `mantener` y `vender` se leen igual y hay que leerlos uno por uno. Con 32 filas, eso es trabajo.
+
+**Un dato cambió el diseño antes de dibujarlo**: `markets_tipo_cambio` está **vacío**, así que las 15 posiciones en USD no tienen peso y las 17 que sí lo tienen son justo las que no se pueden analizar (Revolut 16,2 %, fondos del 13,5 % y 12,4 %). **Ordenar por dinero pondría arriba todo lo que no tiene consejo.** El diseño no puede depender del peso; arreglarlo es abrir Cartera una vez para que se guarden los tipos.
+
+**Diseño**: `design/consejo-posiciones/`, tres tableros con la cartera real y sus pesos reales.
+- `01-por-veredicto.html` — el veredicto es la sección, con punto de estado y cuenta; las 17 sin analizar en su bloque, agrupadas por motivo.
+- `02-tabla-con-banda.html` — una lista ordenada por veredicto, banda de 4 px a la izquierda y la clase como columna; el segmentado de arriba es filtro y resumen a la vez.
+- `03-dos-paneles.html` — «lo que tenés» a la izquierda (composición y moneda) y «lo que el análisis dice» a la derecha; la única que dice en voz alta que las posiciones que pesan no tienen consejo.
+
+Ninguno implementado todavía: se elige uno y después se cablea.

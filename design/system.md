@@ -228,6 +228,26 @@ Fuente: `ui/static/tokens.css`. Los tableros de `design/` usan estos nombres.
 | `.punto`, `.p1`–`.p4` | Punto de persona. El color va en el punto y en el borde, nunca detrás de texto |
 | `.vacio` | Estado vacío centrado |
 | `.meta` | Nota al pie en mono y terciario |
+| `.trading-fila` | Fila de posición: rejilla de nombre · insignia · veredicto · motivo, con borde izquierdo de 3 px |
+| `.trading-insignia` | Insignia de clase (`accion`, `indice`, `fondo`, `materia`, `cripto`): mono, 12 px, borde de 1 px |
+| `.trading-veredicto-palabra` | La palabra del veredicto en mono de 12 px, sin color de estado |
+| `.trading-sin-veredicto` | «Sin veredicto» en cursiva terciaria, para la posición que no se pudo analizar |
+| `.trading-marca` | Marca de auditoría al lado del veredicto: «sin respaldo», «sin auditar» |
+
+### La escala del veredicto
+
+Fuente: `ui/static/tokens.css` (bloque «El consejo por posición»).
+
+`comprar` · `mantener` · `vender` son **una escala, no un semáforo**. La regla
+vigente es que la palabra no lleva color de estado: pintarla de verde y rojo
+afirmaría una dirección que el motivo todavía no dijo, y los semánticos no pasan
+AA como letra en tema claro de todos modos.
+
+Lo que sí distingue hoy: el borde izquierdo de la fila (`--borde-aviso` cuando la
+auditoría no sostuvo el veredicto) y la marca escrita al lado. **Nada distingue
+un `comprar` de un `vender`**, y eso es lo que la revisión de UI tiene que
+resolver: el estado puede ir en el borde, el punto o la marca, que es donde el
+sistema lo permite.
 
 Base técnica sugerida **[R]**: componentes sin estilo (Radix o equivalente accesible) estilizados con estos tokens. Nunca un kit con su tema por defecto sin adaptar.
 

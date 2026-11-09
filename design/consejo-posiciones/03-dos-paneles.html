@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Consejo por posición · 03 dos paneles</title>
+<style>
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    --text-xs: 12px; --text-sm: 13px; --text-base: 15px; --text-md: 17px;
+    --text-lg: 22px; --text-xl: 28px; --text-2xl: 34px;
+    --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+    --space-6: 24px; --space-8: 32px; --space-12: 48px;
+    --radius-control: 8px; --radius-card: 12px;
+    --accent: #007AFF; --color-danger: #FF3B30; --color-warning: #FF9500; --color-success: #34C759;
+    --borde-aviso: #B45309;
+    --bg-base: #FFFFFF; --bg-raised: #F2F2F7;
+    --text-primary: rgba(0,0,0,0.88); --text-secondary: rgba(0,0,0,0.66);
+    --text-tertiary: rgba(0,0,0,0.55); --separator: rgba(0,0,0,0.10);
+    --tinte-aviso: color-mix(in srgb, var(--color-warning) 10%, var(--bg-base));
+    --tinte-acento: color-mix(in srgb, var(--accent) 10%, var(--bg-base));
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: var(--space-8) var(--space-6);
+    background: var(--bg-raised); color: var(--text-primary);
+    font-family: var(--font-sans); font-size: var(--text-base);
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 1240px; margin: 0 auto; display: grid; gap: var(--space-6); }
+
+  .cabecera { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+  h1 { margin: 0; font-size: var(--text-2xl); letter-spacing: -0.02em; }
+  .cuando { margin: 0; font-size: var(--text-sm); color: var(--text-tertiary); font-family: var(--font-mono); }
+
+  .dos { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+  @media (max-width: 900px) { .dos { grid-template-columns: 1fr; } }
+
+  .panel { background: var(--bg-base); border-radius: var(--radius-card); box-shadow: var(--shadow-sm); padding: var(--space-6); }
+  .panel-titulo {
+    margin: 0 0 var(--space-4); font-size: var(--text-xs); color: var(--text-tertiary);
+    text-transform: uppercase; letter-spacing: 0.04em; font-weight: 500;
+  }
+
+  /* --- El dinero: qué tenés --- */
+  .barra-apilada { display: flex; height: 14px; border-radius: 3px; overflow: hidden; gap: 2px; }
+  .seg { height: 100%; }
+  .s-fondo { background: var(--accent); }
+  .s-gestionado { background: var(--text-secondary); }
+  .s-efectivo { background: var(--separator); }
+  .s-sin { background: repeating-linear-gradient(90deg, var(--text-tertiary) 0 3px, transparent 3px 6px); }
+
+  .leyenda { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
+  .leyenda-fila { display: grid; grid-template-columns: 10px 1fr auto; gap: var(--space-3); align-items: center; font-size: var(--text-sm); }
+  .leyenda-marca { width: 10px; height: 10px; border-radius: 2px; }
+  .leyenda-nombre { color: var(--text-secondary); }
+  .leyenda-valor { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-tertiary); }
+
+  .monedas { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--separator); display: grid; gap: var(--space-3); }
+  .moneda-fila { display: grid; grid-template-columns: 44px 1fr auto; gap: var(--space-3); align-items: baseline; font-size: var(--text-sm); }
+  .moneda-codigo { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-tertiary); }
+  .moneda-valor { font-family: var(--font-mono); font-size: var(--text-sm); text-align: right; }
+  .moneda-nota { display: block; font-size: var(--text-xs); color: var(--text-tertiary); }
+
+  .aviso {
+    margin-top: var(--space-6); padding: var(--space-3) var(--space-4);
+    border-left: 3px solid var(--borde-aviso); background: var(--tinte-aviso);
+    border-radius: 0 var(--radius-control) var(--radius-control) 0;
+    font-size: var(--text-sm); color: var(--text-primary);
+  }
+  .aviso b { font-weight: 600; }
+
+  /* --- El consejo: qué hacer --- */
+  .veredictos { display: grid; gap: var(--space-4); }
+  .grupo { border: 1px solid var(--separator); border-radius: var(--radius-control); overflow: hidden; }
+  .grupo-cabecera {
+    display: flex; align-items: center; gap: var(--space-3);
+    padding: var(--space-3) var(--space-4); background: var(--bg-raised);
+  }
+  .punto { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
+  .p-vender { background: var(--color-danger); }
+  .p-comprar { background: var(--color-success); }
+  .p-mantener { background: var(--text-tertiary); }
+  .p-sin { background: transparent; border: 1px dashed var(--text-tertiary); }
+  .grupo-titulo { margin: 0; font-size: var(--text-base); font-weight: 600; }
+  .grupo-cuenta { margin-left: auto; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-tertiary); }
+
+  .fila { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1.6fr); gap: var(--space-3); align-items: baseline; padding: var(--space-3) var(--space-4); }
+  .fila + .fila { border-top: 1px solid var(--separator); }
+  .nombre { font-weight: 600; overflow-wrap: anywhere; }
+  .ticker { display: block; font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 400; color: var(--text-tertiary); }
+  .insignia {
+    padding: 0 var(--space-2); border: 1px solid var(--separator); border-radius: var(--radius-control);
+    font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary); white-space: nowrap;
+  }
+  .motivo { font-size: var(--text-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
+
+  .fila-aviso { background: var(--tinte-aviso); }
+  .marca { display: block; margin-top: 2px; font-size: var(--text-xs); color: var(--text-secondary); }
+
+  .sin-lista { padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); }
+  .sin-fila { display: grid; grid-template-columns: 32px 1fr; gap: var(--space-3); align-items: baseline; font-size: var(--text-sm); }
+  .sin-cuenta { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-tertiary); text-align: right; }
+  .sin-texto { color: var(--text-secondary); }
+  .sin-texto b { color: var(--text-primary); font-weight: 600; }
+
+  .pie { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
+  .btn {
+    height: 44px; padding: 0 var(--space-4); border-radius: var(--radius-control);
+    border: 1px solid var(--separator); background: var(--bg-base);
+    color: var(--text-primary); font-family: inherit; font-size: var(--text-base); cursor: pointer;
+  }
+  .btn.primary { background: var(--text-primary); color: var(--bg-base); border-color: transparent; }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .nota { margin: 0; font-size: var(--text-xs); color: var(--text-tertiary); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="cabecera">
+    <h1>El consejo de tu cartera</h1>
+    <p class="cuando">2026-11-09 12:49 · mistral-large</p>
+  </header>
+
+  <div class="dos">
+    <aside class="panel">
+      <h2 class="panel-titulo">Lo que tenés</h2>
+
+      <div class="barra-apilada" role="img" aria-label="Composición de la cartera por clase">
+        <span class="seg s-fondo" style="width:58%"></span>
+        <span class="seg s-gestionado" style="width:25%"></span>
+        <span class="seg s-efectivo" style="width:6%"></span>
+        <span class="seg s-sin" style="width:11%"></span>
+      </div>
+
+      <div class="leyenda">
+        <div class="leyenda-fila"><span class="leyenda-marca s-fondo"></span><span class="leyenda-nombre">Fondos</span><span class="leyenda-valor">13 · 58 %</span></div>
+        <div class="leyenda-fila"><span class="leyenda-marca s-gestionado"></span><span class="leyenda-nombre">Gestionado</span><span class="leyenda-valor">2 · 25 %</span></div>
+        <div class="leyenda-fila"><span class="leyenda-marca s-efectivo"></span><span class="leyenda-nombre">Efectivo</span><span class="leyenda-valor">1 · 6 %</span></div>
+        <div class="leyenda-fila"><span class="leyenda-marca s-sin"></span><span class="leyenda-nombre">Acciones y materias</span><span class="leyenda-valor">16 · sin peso</span></div>
+      </div>
+
+      <div class="monedas">
+        <div class="moneda-fila">
+          <span class="moneda-codigo">EUR</span>
+          <span>17 posiciones<span class="moneda-nota">todo lo que pesa</span></span>
+          <span class="moneda-valor">1.651,94 €</span>
+        </div>
+        <div class="moneda-fila">
+          <span class="moneda-codigo">USD</span>
+          <span>15 posiciones<span class="moneda-nota">sin tipo de cambio guardado</span></span>
+          <span class="moneda-valor">540,22 $</span>
+        </div>
+      </div>
+
+      <div class="aviso">
+        <b>Las 15 posiciones en dólares no tienen peso</b>, así que no hay total de la cartera ni porcentaje para ellas. Abrí Cartera una vez y se guarda el tipo de cambio.
+      </div>
+    </aside>
+
+    <section class="panel">
+      <h2 class="panel-titulo">Lo que el análisis dice</h2>
+
+      <div class="veredictos">
+        <div class="grupo">
+          <div class="grupo-cabecera">
+            <span class="punto p-vender"></span>
+            <h3 class="grupo-titulo">Vender</h3>
+            <span class="grupo-cuenta">1</span>
+          </div>
+          <div class="fila">
+            <span class="nombre">ServiceNow<span class="ticker">NOW</span></span>
+            <span class="insignia">accion</span>
+            <span class="motivo">caída técnica y operativa (despidos, AI disruptiva) sin señales de recuperación</span>
+          </div>
+        </div>
+
+        <div class="grupo">
+          <div class="grupo-cabecera">
+            <span class="punto p-comprar"></span>
+            <h3 class="grupo-titulo">Comprar</h3>
+            <span class="grupo-cuenta">6</span>
+          </div>
+          <div class="fila">
+            <span class="nombre">NVIDIA<span class="ticker">NVDA</span></span>
+            <span class="insignia">accion</span>
+            <span class="motivo">descuento del 40 % respecto a máximos y liderazgo en AI</span>
+          </div>
+          <div class="fila">
+            <span class="nombre">Alphabet<span class="ticker">GOOGL</span></span>
+            <span class="insignia">accion</span>
+            <span class="motivo">fundamentales robustos y descuento técnico (RSI bajo)</span>
+          </div>
+          <div class="fila">
+            <span class="nombre">ASPI<span class="ticker">ASPI</span></span>
+            <span class="insignia">accion</span>
+            <span class="motivo">inicio de producción de helio y proyecciones de EBITDA positivas</span>
+          </div>
+          <div class="fila">
+            <span class="nombre">Fly<span class="ticker">FLY</span></span>
+            <span class="insignia">accion</span>
+            <span class="motivo">entrada en el programa lunar de la NASA y repunte reciente</span>
+          </div>
+          <div class="fila">
+            <span class="nombre">PulteGroup<span class="ticker">PHM</span></span>
+            <span class="insignia">accion</span>
+            <span class="motivo">momentum alcista (RSI 63) y rally postelectoral en vivienda</span>
+          </div>
+          <div class="fila">
+            <span class="nombre">Plata<span class="ticker">SI=F</span></span>
+            <span class="insignia">materia</span>
+            <span class="motivo">tendencia alcista con la debilidad del dólar como catalizador</span>
+          </div>
+        </div>
+
+        <div class="grupo">
+          <div class="grupo-cabecera">
+            <span class="punto p-mantener"></span>
+            <h3 class="grupo-titulo">Mantener</h3>
+            <span class="grupo-cuenta">8</span>
+          </div>
+          <div class="fila fila-aviso">
+            <span class="nombre">Palantir<span class="ticker">PLTR</span></span>
+            <span class="insignia">accion</span>
+            <span class="motivo">crecimiento en AI empresarial, pero alta volatilidad<span class="marca">sin respaldo: la auditoría no encontró sus cifras</span></span>
+          </div>
+          <div class="fila">
+            <span class="nombre">Apple<span class="ticker">AAPL</span></span>
+            <span class="insignia">accion</span>
+            <span class="motivo">equilibrio técnico y fundamentales sólidos, sin catalizadores claros</span>
+          </div>
+          <div class="fila">
+            <span class="nombre">Chevron<span class="ticker">CVX</span></span>
+            <span class="insignia">accion</span>
+            <span class="motivo">fortaleza financiera y dividendo atractivo, pero debilidad técnica</span>
+          </div>
+          <div class="fila">
+            <span class="nombre">Lithium Americas<span class="ticker">LAC</span></span>
+            <span class="insignia">accion</span>
+            <span class="motivo">potencial en litio, pero sin ingresos reportados</span>
+          </div>
+          <div class="fila">
+            <span class="nombre">Lockheed Martin<span class="ticker">LMT</span></span>
+            <span class="insignia">accion</span>
+            <span class="motivo">backlog récord y estabilidad defensiva, pero la política frena el impulso</span>
+          </div>
+          <div class="fila">
+            <span class="nombre">Redwire<span class="ticker">RDW</span></span>
+            <span class="insignia">accion</span>
+            <span class="motivo">backlog creciente, pero pérdidas persistentes y debilidad técnica</span>
+          </div>
+          <div class="fila">
+            <span class="nombre">Rocket Lab<span class="ticker">RKLB</span></span>
+            <span class="insignia">accion</span>
+            <span class="motivo">retraso en Neutron y ventas del CFO generan cautela</span>
+          </div>
+          <div class="fila">
+            <span class="nombre">Platino<span class="ticker">PL=F</span></span>
+            <span class="insignia">materia</span>
+            <span class="motivo">lateralizado sin drivers claros, pese a la correlación con el oro</span>
+          </div>
+        </div>
+
+        <div class="grupo">
+          <div class="grupo-cabecera">
+            <span class="punto p-sin"></span>
+            <h3 class="grupo-titulo">Sin analizar</h3>
+            <span class="grupo-cuenta">17</span>
+          </div>
+          <div class="sin-lista">
+            <div class="sin-fila"><span class="sin-cuenta">13</span><span class="sin-texto"><b>Fondos sin serie todavía.</b> La serie se construye un cierre por día y necesita 20.</span></div>
+            <div class="sin-fila"><span class="sin-cuenta">1</span><span class="sin-texto"><b>OCI1 va por 15 de 20 cierres.</b> Le faltan cinco sesiones.</span></div>
+            <div class="sin-fila"><span class="sin-cuenta">2</span><span class="sin-texto"><b>Carteras gestionadas.</b> Un robo-advisor no publica desglose.</span></div>
+            <div class="sin-fila"><span class="sin-cuenta">1</span><span class="sin-texto"><b>Efectivo.</b> No cotiza; su valor es el que declaraste.</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="pie">
+    <button class="btn primary">Volver a correr el consejo</button>
+    <button class="btn">Ver el informe de un instrumento</button>
+    <p class="nota">Una corrida cuesta ~0,21 USD y cambia el consejo: dos corridas iguales dieron veredictos distintos.</p>
+  </div>
+</main>
+</body>
+</html>
