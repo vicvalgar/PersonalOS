@@ -35,6 +35,44 @@ from core.module import ModuloBase
 from . import service
 
 
+# El orden en que se apilan las clases en la barra: de lo que más pesa a lo que
+# menos, y las declaradas al final. Es el orden en que se lee una cartera.
+ORDEN_CLASES = ("accion", "fondo", "materia", "cripto", "indice",
+                "gestionado", "efectivo")
+
+
+def _composicion(posiciones: list) -> list:
+    """Qué tiene la cartera, por clase, con el peso de cada una. En vivo.
+
+    **Se lee de la cartera, no de la corrida.** Qué tienes es un hecho sobre la
+    cartera y el consejo es un hecho sobre un análisis: si la composición saliera
+    de la corrida, abrir la pantalla un lunes mostraría la cartera del viernes.
+
+    **El peso puede faltar, y se dice.** Sin tipo de cambio guardado, una posición
+    en otra moneda no tiene peso, y sumarle un cero sería mentir: la clase queda
+    con `peso` en `None` y `sin_peso` diciendo cuántas posiciones no entraron en la
+    cuenta. Es lo que pasa hoy con las 15 posiciones en dólares.
+    """
+    por_clase: dict[str, dict] = {}
+    for p in posiciones:
+        clase = str(p.get("clase") or "sin clase")
+        fila = por_clase.setdefault(
+            clase, {"clase": clase, "posiciones": 0, "peso": None, "sin_peso": 0}
+        )
+        fila["posiciones"] += 1
+        peso = p.get("peso")
+        if peso is None:
+            fila["sin_peso"] += 1
+        else:
+            fila["peso"] = (fila["peso"] or 0) + peso
+
+    orden = {clase: i for i, clase in enumerate(ORDEN_CLASES)}
+    return sorted(
+        por_clase.values(),
+        key=lambda f: (orden.get(f["clase"], len(orden)), f["clase"]),
+    )
+
+
 def _redes(posiciones: list) -> dict:
     """Qué se puede decir de la lectura de redes con lo que la corrida guardó.
 
@@ -209,8 +247,22 @@ class Analisis(ModuloBase):
                              f"{type(exc).__name__}: {exc}",
                 },
                 "redes": _redes([]),
+                "composicion": [],
             }
-        return {"consejo": corrida, "redes": _redes(corrida.get("posiciones") or [])}
+        # La composición se lee **en vivo**, no de la corrida: qué tiene la
+        # cartera es un hecho sobre la cartera, no sobre el análisis, y tiene que
+        # estar al día aunque el consejo sea de ayer. Es una lectura local: no
+        # llama a ningún modelo ni sale a la red.
+        try:
+            viva = self._con(service.posiciones)
+            composicion = _composicion(viva.get("posiciones") or [])
+        except Exception:  # noqa: BLE001 - sin composición la pantalla sigue
+            composicion = []
+        return {
+            "consejo": corrida,
+            "redes": _redes(corrida.get("posiciones") or []),
+            "composicion": composicion,
+        }
 
     def correr_consejo(self, *, rondas: int = 1, hasta: str | None = None,
                        router=None) -> dict:
