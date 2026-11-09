@@ -796,6 +796,191 @@ def posicion(conn: sqlite3.Connection, ticker: str) -> dict:
     }
 
 
+# --- Qué se puede analizar de cada posición ---------------------------------
+
+
+# Las clases de la cartera que tienen serie propia que leer. Son las de
+# `markets.service.CLASES` menos las declaradas: `efectivo` y `gestionado` no
+# cotizan, así que no hay serie que leer.
+CLASES_ANALIZABLES = ("accion", "indice", "fondo", "materia", "cripto")
+
+# Las que el usuario declara a mano y no cotizan: su valor es el declarado.
+CLASES_DECLARADAS = ("efectivo", "gestionado")
+
+# El estado de una posición que no se puede analizar. **No es una identidad**:
+# la insignia muestra lo que la posición es y el motivo dice por qué no hay
+# veredicto. Un fondo sin serie no es «un sin_serie», es un fondo al que todavía
+# le falta la serie.
+CLASE_SIN_SERIE = "sin_serie"
+
+# La ventana más corta con la que el informe se anima a decir una tendencia: la
+# de la SMA de 20 y la de Bollinger de 20. Por debajo no hay tendencia que
+# afirmar —no es «plana», es «todavía no se sabe»— y el veredicto lo dice.
+MINIMO_CIERRES = 20
+
+
+def clasificar(clase: str, ticker: str, cierres: int) -> dict:
+    """Qué es una posición y si se puede analizar. Función pura, sin base.
+
+    **Qué devuelve.** `clase` (lo que la posición *es*), `analizable` y `motivo`.
+    Cuando `analizable` es `False`, el motivo dice cuál de las tres razones fue:
+    «no se pudo» sin decir por qué es exactamente lo que este proyecto no hace.
+
+      - **declarada**: `efectivo` o `gestionado` no cotizan. Su valor es el que el
+        usuario escribió y no hay serie que leer.
+      - **serie insuficiente**: hay menos de `MINIMO_CIERRES` cierres. Si además no
+        hay ticker mapeado, el motivo lo agrega: sin mapeo no hay de dónde traer
+        más, y el veredicto no puede prometer una serie que no va a crecer.
+      - **clase no reconocida**: no se adivina. Cae sin analizar con su nombre en
+        el motivo, para que el informe lo diga en voz alta en vez de etiquetarla
+        de algo que no es.
+
+    **El ticker no es requisito.** Lo que decide es la serie guardada: un fondo
+    tiene sus cierres bajo el ISIN —los escribe el módulo Cartera— sin estar
+    mapeado a ningún ticker. El ticker hace falta para *traer* datos nuevos, no
+    para leer los que ya están.
+
+    **El índice se reconoce por el ticker.** `indice` es la única clase que el
+    vocabulario de la cartera no sabe expresar —`markets.service.CLASES` no la
+    tiene y `mapear` la rechaza—, así que agregarla obligaría a tocar otro
+    módulo. Yahoo marca los índices con `^` (`^GSPC`, `^IBEX`, `^NDX`), y esa es
+    la convención que se lee acá: un instrumento mapeado a un ticker que empieza
+    con `^` es un índice. Si algún día el usuario quiere declararlo a mano, el
+    camino es agregar la clase al vocabulario de Cartera, no adivinar más.
+    """
+    nombre = clase if isinstance(clase, str) else ""
+    limpio = ticker.strip() if isinstance(ticker, str) else ""
+
+    if nombre not in CLASES_ANALIZABLES and nombre not in CLASES_DECLARADAS:
+        return {
+            "clase": nombre,
+            "analizable": False,
+            "motivo": f"clase no reconocida: {nombre!r}",
+        }
+
+    if nombre in CLASES_DECLARADAS:
+        return {
+            "clase": nombre,
+            "analizable": False,
+            "motivo": (
+                f"es una posición declarada ({nombre}): su valor no cotiza, así "
+                "que no hay serie que analizar"
+            ),
+        }
+
+    # Lo que decide es la serie guardada, no el ticker: un fondo tiene cierres
+    # bajo su ISIN sin estar mapeado a ningún ticker, porque su NAV lo escribe
+    # el módulo Cartera. El ticker sólo hace falta para **traer** más datos.
+    if cierres < MINIMO_CIERRES:
+        motivo = (
+            f"serie insuficiente: {cierres} de {MINIMO_CIERRES} cierres. Una "
+            "tendencia necesita ventana, y la serie se construye un cierre por día"
+        )
+        if not limpio:
+            motivo += (
+                ". No tiene ticker mapeado en Cartera, así que no hay de dónde "
+                "traer más"
+            )
+        return {"clase": nombre, "analizable": False, "motivo": motivo}
+
+    return {
+        "clase": "indice" if limpio.startswith("^") else nombre,
+        "analizable": True,
+        "motivo": "",
+    }
+
+
+def _cuenta_cierres(conn: sqlite3.Connection) -> dict[str, int]:
+    """Cuántos cierres guardados tiene cada instrumento, en una sola consulta.
+
+    Una por instrumento serían 32 consultas para la misma pregunta. Una base sin
+    la tabla devuelve un mapa vacío: ningún instrumento tiene serie, que es la
+    verdad.
+    """
+    try:
+        return {
+            str(f[0]): int(f[1])
+            for f in conn.execute(
+                "SELECT instrumento, COUNT(*) FROM markets_precio_historial "
+                "GROUP BY instrumento"
+            )
+        }
+    except sqlite3.OperationalError:
+        return {}
+
+
+def posiciones(conn: sqlite3.Connection) -> dict:
+    """Todas las posiciones de la cartera, cada una con su clase de análisis.
+
+    **Qué lee.** Lo mismo que `posicion()` y por el mismo motivo: las tablas de
+    Cartera a través de `modules.markets.service`, que es quien sabe derivar una
+    posición. La diferencia es que acá se lee **una vez** y se arman las 32, en
+    vez de releer la cartera entera por cada ticker.
+
+    **Por qué está permitido.** Es la segunda función con el import cruzado, y la
+    relajación del ADR 003 se extiende a ella con la misma disciplina que a
+    `posicion()`: un import perezoso, en una sola función, en una dirección y sin
+    ciclo. Ver L14 de `odd/tasks/trading-agents.md` y L9 de
+    `odd/tasks/consejo-cartera.md`. El servicio compartido en `core/cartera.py`
+    sigue siendo la salida correcta (1C, deuda declarada, no escondida).
+
+    **Qué devuelve.** `{"posiciones": [...], "error": ""}`. Cada posición lleva
+    `instrumento`, `clase` (lo que es), `clase_analisis` (`clase` o
+    `sin_serie`), `analizable`, `motivo`, `clase_cartera` (lo que declaró el
+    usuario), `ticker`, `cantidad`, `coste_medio`, `valor`, `moneda`, `peso` y
+    `cierres`. Una cartera ilegible vuelve como lista vacía **con su error**,
+    nunca como una cartera de ceros.
+
+    **Lo que no hace.** No arma el informe ni pide nada a la red: sólo dice qué
+    hay y qué se puede analizar de cada cosa.
+    """
+    try:
+        # Import perezoso y en una sola dirección: ver el docstring y L9.
+        from modules.markets import service as cartera
+
+        cartera_ = cartera.cartera(conn)
+        precios_ = cartera.precios(conn)
+        mapeos_ = cartera.mapeos(conn)
+        tipos, _ = cartera.leer_tipos(conn)
+        reparto = cartera.composicion(cartera_, precios_, tipos, mapeos_)
+    except Exception as exc:  # noqa: BLE001 - nunca lanza
+        return {
+            "posiciones": [],
+            "error": f"no se pudo leer la cartera: {type(exc).__name__}: {exc}",
+        }
+
+    pesos = {f.instrumento: f.peso for f in reparto.filas}
+    cierres = _cuenta_cierres(conn)
+
+    filas = []
+    for pos in cartera_.posiciones:
+        mapeo = mapeos_.get(pos.instrumento) or {}
+        ticker = str(mapeo.get("ticker") or "").strip().upper()
+        clase_cartera = str(pos.clase or "")
+        n = cierres.get(pos.instrumento, 0)
+        clasificada = clasificar(clase_cartera, ticker, n)
+        filas.append({
+            "instrumento": pos.instrumento,
+            "clase": clasificada["clase"],
+            "clase_analisis": (
+                clasificada["clase"] if clasificada["analizable"]
+                else CLASE_SIN_SERIE
+            ),
+            "analizable": clasificada["analizable"],
+            "motivo": clasificada["motivo"],
+            "clase_cartera": clase_cartera,
+            "ticker": ticker,
+            "cantidad": pos.cantidad,
+            "coste_medio": pos.coste_medio,
+            "valor": pos.valor(precios_.get(pos.instrumento)),
+            "moneda": pos.moneda,
+            "peso": pesos.get(pos.instrumento),
+            "cierres": n,
+        })
+
+    return {"posiciones": filas, "error": ""}
+
+
 def _texto_posicion(posicion_: Mapping) -> str:
     """La posición como líneas del prompt, sin ceros donde no hay tenencia."""
     ticker = str(posicion_.get("ticker") or "")
