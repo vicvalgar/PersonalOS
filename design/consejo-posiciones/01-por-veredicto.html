@@ -8,7 +8,7 @@
     --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
     --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
     --text-xs: 12px; --text-sm: 13px; --text-base: 15px; --text-md: 17px;
-    --text-lg: 22px; --text-xl: 28px; --text-2xl: 34px;
+    --text-lg: 22px; --text-xl: 28px; --text-2xl: 34px; --text-display: 76px;
     --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
     --space-6: 24px; --space-8: 32px; --space-12: 48px;
     --radius-control: 8px; --radius-card: 12px;
@@ -18,77 +18,123 @@
     --text-primary: rgba(0,0,0,0.88); --text-secondary: rgba(0,0,0,0.66);
     --text-tertiary: rgba(0,0,0,0.55); --separator: rgba(0,0,0,0.10);
     --tinte-aviso: color-mix(in srgb, var(--color-warning) 10%, var(--bg-base));
-    --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+
+    /* Propuesta nueva: la escala del veredicto, en color.
+       Los dos polos pasan AA como letra sobre blanco (5,56:1 y 6,29:1).
+       El centro es neutro a propósito: no hacer nada no es un color. */
+    --veredicto-vender: #B4432A;
+    --veredicto-comprar: #2F6B4F;
+    --vacio: color-mix(in srgb, var(--text-tertiary) 30%, var(--bg-base));
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0; padding: var(--space-8) var(--space-6);
-    background: var(--bg-raised); color: var(--text-primary);
+    margin: 0; padding: var(--space-8) var(--space-6) var(--space-12);
+    background: var(--bg-base); color: var(--text-primary);
     font-family: var(--font-sans); font-size: var(--text-base);
     -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
   }
-  main { max-width: 980px; margin: 0 auto; display: grid; gap: var(--space-6); }
+  main { max-width: 860px; margin: 0 auto; }
 
+  /* ---------- Cabecera ---------- */
   .cabecera { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
-  h1 { margin: 0; font-size: var(--text-2xl); letter-spacing: -0.02em; }
-  .cuando { margin: 0; font-size: var(--text-sm); color: var(--text-tertiary); font-family: var(--font-mono); }
+  h1 { margin: 0; font-size: var(--text-lg); font-weight: 600; letter-spacing: -0.01em; }
+  .meta { margin: 0; font-size: var(--text-sm); color: var(--text-tertiary); }
 
-  /* La cifra que manda: cuántas posiciones tienen consejo y cuántas no. */
-  .tira {
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px;
-    background: var(--separator); border-radius: var(--radius-card); overflow: hidden;
-    box-shadow: var(--shadow-sm);
-  }
-  .tira > div { background: var(--bg-base); padding: var(--space-4) var(--space-6); }
-  .tira .n { display: block; font-family: var(--font-mono); font-size: var(--text-xl); letter-spacing: -0.02em; }
-  .tira .q { display: block; margin-top: var(--space-1); font-size: var(--text-xs); color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.04em; }
+  /* ---------- El resumen: una cifra y una barra, no tres tarjetas ---------- */
+  .resumen { padding: var(--space-6) 0 0; }
+  .cifra-linea { display: flex; align-items: baseline; gap: var(--space-4); flex-wrap: wrap; }
+  .cifra { margin: 0; font-size: var(--text-display); font-weight: 600; letter-spacing: -0.04em; line-height: 0.85; }
+  .cifra-texto { margin: 0; font-size: var(--text-md); color: var(--text-secondary); max-width: 32ch; }
+  .cifra-texto b { color: var(--text-primary); font-weight: 600; }
 
-  .bloque { background: var(--bg-base); border-radius: var(--radius-card); box-shadow: var(--shadow-sm); overflow: hidden; }
-  .bloque-cabecera {
-    display: flex; align-items: center; gap: var(--space-3);
-    padding: var(--space-4) var(--space-6);
-    border-bottom: 1px solid var(--separator);
-  }
-  .bloque-titulo { margin: 0; font-size: var(--text-md); font-weight: 600; letter-spacing: -0.01em; }
-  .bloque-cuenta {
-    margin-left: auto; font-family: var(--font-mono); font-size: var(--text-sm);
-    color: var(--text-tertiary);
-  }
-  /* El punto es el estado: el color no va en la letra, que es la regla del sistema. */
-  .punto { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
-  .p-vender { background: var(--color-danger); }
-  .p-comprar { background: var(--color-success); }
-  .p-mantener { background: var(--text-tertiary); }
-  .p-sin { background: transparent; border: 1px dashed var(--text-tertiary); }
+  .barra { display: flex; gap: 2px; height: 10px; margin-top: var(--space-6); }
+  .barra span { display: block; }
+  .barra .b-vender { background: var(--veredicto-vender); border-radius: 5px 0 0 5px; }
+  .barra .b-comprar { background: var(--veredicto-comprar); }
+  .barra .b-mantener { background: var(--text-tertiary); }
+  .barra .b-sin { background: var(--vacio); border-radius: 0 5px 5px 0; }
 
+  .leyenda { display: flex; flex-wrap: wrap; gap: var(--space-6); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+  .leyenda li { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); }
+  .leyenda .cuenta { color: var(--text-primary); font-weight: 600; }
+  .pto { width: 8px; height: 8px; border-radius: 2px; flex: 0 0 auto; }
+  .pto.v { background: var(--veredicto-vender); }
+  .pto.c { background: var(--veredicto-comprar); }
+  .pto.m { background: var(--text-tertiary); }
+  .pto.s { background: var(--vacio); }
+  .pie-resumen { margin: var(--space-3) 0 0; font-size: var(--text-xs); color: var(--text-tertiary); }
+
+  /* ---------- Secciones: una línea de color que es el veredicto ---------- */
+  .seccion { margin-top: var(--space-12); padding-left: var(--space-6); border-left: 3px solid var(--separator); }
+  .s-vender { border-left-color: var(--veredicto-vender); }
+  .s-comprar { border-left-color: var(--veredicto-comprar); }
+  .s-mantener { border-left-color: var(--text-tertiary); }
+  .s-sin { border-left-color: var(--vacio); }
+
+  .seccion-cabecera {
+    display: flex; align-items: baseline; gap: var(--space-3);
+    padding-bottom: var(--space-3); border-bottom: 1px solid var(--separator);
+  }
+  .veredicto { margin: 0; font-size: var(--text-xl); font-weight: 600; letter-spacing: -0.02em; }
+  .s-vender .veredicto { color: var(--veredicto-vender); }
+  .s-comprar .veredicto { color: var(--veredicto-comprar); }
+  .s-mantener .veredicto { color: var(--text-secondary); }
+  .s-sin .veredicto { color: var(--text-tertiary); }
+  .seccion-cuenta { margin-left: auto; font-size: var(--text-sm); color: var(--text-secondary); }
+
+  /* ---------- La fila: nombre, forma, variación y motivo ---------- */
   .fila {
-    display: grid; grid-template-columns: minmax(0, 1fr) 92px minmax(0, 1.5fr);
-    gap: var(--space-4); align-items: baseline;
-    padding: var(--space-3) var(--space-6);
+    display: grid; grid-template-columns: minmax(0, 1fr) 44px 64px;
+    column-gap: var(--space-4); row-gap: var(--space-1);
+    align-items: center; padding: var(--space-3) 0;
   }
   .fila + .fila { border-top: 1px solid var(--separator); }
-  .nombre { font-weight: 600; overflow-wrap: anywhere; }
-  .ticker { display: block; font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 400; color: var(--text-tertiary); }
-  .insignia {
-    justify-self: start; padding: 0 var(--space-2);
-    border: 1px solid var(--separator); border-radius: var(--radius-control);
-    background: var(--bg-base); font-family: var(--font-mono);
-    font-size: var(--text-xs); color: var(--text-secondary); white-space: nowrap;
+  .fila-linea { grid-column: 1; grid-row: 1; display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+  .nombre { font-size: var(--text-md); font-weight: 600; letter-spacing: -0.01em; }
+  .ticker { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary); }
+  .clase { font-size: var(--text-xs); color: var(--text-secondary); }
+
+  /* La forma de la serie: 30 cierres, normalizados a la propia fila.
+     Es un dato, no un estado, así que va en gris y no en el color del veredicto. */
+  .spark { grid-column: 2; grid-row: 1; color: var(--text-tertiary); display: block; }
+  .var { grid-column: 3; grid-row: 1; text-align: right; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary); }
+  .var.nada { color: var(--text-tertiary); }
+
+  .motivo {
+    grid-column: 1 / -1; grid-row: 2; margin: 0;
+    font-size: var(--text-sm); color: var(--text-secondary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .motivo { font-size: var(--text-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
+  /* La frase que decide, en el color del texto principal: se escanea sin leer. */
+  .motivo b { color: var(--text-primary); font-weight: 600; }
 
-  .sin-respaldo { border-left: 3px solid var(--borde-aviso); background: var(--tinte-aviso); padding-left: calc(var(--space-6) - 3px); }
-  .marca { display: inline-block; margin-left: var(--space-2); font-size: var(--text-xs); color: var(--text-secondary); }
+  /* La auditoría no sostuvo el veredicto: borde, tinte y la palabra. */
+  .sin-respaldo { background: var(--tinte-aviso); padding-left: var(--space-3); padding-right: var(--space-3); border-radius: var(--radius-control); }
+  .marca { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--text-secondary); }
+  .marca::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--borde-aviso); }
 
-  /* El bloque de lo que no se pudo analizar: agrupado por motivo, no 17 filas iguales. */
-  .motivos { padding: var(--space-4) var(--space-6) var(--space-6); display: grid; gap: var(--space-3); }
-  .motivo-grupo { display: grid; grid-template-columns: 44px 1fr; gap: var(--space-4); align-items: baseline; }
-  .motivo-cuenta { font-family: var(--font-mono); font-size: var(--text-md); color: var(--text-tertiary); text-align: right; }
-  .motivo-texto { font-size: var(--text-sm); color: var(--text-secondary); }
-  .motivo-texto b { color: var(--text-primary); font-weight: 600; }
-  .motivo-cuales { display: block; margin-top: var(--space-1); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-tertiary); }
+  /* ---------- Lo que no se pudo analizar: por motivo, no 17 filas ---------- */
+  .grupo { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--space-4); padding: var(--space-3) 0; }
+  .grupo + .grupo { border-top: 1px solid var(--separator); }
+  .grupo-cuenta { font-size: var(--text-lg); font-weight: 600; color: var(--text-tertiary); text-align: right; line-height: 1.2; }
 
-  .pie { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
+  /* El bloque que no se puede accionar arranca plegado: el recuento sigue a la vista. */
+  .s-sin summary { cursor: pointer; list-style: none; }
+  .s-sin summary::-webkit-details-marker { display: none; }
+  .s-sin summary::after { content: "+"; margin-left: var(--space-3); font-size: var(--text-md); color: var(--text-tertiary); }
+  .s-sin details[open] summary::after { content: "−"; }
+  .s-sin summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 2px; }
+  .grupo-titulo { margin: 0; font-size: var(--text-base); font-weight: 600; }
+  .grupo-texto { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+  .grupo-cuales {
+    display: block; margin-top: var(--space-1); font-family: var(--font-mono);
+    font-size: var(--text-xs); color: var(--text-tertiary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* ---------- Pie ---------- */
+  .pie { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; margin-top: var(--space-12); padding-top: var(--space-6); border-top: 1px solid var(--separator); }
   .btn {
     height: 44px; padding: 0 var(--space-4); border-radius: var(--radius-control);
     border: 1px solid var(--separator); background: var(--bg-base);
@@ -96,7 +142,8 @@
   }
   .btn.primary { background: var(--text-primary); color: var(--bg-base); border-color: transparent; }
   .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .nota { margin: 0; font-size: var(--text-xs); color: var(--text-tertiary); }
+  .nota { margin: 0; font-size: var(--text-xs); color: var(--text-tertiary); flex: 1 1 240px; }
+
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
@@ -104,146 +151,185 @@
 <main>
   <header class="cabecera">
     <h1>El consejo de tu cartera</h1>
-    <p class="cuando">2026-11-09 12:49 · mistral-large</p>
+    <p class="meta">9 de noviembre, 12:49 · mistral-large</p>
   </header>
 
-  <div class="tira">
-    <div><span class="n">32</span><span class="q">posiciones</span></div>
-    <div><span class="n">15</span><span class="q">con veredicto</span></div>
-    <div><span class="n">17</span><span class="q">sin analizar</span></div>
-  </div>
-
-  <section class="bloque">
-    <div class="bloque-cabecera">
-      <span class="punto p-vender"></span>
-      <h2 class="bloque-titulo">Vender</h2>
-      <span class="bloque-cuenta">1</span>
+  <section class="resumen" aria-labelledby="resumen-titulo">
+    <h2 id="resumen-titulo" hidden>Resumen</h2>
+    <div class="cifra-linea">
+      <p class="cifra">7</p>
+      <p class="cifra-texto">de <b>32</b> posiciones piden una decisión. <b>15</b> tienen consejo; <b>17</b> no se pudieron analizar.</p>
     </div>
+    <div class="barra" role="img" aria-label="Reparto de la cartera: 1 vender, 6 comprar, 8 mantener, 17 sin analizar.">
+      <span class="b-vender" style="flex: 1"></span>
+      <span class="b-comprar" style="flex: 6"></span>
+      <span class="b-mantener" style="flex: 8"></span>
+      <span class="b-sin" style="flex: 17"></span>
+    </div>
+    <ul class="leyenda">
+      <li><span class="pto v"></span>vender <span class="cuenta">1</span></li>
+      <li><span class="pto c"></span>comprar <span class="cuenta">6</span></li>
+      <li><span class="pto m"></span>mantener <span class="cuenta">8</span></li>
+      <li><span class="pto s"></span>sin analizar <span class="cuenta">17</span></li>
+    </ul>
+    <p class="pie-resumen">Cada línea son los cierres de las últimas 30 sesiones; el porcentaje, su variación en ese tramo.</p>
+  </section>
+
+  <section class="seccion s-vender" aria-labelledby="v-vender">
+    <header class="seccion-cabecera">
+      <h2 class="veredicto" id="v-vender">Vender</h2>
+      <span class="seccion-cuenta">1 posición</span>
+    </header>
     <div class="fila">
-      <span class="nombre">ServiceNow<span class="ticker">NOW</span></span>
-      <span class="insignia">accion</span>
-      <span class="motivo">caída técnica y operativa (despidos, AI disruptiva) sin señales de recuperación</span>
+      <div class="fila-linea">
+        <span class="nombre">ServiceNow</span>
+        <span class="ticker">NOW</span>
+      </div>
+      <svg class="spark" viewBox="0 0 44 18" width="44" height="18" aria-hidden="true"><path d="M0.0 8.8 L1.5 9.1 L3.0 8.1 L4.6 7.2 L6.1 8.0 L7.6 7.6 L9.1 7.2 L10.6 7.2 L12.1 6.7 L13.7 6.4 L15.2 6.6 L16.7 7.0 L18.2 6.7 L19.7 4.6 L21.2 6.2 L22.8 5.3 L24.3 4.3 L25.8 3.4 L27.3 2.5 L28.8 2.0 L30.3 2.2 L31.9 3.0 L33.4 4.2 L34.9 14.1 L36.4 15.2 L37.9 15.0 L39.4 14.2 L41.0 14.3 L42.5 15.9 L44.0 16.0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span class="var" title="Variación del cierre en 30 sesiones">−22,4 %</span>
+      <p class="motivo" title="Caída técnica y operativa (despidos, IA disruptiva) sin señales de recuperación.">Caída técnica y operativa (despidos, IA disruptiva) <b>sin señales de recuperación</b>.</p>
     </div>
   </section>
 
-  <section class="bloque">
-    <div class="bloque-cabecera">
-      <span class="punto p-comprar"></span>
-      <h2 class="bloque-titulo">Comprar</h2>
-      <span class="bloque-cuenta">6</span>
+  <section class="seccion s-comprar" aria-labelledby="v-comprar">
+    <header class="seccion-cabecera">
+      <h2 class="veredicto" id="v-comprar">Comprar</h2>
+      <span class="seccion-cuenta">6 posiciones</span>
+    </header>
+    <div class="fila">
+      <div class="fila-linea"><span class="nombre">NVIDIA</span><span class="ticker">NVDA</span></div>
+      <svg class="spark" viewBox="0 0 44 18" width="44" height="18" aria-hidden="true"><path d="M0.0 4.5 L1.5 4.9 L3.0 4.6 L4.6 4.0 L6.1 3.3 L7.6 2.1 L9.1 2.0 L10.6 2.4 L12.1 4.1 L13.7 4.4 L15.2 5.1 L16.7 4.6 L18.2 6.4 L19.7 7.3 L21.2 8.1 L22.8 7.4 L24.3 7.5 L25.8 6.2 L27.3 8.6 L28.8 8.9 L30.3 7.6 L31.9 7.2 L33.4 7.8 L34.9 8.2 L36.4 10.4 L37.9 11.0 L39.4 9.9 L41.0 11.5 L42.5 16.0 L44.0 14.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span class="var">−18,4 %</span>
+      <p class="motivo" title="Descuento del 40 % respecto a máximos y liderazgo en IA, pese al escándalo corporativo."><b>Descuento del 40 %</b> respecto a máximos y liderazgo en IA, pese al escándalo corporativo.</p>
     </div>
     <div class="fila">
-      <span class="nombre">NVIDIA<span class="ticker">NVDA</span></span>
-      <span class="insignia">accion</span>
-      <span class="motivo">descuento del 40 % respecto a máximos y liderazgo en AI, pese al escándalo corporativo</span>
+      <div class="fila-linea"><span class="nombre">Alphabet</span><span class="ticker">GOOGL</span></div>
+      <svg class="spark" viewBox="0 0 44 18" width="44" height="18" aria-hidden="true"><path d="M0.0 4.1 L1.5 4.4 L3.0 3.8 L4.6 4.9 L6.1 3.9 L7.6 3.4 L9.1 3.1 L10.6 2.6 L12.1 3.0 L13.7 2.4 L15.2 2.2 L16.7 2.0 L18.2 3.1 L19.7 2.9 L21.2 4.5 L22.8 3.8 L24.3 4.5 L25.8 5.6 L27.3 7.5 L28.8 8.3 L30.3 8.9 L31.9 8.2 L33.4 7.4 L34.9 15.1 L36.4 15.8 L37.9 16.0 L39.4 15.8 L41.0 14.1 L42.5 15.3 L44.0 14.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span class="var">−16,9 %</span>
+      <p class="motivo" title="Fundamentales robustos y descuento técnico (RSI bajo), aunque los riesgos regulatorios persisten.">Fundamentales robustos y <b>descuento técnico (RSI bajo)</b>, aunque los riesgos regulatorios persisten.</p>
     </div>
     <div class="fila">
-      <span class="nombre">Alphabet<span class="ticker">GOOGL</span></span>
-      <span class="insignia">accion</span>
-      <span class="motivo">fundamentales robustos y descuento técnico (RSI bajo), aunque los riesgos regulatorios persisten</span>
+      <div class="fila-linea"><span class="nombre">ASP Isotopes</span><span class="ticker">ASPI</span></div>
+      <svg class="spark" viewBox="0 0 44 18" width="44" height="18" aria-hidden="true"><path d="M0.0 5.8 L1.5 5.4 L3.0 5.2 L4.6 4.7 L6.1 2.2 L7.6 2.0 L9.1 2.9 L10.6 2.8 L12.1 3.2 L13.7 5.2 L15.2 7.7 L16.7 9.5 L18.2 12.0 L19.7 10.3 L21.2 11.1 L22.8 12.1 L24.3 12.4 L25.8 10.8 L27.3 11.7 L28.8 13.4 L30.3 12.5 L31.9 12.1 L33.4 12.4 L34.9 11.3 L36.4 12.5 L37.9 13.5 L39.4 15.0 L41.0 13.8 L42.5 16.0 L44.0 11.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span class="var">−20,2 %</span>
+      <p class="motivo" title="Inicio de producción de helio y proyecciones de EBITDA positivas, pese a pérdidas actuales."><b>Inicio de producción de helio</b> y proyecciones de EBITDA positivas, pese a pérdidas actuales.</p>
     </div>
     <div class="fila">
-      <span class="nombre">ASPI<span class="ticker">ASPI</span></span>
-      <span class="insignia">accion</span>
-      <span class="motivo">inicio de producción de helio y proyecciones de EBITDA positivas, pese a pérdidas actuales</span>
+      <div class="fila-linea"><span class="nombre">Fly</span><span class="ticker">FLY</span></div>
+      <svg class="spark" viewBox="0 0 44 18" width="44" height="18" aria-hidden="true"><path d="M0.0 2.0 L1.5 4.0 L3.0 3.5 L4.6 4.0 L6.1 3.2 L7.6 4.4 L9.1 4.0 L10.6 6.1 L12.1 7.4 L13.7 8.4 L15.2 9.4 L16.7 11.0 L18.2 13.1 L19.7 11.8 L21.2 13.5 L22.8 13.7 L24.3 14.2 L25.8 12.1 L27.3 12.3 L28.8 11.2 L30.3 11.2 L31.9 8.6 L33.4 8.7 L34.9 8.6 L36.4 11.7 L37.9 14.3 L39.4 13.1 L41.0 12.9 L42.5 16.0 L44.0 7.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span class="var">−13,9 %</span>
+      <p class="motivo" title="Entrada en el programa lunar de la NASA y repunte reciente justifican optimismo.">Entrada en el <b>programa lunar de la NASA</b> y repunte reciente justifican optimismo.</p>
     </div>
     <div class="fila">
-      <span class="nombre">Fly<span class="ticker">FLY</span></span>
-      <span class="insignia">accion</span>
-      <span class="motivo">entrada en el programa lunar de la NASA y repunte reciente justifican optimismo</span>
+      <div class="fila-linea"><span class="nombre">PulteGroup</span><span class="ticker">PHM</span></div>
+      <svg class="spark" viewBox="0 0 44 18" width="44" height="18" aria-hidden="true"><path d="M0.0 10.9 L1.5 11.2 L3.0 12.5 L4.6 12.3 L6.1 12.6 L7.6 13.6 L9.1 12.5 L10.6 14.4 L12.1 13.8 L13.7 14.5 L15.2 15.1 L16.7 14.8 L18.2 16.0 L19.7 14.1 L21.2 13.8 L22.8 15.2 L24.3 13.3 L25.8 14.1 L27.3 10.7 L28.8 9.8 L30.3 9.7 L31.9 9.5 L33.4 10.6 L34.9 8.1 L36.4 7.9 L37.9 4.5 L39.4 6.8 L41.0 2.0 L42.5 2.4 L44.0 3.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span class="var">+11,2 %</span>
+      <p class="motivo" title="Momentum alcista (RSI 63) y rally postelectoral en vivienda."><b>Momentum alcista (RSI 63)</b> y rally postelectoral en vivienda.</p>
     </div>
     <div class="fila">
-      <span class="nombre">PulteGroup<span class="ticker">PHM</span></span>
-      <span class="insignia">accion</span>
-      <span class="motivo">momentum alcista (RSI 63) y rally postelectoral en vivienda</span>
-    </div>
-    <div class="fila">
-      <span class="nombre">Plata<span class="ticker">SI=F</span></span>
-      <span class="insignia">materia</span>
-      <span class="motivo">tendencia alcista con la debilidad del dólar como catalizador</span>
+      <div class="fila-linea"><span class="nombre">Plata</span><span class="ticker">SI=F</span><span class="clase">materia prima</span></div>
+      <span class="var nada">sin serie</span>
+      <p class="motivo" title="Tendencia alcista con la debilidad del dólar como catalizador."><b>Tendencia alcista</b> con la debilidad del dólar como catalizador.</p>
     </div>
   </section>
 
-  <section class="bloque">
-    <div class="bloque-cabecera">
-      <span class="punto p-mantener"></span>
-      <h2 class="bloque-titulo">Mantener</h2>
-      <span class="bloque-cuenta">8</span>
-    </div>
+  <section class="seccion s-mantener" aria-labelledby="v-mantener">
+    <header class="seccion-cabecera">
+      <h2 class="veredicto" id="v-mantener">Mantener</h2>
+      <span class="seccion-cuenta">8 posiciones</span>
+    </header>
     <div class="fila sin-respaldo">
-      <span class="nombre">Palantir<span class="ticker">PLTR</span></span>
-      <span class="insignia">accion</span>
-      <span class="motivo">crecimiento en AI empresarial, pero alta volatilidad y sentimiento polarizado<span class="marca">sin respaldo</span></span>
+      <div class="fila-linea">
+        <span class="nombre">Palantir</span>
+        <span class="ticker">PLTR</span>
+        <span class="marca">sin respaldo</span>
+      </div>
+      <svg class="spark" viewBox="0 0 44 18" width="44" height="18" aria-hidden="true"><path d="M0.0 7.6 L1.5 7.7 L3.0 7.7 L4.6 6.9 L6.1 7.3 L7.6 7.1 L9.1 6.4 L10.6 5.9 L12.1 4.7 L13.7 2.0 L15.2 2.0 L16.7 2.1 L18.2 4.1 L19.7 4.2 L21.2 8.0 L22.8 5.9 L24.3 6.3 L25.8 3.9 L27.3 5.3 L28.8 5.2 L30.3 4.6 L31.9 4.7 L33.4 5.2 L34.9 5.3 L36.4 8.5 L37.9 10.0 L39.4 10.7 L41.0 11.7 L42.5 16.0 L44.0 14.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span class="var">−14,5 %</span>
+      <p class="motivo" title="Crecimiento en IA empresarial, pero alta volatilidad y sentimiento polarizado.">Crecimiento en IA empresarial, pero <b>alta volatilidad</b> y sentimiento polarizado.</p>
     </div>
     <div class="fila">
-      <span class="nombre">Apple<span class="ticker">AAPL</span></span>
-      <span class="insignia">accion</span>
-      <span class="motivo">equilibrio técnico y fundamentales sólidos, pero sin catalizadores claros a corto plazo</span>
+      <div class="fila-linea"><span class="nombre">Apple</span><span class="ticker">AAPL</span></div>
+      <svg class="spark" viewBox="0 0 44 18" width="44" height="18" aria-hidden="true"><path d="M0.0 9.7 L1.5 16.0 L3.0 13.5 L4.6 15.4 L6.1 13.0 L7.6 13.6 L9.1 13.1 L10.6 10.9 L12.1 8.3 L13.7 11.0 L15.2 7.9 L16.7 7.7 L18.2 6.6 L19.7 7.2 L21.2 6.2 L22.8 6.6 L24.3 9.0 L25.8 5.8 L27.3 2.9 L28.8 3.2 L30.3 5.9 L31.9 3.7 L33.4 6.0 L34.9 2.4 L36.4 5.4 L37.9 9.8 L39.4 14.3 L41.0 2.0 L42.5 5.7 L44.0 7.0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span class="var">+1,2 %</span>
+      <p class="motivo" title="Equilibrio técnico y fundamentales sólidos, pero sin catalizadores claros a corto plazo.">Equilibrio técnico y fundamentales sólidos, pero <b>sin catalizadores claros</b> a corto plazo.</p>
     </div>
     <div class="fila">
-      <span class="nombre">Chevron<span class="ticker">CVX</span></span>
-      <span class="insignia">accion</span>
-      <span class="motivo">fortaleza financiera y dividendo atractivo, pero debilidad técnica y división institucional</span>
+      <div class="fila-linea"><span class="nombre">Chevron</span><span class="ticker">CVX</span></div>
+      <svg class="spark" viewBox="0 0 44 18" width="44" height="18" aria-hidden="true"><path d="M0.0 15.0 L1.5 15.9 L3.0 16.0 L4.6 14.7 L6.1 14.9 L7.6 15.0 L9.1 14.5 L10.6 15.6 L12.1 12.7 L13.7 12.5 L15.2 11.2 L16.7 10.0 L18.2 8.0 L19.7 9.2 L21.2 6.7 L22.8 7.0 L24.3 6.4 L25.8 5.9 L27.3 6.0 L28.8 3.0 L30.3 3.6 L31.9 5.3 L33.4 4.8 L34.9 3.8 L36.4 2.0 L37.9 5.5 L39.4 6.6 L41.0 10.3 L42.5 12.1 L44.0 12.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span class="var">+3,0 %</span>
+      <p class="motivo" title="Fortaleza financiera y dividendo atractivo, pero debilidad técnica y división institucional.">Fortaleza financiera y dividendo atractivo, pero <b>debilidad técnica</b> y división institucional.</p>
     </div>
     <div class="fila">
-      <span class="nombre">Lithium Americas<span class="ticker">LAC</span></span>
-      <span class="insignia">accion</span>
-      <span class="motivo">potencial en litio, pero sin ingresos reportados y corrección técnica en curso</span>
+      <div class="fila-linea"><span class="nombre">Lithium Americas</span><span class="ticker">LAC</span></div>
+      <svg class="spark" viewBox="0 0 44 18" width="44" height="18" aria-hidden="true"><path d="M0.0 2.0 L1.5 2.8 L3.0 2.8 L4.6 3.8 L6.1 4.2 L7.6 4.2 L9.1 4.3 L10.6 6.5 L12.1 7.3 L13.7 7.5 L15.2 9.2 L16.7 10.0 L18.2 12.2 L19.7 9.3 L21.2 10.3 L22.8 11.0 L24.3 11.0 L25.8 11.0 L27.3 11.7 L28.8 12.2 L30.3 13.0 L31.9 10.7 L33.4 10.5 L34.9 11.2 L36.4 12.8 L37.9 14.0 L39.4 15.3 L41.0 14.2 L42.5 16.0 L44.0 14.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span class="var">−28,0 %</span>
+      <p class="motivo" title="Potencial en litio, pero sin ingresos reportados y corrección técnica en curso.">Potencial en litio, pero <b>sin ingresos reportados</b> y corrección técnica en curso.</p>
     </div>
     <div class="fila">
-      <span class="nombre">Lockheed Martin<span class="ticker">LMT</span></span>
-      <span class="insignia">accion</span>
-      <span class="motivo">backlog récord y estabilidad defensiva, pero la incertidumbre política frena el impulso</span>
+      <div class="fila-linea"><span class="nombre">Lockheed Martin</span><span class="ticker">LMT</span></div>
+      <svg class="spark" viewBox="0 0 44 18" width="44" height="18" aria-hidden="true"><path d="M0.0 14.2 L1.5 14.7 L3.0 15.0 L4.6 15.4 L6.1 15.4 L7.6 15.3 L9.1 14.9 L10.6 16.0 L12.1 15.2 L13.7 15.0 L15.2 14.8 L16.7 15.5 L18.2 13.8 L19.7 12.8 L21.2 10.9 L22.8 11.2 L24.3 11.2 L25.8 10.9 L27.3 7.2 L28.8 5.8 L30.3 2.8 L31.9 4.0 L33.4 3.3 L34.9 2.0 L36.4 2.6 L37.9 2.0 L39.4 2.4 L41.0 6.7 L42.5 8.5 L44.0 9.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span class="var">+9,5 %</span>
+      <p class="motivo" title="Backlog récord y estabilidad defensiva, pero la incertidumbre política frena el impulso."><b>Backlog récord</b> y estabilidad defensiva, pero la incertidumbre política frena el impulso.</p>
     </div>
     <div class="fila">
-      <span class="nombre">Redwire<span class="ticker">RDW</span></span>
-      <span class="insignia">accion</span>
-      <span class="motivo">backlog creciente, pero pérdidas persistentes y debilidad técnica</span>
+      <div class="fila-linea"><span class="nombre">Redwire</span><span class="ticker">RDW</span></div>
+      <svg class="spark" viewBox="0 0 44 18" width="44" height="18" aria-hidden="true"><path d="M0.0 2.0 L1.5 3.3 L3.0 4.1 L4.6 3.8 L6.1 2.9 L7.6 4.2 L9.1 3.6 L10.6 4.7 L12.1 6.0 L13.7 6.5 L15.2 7.5 L16.7 7.7 L18.2 9.2 L19.7 8.4 L21.2 9.9 L22.8 9.7 L24.3 10.1 L25.8 9.4 L27.3 10.6 L28.8 9.9 L30.3 10.0 L31.9 8.5 L33.4 8.1 L34.9 7.7 L36.4 9.9 L37.9 11.4 L39.4 10.6 L41.0 11.7 L42.5 16.0 L44.0 13.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span class="var">−35,6 %</span>
+      <p class="motivo" title="Backlog creciente, pero pérdidas persistentes y debilidad técnica.">Backlog creciente, pero <b>pérdidas persistentes</b> y debilidad técnica.</p>
     </div>
     <div class="fila">
-      <span class="nombre">Rocket Lab<span class="ticker">RKLB</span></span>
-      <span class="insignia">accion</span>
-      <span class="motivo">retraso en Neutron y ventas del CFO generan cautela, aunque el sector espacial tiene potencial</span>
+      <div class="fila-linea"><span class="nombre">Rocket Lab</span><span class="ticker">RKLB</span></div>
+      <svg class="spark" viewBox="0 0 44 18" width="44" height="18" aria-hidden="true"><path d="M0.0 3.4 L1.5 4.6 L3.0 4.6 L4.6 4.2 L6.1 2.5 L7.6 3.0 L9.1 2.0 L10.6 3.5 L12.1 5.2 L13.7 5.3 L15.2 6.5 L16.7 7.2 L18.2 9.6 L19.7 11.5 L21.2 13.7 L22.8 13.4 L24.3 13.6 L25.8 12.3 L27.3 13.5 L28.8 12.8 L30.3 12.2 L31.9 10.1 L33.4 9.9 L34.9 9.7 L36.4 11.8 L37.9 13.1 L39.4 11.9 L41.0 12.9 L42.5 16.0 L44.0 12.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span class="var">−26,5 %</span>
+      <p class="motivo" title="Retraso en Neutron y ventas del CFO generan cautela, aunque el sector espacial tiene potencial."><b>Retraso en Neutron</b> y ventas del CFO generan cautela, aunque el sector espacial tiene potencial.</p>
     </div>
     <div class="fila">
-      <span class="nombre">Platino<span class="ticker">PL=F</span></span>
-      <span class="insignia">materia</span>
-      <span class="motivo">lateralizado sin drivers claros, pese a la correlación con el oro</span>
+      <div class="fila-linea"><span class="nombre">Platino</span><span class="ticker">PL=F</span><span class="clase">materia prima</span></div>
+      <span class="var nada">sin serie</span>
+      <p class="motivo" title="Lateralizado sin drivers claros, pese a la correlación con el oro.">Lateralizado <b>sin drivers claros</b>, pese a la correlación con el oro.</p>
     </div>
   </section>
 
-  <section class="bloque">
-    <div class="bloque-cabecera">
-      <span class="punto p-sin"></span>
-      <h2 class="bloque-titulo">Sin analizar</h2>
-      <span class="bloque-cuenta">17</span>
-    </div>
-    <div class="motivos">
-      <div class="motivo-grupo">
-        <span class="motivo-cuenta">13</span>
-        <span class="motivo-texto"><b>Fondos sin serie todavía.</b> La serie de cada fondo se construye un cierre por día y necesita 20.
-          <span class="motivo-cuales">ES0146309002 · ES0165265002 · ES0173311103 · IE00064TWYK9 · IE000N4ZYX28 · IE0031786696 · IE00BYX5MX67 · LU0082087510 · LU0273148055 · LU0374901568 · LU0625737910 · LU1223082196 · NO0013620781</span>
-        </span>
-      </div>
-      <div class="motivo-grupo">
-        <span class="motivo-cuenta">1</span>
-        <span class="motivo-texto"><b>OCI1 va por 15 de 20 cierres.</b> Le faltan cinco sesiones.
-          <span class="motivo-cuales">OCI1</span>
-        </span>
-      </div>
-      <div class="motivo-grupo">
-        <span class="motivo-cuenta">2</span>
-        <span class="motivo-texto"><b>Carteras gestionadas.</b> Un robo-advisor no publica desglose, así que no hay nada que analizar.
-          <span class="motivo-cuales">Revolut Robo-advisor · MyInvestor Cartera Automatizada</span>
-        </span>
-      </div>
-      <div class="motivo-grupo">
-        <span class="motivo-cuenta">1</span>
-        <span class="motivo-texto"><b>Efectivo.</b> No cotiza; su valor es el que declaraste.
-          <span class="motivo-cuales">Efectivo</span>
-        </span>
+  <section class="seccion s-sin" aria-labelledby="v-sin">
+    <details>
+      <summary class="seccion-cabecera">
+        <h2 class="veredicto" id="v-sin">Sin analizar</h2>
+        <span class="seccion-cuenta">17 posiciones</span>
+      </summary>
+    <div class="grupo">
+      <span class="grupo-cuenta">13</span>
+      <div>
+        <p class="grupo-titulo">Fondos sin serie todavía</p>
+        <p class="grupo-texto">La serie de cada fondo se construye un cierre por día y necesita 20.</p>
+        <span class="grupo-cuales" title="ES0146309002 · ES0165265002 · ES0173311103 · IE00064TWYK9 · IE000N4ZYX28 · IE0031786696 · IE00BYX5MX67 · LU0082087510 · LU0273148055 · LU0374901568 · LU0625737910 · LU1223082196 · NO0013620781">ES0146309002 · ES0165265002 · ES0173311103 · IE00064TWYK9 · IE000N4ZYX28 · IE0031786696 · IE00BYX5MX67 · LU0082087510 · LU0273148055 · LU0374901568 · LU0625737910 · LU1223082196 · NO0013620781</span>
       </div>
     </div>
+    <div class="grupo">
+      <span class="grupo-cuenta">1</span>
+      <div>
+        <p class="grupo-titulo">OCI1 va por 15 de 20 cierres</p>
+        <p class="grupo-texto">Le faltan cinco sesiones.</p>
+        <span class="grupo-cuales">OCI1</span>
+      </div>
+    </div>
+    <div class="grupo">
+      <span class="grupo-cuenta">2</span>
+      <div>
+        <p class="grupo-titulo">Carteras gestionadas</p>
+        <p class="grupo-texto">Un robo-advisor no publica desglose, así que no hay nada que analizar.</p>
+        <span class="grupo-cuales">Revolut Robo-advisor · MyInvestor Cartera Automatizada</span>
+      </div>
+    </div>
+    <div class="grupo">
+      <span class="grupo-cuenta">1</span>
+      <div>
+        <p class="grupo-titulo">Efectivo</p>
+        <p class="grupo-texto">No cotiza; su valor es el que declaraste.</p>
+        <span class="grupo-cuales">Efectivo</span>
+      </div>
+    </div>
+    </details>
   </section>
 
   <div class="pie">

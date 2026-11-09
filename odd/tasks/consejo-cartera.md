@@ -29,6 +29,7 @@ Hoy el módulo `trading` analiza **un** ticker y el consejo es un texto. Esto es
 - **T7 · S1 · worker · `e3e3a0a` — HECHA.** Persistencia de los veredictos por posición, para que la pantalla los muestre sin volver a correr el análisis. `guardar_consejo()` y `consejo_guardado()`, cuatro tablas. Ver L14.
 - **T8 · S1, S3 · worker · `3d7adf3` — HECHA.** Pantalla: cada posición con su veredicto y su insignia de clase, y la sección de redes visible aunque diga «sin datos, y este es el motivo». `GET`/`POST /modulo/trading/consejo`. Ver L15.
 - **T9 · S1 · inline · `consejo_id 1` — HECHA.** Corrida real sobre las 32 posiciones: llamadas, tokens, y el informe honesto de qué no pudo decir cada clase. Ver L16.
+- **Diseño · S1, S3 · inline · `f2d9b58`…`97fc976` — CERRADO, sin PR.** El rediseño de la pantalla del consejo y sus cinco commits (`f2d9b58`, `693f9f6`, `4cc6158`, `ffa2c8f`, `97fc976`) son un **slice propio** de la cadena: no corresponden a ninguna T y todavía no tienen PR. Ver L17, L18 y L19.
 
 ## Log
 
@@ -160,3 +161,19 @@ Ninguno implementado todavía: se elige uno y después se cablea.
 **Cartera, 2026-11-09**: se vendieron NOW y LMT enteras y se compraron 0,17057421 NVDA a 178,34 $ (30,42 $). NVDA queda en 0,61471872 con coste medio 210,0798. Los precios de venta son los últimos guardados porque el usuario dijo que daba igual: la posición se cerró entera.
 
 **Pendiente que propuso el usuario**: LMT queda «en la recámara» como acción a estudiar **una vez al mes** por si conviene comprarla, y quiere lo mismo con otros tipos de acción. Es una lista de seguimiento con revisión periódica, no una feature del consejo: necesita su propio documento cuando se aborde.
+
+**L19 — el tablero 01 se rediseñó tres veces, y el color resolvió lo que el sistema dejaba abierto.** El usuario: «Ese por veredicto está mejor, bien. Aunque aún tiene ámbito de mejora», y al final «de momento me parece aceptable». `design/system.md` decía literalmente que «nada distingue un `comprar` de un `vender`» y que eso era lo que la revisión de UI tenía que resolver. Se resolvió.
+
+**La escala del veredicto, en color.** Dos tokens nuevos: `--veredicto-vender` `#B4432A` y `--veredicto-comprar` `#2F6B4F`. Los dos polos llevan tono y **el centro (`mantener`) se queda neutro a propósito**: no hacer nada no es un color. Es una escala, no un semáforo, que es lo que el sistema ya había decidido. Medido: 5,56:1 y 6,29:1 sobre blanco como letra, así que por primera vez el veredicto puede ir en color sin romper AA — `--color-success` (2,22:1) y `--color-danger` (3,55:1) siguen sin servir.
+
+**El tinte del 8 % se descartó por medición, no por gusto.** `--text-tertiary` sobre `color-mix(... 8%, blanco)` da **4,23:1**, por debajo de 4,5; a 3 % da 4,54:1, demasiado al filo. Regla que queda: **dentro de un bloque teñido sólo puede haber texto primario y secundario**. En su lugar, un **lomo vertical de 3 px** del color del veredicto recorre la sección entera: mismo trabajo, sin límite de contraste.
+
+**La serie real diferencia las filas sin leerlas.** `markets_precio_historial` tiene 30 cierres por acción, así que cada fila lleva un trazo de 44×18 con la forma de esas 30 sesiones y su variación. Va en gris y no en el color del veredicto: es un dato, no un estado.
+
+**Mayúsculas.** Cero `text-transform: uppercase` en toda la pantalla: las versalitas con tracking en etiquetas de 12 px eran lo que abarataba la interfaz. Mayúscula sólo en la primera palabra; identificadores en su caja real y en mono; clases en minúscula y con tilde («acción», no `accion`); el mono fuera de las cifras grandes. «acción» dejó de repetirse trece veces: sólo se muestra la excepción, «materia prima».
+
+**La crítica de un modelo de visión, y por qué no es autoridad.** Se renderizó el tablero a PNG con Chrome headless y se mandó a `mistral-large-latest` — sobre una **copia saneada**, porque el router no lleva imágenes y `mistral` sólo admite `internal`/`public`. Devolvió dos aciertos y tres errores de hecho: dijo que la cifra medía 48 px (mide 76) y los veredictos 14 px (miden 28), y propuso una paleta «accesible» cuyos dos tonos dan **4,17:1 y 3,32:1**, ninguno AA. La afirmación de que los dos polos se confunden con daltonismo se midió con la matriz de Machado: la deuteranopsia deja los dos tonos a **dE 35,5**, que es diferencia clara. Aciertos aplicados: «sin analizar» ocupaba media página para algo que no se puede accionar y ahora arranca plegado con `<details>`; y los motivos eran párrafos planos, así que la frase que decide va en negrita y en `--text-primary`.
+
+**Hueco de datos que apareció al dibujar las series**: `SI=F` y `PL=F` no tienen **ni una fila** en `markets_precio_historial` — las dos materias primas reciben veredicto sin serie que lo sostenga, el mismo hueco que tenían los fondos antes de T1. En el tablero se ve como «sin serie», que es un estado real.
+
+**Pendiente antes de implementar**: los dos tokens del veredicto no están en `ui/static/tokens.css`, y `design/system.md` sigue marcado como desactualizado respecto a ese fichero.

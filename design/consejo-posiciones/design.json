@@ -6,9 +6,9 @@
     {
       "file": "01-por-veredicto.html",
       "title": "Por veredicto",
-      "tradeoff": "Máxima claridad de «qué hago»: el veredicto es la sección, con su punto de estado y su cuenta. Las 17 sin analizar van en su propio bloque, agrupadas por motivo en vez de repetir 17 filas iguales. Se pierde la forma de la cartera: para encontrar un instrumento hay que recorrer cuatro bloques.",
+      "tradeoff": "Máxima claridad de «qué hago»: el veredicto es el título de la sección, a 28 px y en su color, y una línea vertical del mismo color recorre la sección entera. El color es la escala, no un semáforo: los dos polos llevan tono y el centro se queda neutro, porque no hacer nada no es un color. Cada fila lleva la forma de sus últimos 30 cierres y su variación, así que las filas se distinguen antes de leerlas. Arriba, una cifra protagonista y una barra de reparto en vez de tres tarjetas. Se pierde la forma de la cartera: para encontrar un instrumento hay que recorrer cuatro bloques.",
       "width": 1440,
-      "height": 1500
+      "height": 1800
     },
     {
       "file": "02-tabla-con-banda.html",
@@ -27,7 +27,7 @@
     {
       "file": "03-dos-paneles.html",
       "title": "Dos paneles",
-      "tradeoff": "Separa «lo que tenés» de «lo que el análisis dice»: a la izquierda la composición por clase y la exposición por moneda, a la derecha los veredictos agrupados. Es la única que dice en voz alta que las 15 posiciones en dólares no tienen peso y que las que sí pesan son justo las que no tienen consejo. Más estructura y más cromo; en pantalla angosta se apila y pierde el contraste entre los dos paneles.",
+      "tradeoff": "Separa «lo que tienes» de «lo que el análisis dice»: a la izquierda la composición por clase y la exposición por moneda, a la derecha los veredictos agrupados. Es la única que dice en voz alta que las 15 posiciones en dólares no tienen peso y que las que sí pesan son justo las que no tienen consejo. Más estructura y más cromo; en pantalla angosta se apila y pierde el contraste entre los dos paneles.",
       "width": 1440,
       "height": 1500
     }
