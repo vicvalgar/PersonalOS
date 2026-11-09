@@ -51,6 +51,14 @@ y nunca un fallback automático (L13).
 `composicion()`. Es la relajación del ADR 003 que L14 dejó escrita: una función,
 una dirección, y cero duplicación de las reglas del dinero.
 
+**El consejo de la cartera entera es otro producto** (T6, S1 y S5), y por eso es
+`consejo_posiciones()` y no una opción de `analizar()`: un veredicto por posición
+(`comprar` / `mantener` / `vender`) y arriba un resumen que se calcula en Python.
+Compone lo que ya existe —`posiciones()`, `evidencia_para()`, las etapas de
+`analizar()`, `debate_lote()` y `auditar_lote()`— en vez de tener su propia copia
+de cada pieza: si tuviera una, el consejo de la cartera empezaría a decir otra
+cosa que el informe de un instrumento.
+
 **Nunca lanza.** Ni una etapa, ni el debate, ni el consejo, ni el guardado:
 cualquier fallo inesperado se convierte en un error en español dentro del
 resultado.
@@ -79,6 +87,7 @@ __all__ = [
     "analizar",
     "auditar_lote",
     "consejo_cartera",
+    "consejo_posiciones",
     "guardar",
     "informe",
     "informes",
@@ -490,20 +499,31 @@ def _texto_no_pedido(clave: str, clase: str) -> str:
     return f"No se pidió: un instrumento de clase «{clase}» {razon}."
 
 
-def _etapa_tecnico(conn: sqlite3.Connection, ticker: str) -> tuple[str, str, int]:
-    """El análisis técnico sobre los cierres guardados. No sale a la red."""
-    instrumento, motivo = _instrumento(conn, ticker)
-    if motivo:
-        return f"{ticker}: {motivo}.", motivo, 0
+def _etapa_tecnico(conn: sqlite3.Connection, ticker: str,
+                   instrumento: str = "") -> tuple[str, str, int]:
+    """El análisis técnico sobre los cierres guardados. No sale a la red.
 
-    cierres, error = _cierres(conn, instrumento)
+    `instrumento` es el nombre con el que la serie está guardada, y se pasa sólo
+    cuando ya se sabe: una posición de la cartera lo trae. Un fondo tiene su NAV
+    bajo el ISIN y **no** está mapeado a ningún ticker (L9), así que buscarlo por
+    ticker lo dejaría sin serie y diría «no está mapeado» sobre una serie que sí
+    existe. Vacío es el camino de `analizar()`, que sólo tiene el ticker.
+    """
+    if instrumento:
+        nombre = instrumento
+    else:
+        nombre, motivo = _instrumento(conn, ticker)
+        if motivo:
+            return f"{ticker}: {motivo}.", motivo, 0
+
+    cierres, error = _cierres(conn, nombre)
     if error:
-        return f"{ticker} ({instrumento}): {error}.", error, 0
+        return f"{ticker} ({nombre}): {error}.", error, 0
     if not cierres:
         motivo = "no hay cierres guardados para este instrumento"
-        return f"{ticker} ({instrumento}): {motivo}.", motivo, 0
+        return f"{ticker} ({nombre}): {motivo}.", motivo, 0
 
-    return _texto_tecnico(ticker, instrumento, cierres), "", 0
+    return _texto_tecnico(ticker, nombre, cierres), "", 0
 
 
 # --- Los otros tres analistas ------------------------------------------------
@@ -1631,6 +1651,56 @@ def _consejo(informes: dict, conn: sqlite3.Connection, ticker: str,
         )
 
 
+# --- Las etapas de un instrumento --------------------------------------------
+
+
+def _correr_etapas(conn: sqlite3.Connection, ticker: str, clase: str | None,
+                   hasta: str | None, *, instrumento: str = ""
+                   ) -> tuple[dict, dict, list, int]:
+    """Corre las etapas que la clase pide y devuelve los cuatro informes.
+
+    **Es la única definición de qué etapas se corren y en qué orden.**
+    `analizar()` la usa para un instrumento y `consejo_posiciones()` para cada
+    posición de la cartera. Si estuviera escrita dos veces, el día que cambie el
+    recorte de `evidencia_para()` uno de los dos caminos seguiría pidiendo la
+    evidencia vieja, y el consejo de la cartera diría otra cosa que el informe.
+
+    `instrumento` se pasa cuando ya se sabe con qué nombre está guardada la
+    serie —una posición de la cartera lo trae— y entonces el técnico no tiene que
+    buscar el mapeo. Vacío es el camino de `analizar()`, que sólo tiene el ticker.
+
+    Devuelve `(informes, errores_etapa, errores, llamadas)`: los cuatro informes
+    en el orden de `ANALISTAS`, el motivo por etapa, los mismos motivos como
+    líneas `etapa: motivo` —que es como los lee el `error` del informe— y las
+    peticiones de red que salieron de verdad.
+    """
+    esperadas = evidencia_para(clase)
+    informes: dict[str, str] = {}
+    errores_etapa: dict[str, str] = {}
+    errores: list[str] = []
+    llamadas = 0
+
+    for clave, etapa, argumentos in (
+        ("tecnico", _etapa_tecnico, (conn, ticker, instrumento)),
+        ("fundamentales", _etapa_fundamentales, (ticker, hasta)),
+        ("noticias", _etapa_noticias, (ticker,)),
+        ("sentimiento", _etapa_sentimiento, (ticker,)),
+    ):
+        if clave not in esperadas:
+            # No se pide, y la sección lo dice: vacío no es lo mismo que falló.
+            informes[clave] = _texto_no_pedido(clave, str(clase))
+            continue
+        texto, error, de_red = _etapa(clave, etapa, *argumentos)
+        informes[clave] = texto
+        llamadas += de_red
+        if error:
+            errores_etapa[clave] = error
+            errores.append(f"{clave}: {error}")
+
+    return ({clave: informes[clave] for clave in ANALISTAS},
+            errores_etapa, errores, llamadas)
+
+
 # --- Lo que se usa desde fuera -----------------------------------------------
 
 
@@ -1673,29 +1743,13 @@ def analizar(ticker: str, *, conn: sqlite3.Connection, router=None,
         )
 
     errores: list[str] = [aviso] if aviso else []
-    textos: dict[str, str] = {}
-    errores_etapa: dict[str, str] = {}
-    llamadas_red = 0
-
+    # Las mismas etapas que corre `consejo_posiciones()`: una sola definición.
+    informes, errores_etapa, errores_de_etapa, llamadas_red = _correr_etapas(
+        conn, limpio, clase, hasta if not aviso else None
+    )
+    errores.extend(errores_de_etapa)
     esperadas = evidencia_para(clase)
-    for clave, etapa, argumentos in (
-        ("tecnico", _etapa_tecnico, (conn, limpio)),
-        ("fundamentales", _etapa_fundamentales, (limpio, hasta if not aviso else None)),
-        ("noticias", _etapa_noticias, (limpio,)),
-        ("sentimiento", _etapa_sentimiento, (limpio,)),
-    ):
-        if clave not in esperadas:
-            # No se pide, y la sección lo dice: vacío no es lo mismo que falló.
-            textos[clave] = _texto_no_pedido(clave, str(clase))
-            continue
-        texto, error, llamadas = _etapa(clave, etapa, *argumentos)
-        textos[clave] = texto
-        llamadas_red += llamadas
-        if error:
-            errores_etapa[clave] = error
-            errores.append(f"{clave}: {error}")
-
-    informes = {clave: textos[clave] for clave in ANALISTAS}
+    textos: dict[str, str] = dict(informes)
 
     if esperadas and len(errores_etapa) == len(esperadas):
         # Cuatro mensajes de error no son un informe: un debate sobre ellos
@@ -1910,3 +1964,416 @@ def informes(conn: sqlite3.Connection) -> list[dict]:
             "ORDER BY creado DESC, id DESC"
         )
     ]
+
+
+# --- El consejo sobre la cartera entera --------------------------------------
+
+
+def _consejo_posiciones_vacio() -> dict:
+    """La forma que devuelve `consejo_posiciones()`, siempre la misma.
+
+    Es el único sitio que la construye, igual que `_forma()` para el informe: si
+    la pantalla de T8 recibe siempre las mismas claves, no tiene que preguntar de
+    dónde vino el dict ni qué campos existen cuando algo falla.
+    """
+    return {
+        "posiciones": [],
+        "resumen": _resumen_vacio(),
+        "proveedor": "",
+        "modelo": "",
+        "uso": {"entrada": 0, "salida": 0, "llamadas": 0},
+        "llamadas_red": 0,
+        "error": "",
+    }
+
+
+def _resumen_vacio() -> dict:
+    """El resumen en ceros, con las tres palabras de S1 siempre presentes.
+
+    `comprar`, `mantener` y `vender` valen 0 y no desaparecen: una palabra que
+    falta se lee como «no se contó», y una que vale 0 dice la verdad.
+    """
+    return {
+        "total": 0,
+        "analizables": 0,
+        "sin_analizar": 0,
+        "con_veredicto": 0,
+        "sin_veredicto": 0,
+        "por_veredicto": {veredicto: 0 for veredicto in debate.VEREDICTOS},
+        "respaldados": 0,
+        "sin_respaldo": 0,
+        "sin_auditar": 0,
+        "concentracion": {"instrumento": "", "ticker": "", "peso": None},
+        "monedas": [],
+    }
+
+
+def _clave_de_lote(fila: Mapping) -> str:
+    """El nombre con el que el lote conoce a una posición: su ticker, o su ISIN.
+
+    Un fondo no está mapeado a ningún ticker y su NAV se guarda bajo el ISIN
+    (L9): la clave es el nombre con el que la serie existe, que es el mismo que
+    el modelo ve en el rótulo de su bloque y el mismo que devuelve la auditoría.
+    Se normaliza a mayúsculas porque `debate_lote()` y `auditar_lote()` lo hacen:
+    dos formas de la misma clave serían dos entradas para el mismo instrumento.
+    """
+    return str(fila.get("ticker") or fila.get("instrumento") or "").strip().upper()
+
+
+def _debatir_lote(lotes: Mapping, router: Any, rondas: int) -> tuple[dict, str]:
+    """El debate por lotes, sin dejar escapar una excepción.
+
+    `debate_lote()` no lanza por contrato; esto cubre el día que deje de
+    cumplirlo. Devuelve la forma vacía para que las posiciones vuelvan sin
+    veredicto y con su motivo, en vez de perderse el resultado entero.
+    """
+    try:
+        resultado = debate.debate_lote(lotes, router=router, rondas=rondas)
+        # El error del debate viaja: un lote que no pudo debatirse no es un lote
+        # que salió bien, y el resumen no puede decir que todo está en orden.
+        return resultado, str(resultado.get("error") or "")
+    except Exception as exc:  # noqa: BLE001 - nunca lanza
+        return debate._vacio_lote(), (
+            f"el debate por lotes falló: {type(exc).__name__}: {exc}"
+        )
+
+
+def _auditar_el_lote(lotes: Mapping, resultado: Mapping) -> tuple[dict, str]:
+    """La auditoría del lote, sin dejar escapar una excepción.
+
+    `auditar_lote()` tampoco lanza por contrato. Si lo hiciera, los veredictos
+    vuelven sin respaldo —que es la verdad: no se auditaron— y el motivo queda
+    escrito, en vez de que un fallo de la auditoría se lleve puesto el consejo.
+    """
+    try:
+        return auditar_lote(lotes, resultado), ""
+    except Exception as exc:  # noqa: BLE001 - nunca lanza
+        return _auditoria_vacia_lote(), (
+            f"la auditoría del lote falló: {type(exc).__name__}: {exc}"
+        )
+
+
+def _entrada_de_posicion(fila: Mapping, auditoria: Mapping,
+                         sin_lote: Mapping[str, str]) -> dict:
+    """Una posición con su veredicto, o con el motivo de que no lo tenga.
+
+    **`motivo` es siempre el porqué que se le muestra al usuario**: el del
+    veredicto cuando lo hay y, cuando no, el de la clasificación, el de no
+    haberse debatido o el de la auditoría. Un veredicto sin motivo no se puede
+    leer, y una posición sin veredicto y sin motivo es «no se pudo» sin decir por
+    qué, que es exactamente lo que este proyecto no hace.
+
+    **`error` guarda el detalle técnico** y queda vacío cuando las dos auditorías
+    corrieron. `respaldado` en `False` **no es un error**: es un veredicto cuyas
+    cifras o citas no están en **sus** informes (T5). La insignia la pinta la
+    pantalla; acá se dice.
+
+    Las cifras de la posición salen tal cual de `posiciones()`: no se recalculan
+    acá, porque el peso y el valor son las reglas del dinero del módulo Cartera y
+    una segunda versión se separaría de la primera.
+    """
+    entrada = {
+        "instrumento": str(fila.get("instrumento") or ""),
+        "ticker": str(fila.get("ticker") or ""),
+        "clase": str(fila.get("clase") or ""),
+        "clase_analisis": str(fila.get("clase_analisis") or ""),
+        "analizable": bool(fila.get("analizable")),
+        "cantidad": fila.get("cantidad"),
+        "coste_medio": fila.get("coste_medio"),
+        "valor": fila.get("valor"),
+        "moneda": str(fila.get("moneda") or ""),
+        "peso": fila.get("peso"),
+        "veredicto": "",
+        "motivo": "",
+        "auditado": False,
+        "respaldado": False,
+        "auditoria_cifras": "",
+        "auditoria_citas": "",
+        "error": "",
+    }
+
+    if not entrada["analizable"]:
+        # Ni veredicto ni un hueco: la clase se dice y el motivo también.
+        entrada["motivo"] = str(fila.get("motivo") or "")
+        return entrada
+
+    fuera = sin_lote.get(entrada["instrumento"])
+    if fuera:
+        entrada["motivo"] = fuera
+        return entrada
+
+    clave = _clave_de_lote(fila)
+    auditada = (auditoria.get("auditorias") or {}).get(clave)
+    if auditada is None:
+        # La auditoría no devolvió esta clave: no se da por respaldada.
+        auditada = _sin_auditar(
+            clave,
+            f"la auditoría no devolvió la entrada de {clave}: un veredicto sin "
+            "auditoría no se da por respaldado",
+        )
+
+    entrada["veredicto"] = str(auditada.get("veredicto") or "")
+    entrada["motivo"] = str(auditada.get("motivo") or auditada.get("error") or "")
+    entrada["auditado"] = bool(auditada.get("auditado"))
+    entrada["respaldado"] = bool(auditada.get("respaldado"))
+    entrada["auditoria_cifras"] = str(auditada.get("auditoria_cifras") or "")
+    entrada["auditoria_citas"] = str(auditada.get("auditoria_citas") or "")
+    entrada["error"] = str(auditada.get("error") or "")
+    return entrada
+
+
+def _concentracion(entradas: list[Mapping]) -> dict:
+    """La posición más pesada y su peso. Sin pesos no se inventa un 100 %.
+
+    El desempate es por el nombre del instrumento y no por el orden de la
+    cartera: dos corridas sobre la misma cartera tienen que decir lo mismo.
+    """
+    con_peso = [entrada for entrada in entradas if entrada.get("peso") is not None]
+    if not con_peso:
+        return {"instrumento": "", "ticker": "", "peso": None}
+    mayor = min(
+        con_peso,
+        key=lambda entrada: (
+            -entrada["peso"], str(entrada.get("instrumento") or "").lower()
+        ),
+    )
+    return {
+        "instrumento": str(mayor.get("instrumento") or ""),
+        "ticker": str(mayor.get("ticker") or ""),
+        "peso": mayor["peso"],
+    }
+
+
+def _monedas(entradas: list[Mapping]) -> list[dict]:
+    """Cuánto hay en cada moneda, sin sumar monedas distintas.
+
+    El valor de cada moneda suma **sólo** las posiciones de esa moneda, y su peso
+    es la suma de los pesos, que ya vienen medidos sobre el total en euros. Sumar
+    los valores de dos monedas sin tipo de cambio daría un número plausible y
+    falso, así que no hay un total: cada moneda se informa por separado.
+
+    Una moneda con una posición sin valor o sin peso queda con `valor` o `peso`
+    en `None`. La suma parcial se leería como el total de esa moneda, y no lo es:
+    falta una posición que no se pudo valorar.
+
+    El orden es alfabético por moneda, no por tamaño: dos corridas sobre la misma
+    cartera tienen que devolver la misma lista.
+    """
+    por_moneda: dict[str, dict] = {}
+    for entrada in entradas:
+        moneda = str(entrada.get("moneda") or "")
+        acumulado = por_moneda.setdefault(moneda, {
+            "moneda": moneda,
+            "posiciones": 0,
+            "valor": Decimal("0"),
+            "peso": Decimal("0"),
+            "sin_valor": False,
+            "sin_peso": False,
+        })
+        acumulado["posiciones"] += 1
+        valor = entrada.get("valor")
+        if valor is None:
+            acumulado["sin_valor"] = True
+        else:
+            acumulado["valor"] += valor
+        peso = entrada.get("peso")
+        if peso is None:
+            acumulado["sin_peso"] = True
+        else:
+            acumulado["peso"] += peso
+
+    return [
+        {
+            "moneda": acumulado["moneda"],
+            "posiciones": acumulado["posiciones"],
+            "valor": None if acumulado["sin_valor"] else acumulado["valor"],
+            "peso": None if acumulado["sin_peso"] else acumulado["peso"],
+        }
+        for _, acumulado in sorted(por_moneda.items())
+    ]
+
+
+def _resumen(entradas: list[Mapping]) -> dict:
+    """Las cuentas de la cartera, en Python y sin pedirle nada a un modelo.
+
+    **Por qué aritmética y no otra llamada.** La concentración, la moneda y
+    cuántas posiciones cayeron en cada veredicto ya se saben: son cuentas sobre
+    datos que están en la mano. Pedirle a un modelo que las resuma sería un
+    segundo lugar donde inventar, y encima uno que puede contradecir las cifras
+    que él mismo acaba de dar.
+
+    `total` cierra con `sin_analizar + sin_veredicto + con_veredicto`: una
+    posición está en una y sólo una de las tres, y esa suma es lo que permite
+    verificar el resumen de un vistazo en vez de creerle a un texto.
+
+    `respaldados`, `sin_respaldo` y `sin_auditar` cuentan **veredictos**, no
+    posiciones: una posición sin veredicto no está «sin auditar», está sin
+    veredicto, y mezclarlas diría que la auditoría falló donde no había nada que
+    auditar.
+    """
+    resumen = _resumen_vacio()
+    resumen["total"] = len(entradas)
+
+    for entrada in entradas:
+        if not entrada.get("analizable"):
+            resumen["sin_analizar"] += 1
+            continue
+        resumen["analizables"] += 1
+        veredicto = str(entrada.get("veredicto") or "")
+        if veredicto not in resumen["por_veredicto"]:
+            resumen["sin_veredicto"] += 1
+            continue
+        resumen["por_veredicto"][veredicto] += 1
+        if entrada.get("respaldado"):
+            resumen["respaldados"] += 1
+        elif entrada.get("auditado"):
+            resumen["sin_respaldo"] += 1
+        else:
+            resumen["sin_auditar"] += 1
+
+    resumen["con_veredicto"] = sum(resumen["por_veredicto"].values())
+    resumen["concentracion"] = _concentracion(entradas)
+    resumen["monedas"] = _monedas(entradas)
+    return resumen
+
+
+def consejo_posiciones(conn: sqlite3.Connection, *, router=None,
+                       rondas: int = 1, hasta: str | None = None) -> dict:
+    """El consejo de la cartera entera: un veredicto por posición y el resumen.
+
+    **Por qué esta firma.** `conn` es obligatoria por dos razones y las dos son
+    de datos: la cartera se lee de la base, y el router se construye **con** ella
+    para que un escalado deje su fila en `router_tool_call_log` (ADR 006 §1). Un
+    escalado sin registro es una salida de datos que después nadie puede
+    auditar. `router` se inyecta para probar sin red, `rondas` es el del debate
+    por lotes y `hasta` la fecha de los fundamentales, igual que en `analizar()`.
+
+    **No hay `escalar`.** Lo que se debate acá son datos públicos (S1): no hay
+    posición adentro del prompt, así que no hay nada que autorizar. El escalado
+    es la decisión explícita que `consejo_cartera()` pide por la posición del
+    usuario (L13), y una cartera no se escala por detrás.
+
+    **Compone T2-T5, no los reescribe.** `posiciones()` da la cartera ya
+    clasificada, `evidencia_para()` decide qué etapas pide cada clase,
+    `_correr_etapas()` las corre —las mismas de `analizar()`—, `debate_lote()`
+    produce un veredicto por instrumento en una llamada por etapa y
+    `auditar_lote()` audita cada veredicto contra **sus** informes. Si alguna de
+    esas cuatro se reimplementara acá, el consejo de la cartera empezaría a decir
+    otra cosa que el informe de un instrumento, y sería la segunda.
+
+    **Una posición que no se puede analizar no se tira ni se le inventa un
+    veredicto.** Vuelve con `veredicto` en `""` y su motivo: «serie insuficiente:
+    1 de 20 cierres» para los fondos que todavía no tienen ventana, «es una
+    posición declarada» para el efectivo y lo gestionado. El resumen las cuenta
+    en `sin_analizar` y el total las incluye: son la cartera del usuario, y
+    esconderlas sería mentir sobre lo que se analizó.
+
+    **Lo que no se manda al modelo.** Una posición cuyas etapas esperadas
+    fallaron **todas** no entra al lote: sus «sin datos» sólo le darían al modelo
+    la oportunidad de rellenar el hueco (L7, L10). Vuelve sin veredicto, con el
+    motivo de sus etapas. Las que fallaron en parte sí se debaten, con lo que
+    hay, que es lo que hace `analizar()`.
+
+    **La clave del lote es el ticker o, si no hay, el instrumento.** Si dos
+    posiciones cayeran en la misma clave, la segunda no entra al lote y se
+    informa con su motivo: un veredicto por clave no se puede atribuir a dos
+    instrumentos, y elegir una sería darle el consejo de una a la otra.
+
+    Devuelve `posiciones` (una entrada por posición, en el orden de la cartera),
+    `resumen`, `proveedor` y `modelo` (los del debate), `uso` (el medido del
+    router), `llamadas_red` (las peticiones a las fuentes) y `error` (`""` en
+    éxito).
+
+    **Nunca lanza.** Una cartera ilegible vuelve con la lista vacía y su `error`;
+    un debate que falla deja a todas las posiciones sin veredicto y su `error`;
+    una auditoría que falla deja los veredictos sin respaldo y el suyo. El resto
+    del resultado vuelve igual.
+    """
+    salida = _consejo_posiciones_vacio()
+    errores: list[str] = []
+
+    try:
+        _, aviso = _fecha_de_analisis(hasta)
+        if aviso:
+            errores.append(aviso)
+        fecha_limite = None if aviso else hasta
+
+        leidas = posiciones(conn)
+        if leidas.get("error"):
+            salida["error"] = "; ".join(errores + [str(leidas["error"])])
+            return salida
+        filas = list(leidas.get("posiciones") or [])
+
+        lotes: dict[str, dict] = {}
+        por_clave: dict[str, Mapping] = {}
+        sin_lote: dict[str, str] = {}
+        llamadas_red = 0
+
+        for fila in filas:
+            if not fila.get("analizable"):
+                continue
+            clave = _clave_de_lote(fila)
+            if clave in por_clave:
+                sin_lote[str(fila.get("instrumento") or "")] = (
+                    f"no se debatió: la clave «{clave}» ya la usa "
+                    f"{por_clave[clave].get('instrumento')}, y un veredicto por "
+                    "clave no se puede atribuir a dos instrumentos"
+                )
+                continue
+
+            informes, errores_etapa, errores_etapas, de_red = _correr_etapas(
+                conn, clave, fila.get("clase"), fecha_limite,
+                instrumento=str(fila.get("instrumento") or ""),
+            )
+            llamadas_red += de_red
+
+            esperadas = evidencia_para(fila.get("clase"))
+            if esperadas and len(errores_etapa) == len(esperadas):
+                # Todos los analistas fallaron: no hay informe, y debatir cuatro
+                # mensajes de error es la invención de L7 con otro nombre.
+                sin_lote[str(fila.get("instrumento") or "")] = (
+                    "no se debatió: fallaron todas las etapas que su clase pide "
+                    f"({', '.join(esperadas)}): " + "; ".join(errores_etapas)
+                )
+                continue
+
+            por_clave[clave] = fila
+            lotes[clave] = informes
+
+        resultado = debate._vacio_lote()
+        auditoria = _auditoria_vacia_lote()
+        if lotes:
+            if router is None:
+                # Con `conn`: el escalado tiene que dejar fila en el registro.
+                router = _router_por_defecto(conn)
+            resultado, error_debate = _debatir_lote(lotes, router, rondas)
+            if error_debate:
+                errores.append(f"debate: {error_debate}")
+            auditoria, error_auditoria = _auditar_el_lote(lotes, resultado)
+            if error_auditoria:
+                errores.append(f"auditoría: {error_auditoria}")
+
+        entradas = [
+            _entrada_de_posicion(fila, auditoria, sin_lote) for fila in filas
+        ]
+        uso = resultado.get("uso") or {}
+        salida["posiciones"] = entradas
+        salida["resumen"] = _resumen(entradas)
+        salida["proveedor"] = str(resultado.get("proveedor") or "")
+        salida["modelo"] = str(resultado.get("modelo") or "")
+        salida["uso"] = {
+            "entrada": int(uso.get("entrada") or 0),
+            "salida": int(uso.get("salida") or 0),
+            "llamadas": int(uso.get("llamadas") or 0),
+        }
+        salida["llamadas_red"] = llamadas_red
+        salida["error"] = "; ".join(errores)
+        return salida
+    except Exception as exc:  # noqa: BLE001 - nunca lanza
+        salida["error"] = "; ".join(
+            errores
+            + [f"el consejo de la cartera falló: {type(exc).__name__}: {exc}"]
+        )
+        return salida
+
+
