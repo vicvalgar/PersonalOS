@@ -18,6 +18,12 @@
   --radius-control: 8px; --radius-card: 12px; --radius-sheet: 20px;
 
   --accent: #007AFF;
+  /* El texto que se apoya sobre el acento. Sobre `#007AFF` el blanco da 4,02:1 y
+     AA pide 4,5:1 para texto normal, así que el activo de la navegación no
+     pasaba. El negro da 5,23:1. Es la misma decisión que ya se tomó con los tres
+     semánticos: una superficie rellena lleva texto oscuro. Cada preset de acento
+     declara su propio valor, porque el que pasa depende del color. */
+  --texto-sobre-acento: #000000;
   --color-danger: #FF3B30;
   --color-warning: #FF9500;
   --color-success: #34C759;
@@ -71,6 +77,8 @@
 
 html[data-theme="dark"] {
   --accent: #0A84FF;
+  /* Sobre el acento oscuro el negro da 5,76:1; el blanco, 3,65:1. */
+  --texto-sobre-acento: #000000;
   /* Sobre negro el naranja de relleno ya pasa de sobra (7,74:1), así que el
      borde conserva el color de advertencia original. */
   --borde-aviso: #FF9500;
@@ -81,9 +89,15 @@ html[data-theme="dark"] {
   --text-tertiary: rgba(255,255,255,0.46);
   --separator: rgba(255,255,255,0.14);
 
-  /* --tinte-acento y --tinte-aviso no se repiten aquí: se mezclan con el
-     --accent, el --color-warning y el --bg-base de este tema, así que el oscuro
-     ya los resuelve solo (#010D1A y #1A0F00). */
+  /* --tinte-acento no se repite aquí: se mezcla con el --accent y el --bg-base
+     de este tema y el oscuro lo resuelve solo (#010D1A).
+
+     --tinte-aviso sí se repite, y con más mezcla. Al 10 % sobre negro da
+     #1A0F00, con una luminancia de 0,0054: el bloque de aviso se veía como un
+     bloque cualquiera, que es justo lo que el borde naranja intenta evitar. Al
+     20 % da #331E00, luminancia 0,0163, y el texto sigue a 15,83:1. El tinte no
+     sustituye al estado: el color de estado sigue yendo en el borde. */
+  --tinte-aviso: color-mix(in srgb, var(--color-warning) 20%, var(--bg-base));
 
   /* Los mismos cuatro matices, aclarados hasta pasar AA sobre negro. */
   --persona-1: #D46147;
@@ -101,6 +115,7 @@ html[data-theme="dark"] {
 @media (prefers-color-scheme: dark) {
   html:not([data-theme="light"]) {
     --accent: #0A84FF;
+    --texto-sobre-acento: #000000;
     --borde-aviso: #FF9500;
     --bg-base: #000000;
     --bg-raised: #1C1C1E;
@@ -109,7 +124,9 @@ html[data-theme="dark"] {
     --text-tertiary: rgba(255,255,255,0.46);
     --separator: rgba(255,255,255,0.14);
 
-    /* Los tintes tampoco se repiten aquí: se derivan de los tokens del tema. */
+    /* Mismo motivo que en el bloque oscuro de arriba: al 10 % sobre negro el
+       tinte de aviso desaparece. */
+    --tinte-aviso: color-mix(in srgb, var(--color-warning) 20%, var(--bg-base));
 
     /* Los mismos cuatro matices, aclarados hasta pasar AA sobre negro. */
     --persona-1: #D46147;
@@ -237,7 +254,11 @@ nav a {
   transition: background var(--dur-fast) var(--ease-spring);
 }
 nav a:hover { color: var(--text-primary); }
-nav a[aria-current="page"] { background: var(--accent); color: #fff; font-weight: 500; }
+nav a[aria-current="page"] {
+  background: var(--accent);
+  color: var(--texto-sobre-acento);
+  font-weight: 500;
+}
 
 main { padding: var(--space-12) var(--space-8); max-width: 880px; }
 
