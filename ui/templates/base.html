@@ -6,18 +6,32 @@
   <title>{% block titulo %}VictorIA{% endblock %}</title>
   <link rel="stylesheet" href="/static/tokens.css">
 </head>
+{#- Los enlaces se escriben una sola vez y se pintan dos: la barra lateral en
+    escritorio y el panel del menú en móvil. El CSS enseña uno u otro; el que no
+    se ve queda en `display:none`, así que no se anuncia dos veces. Duplicar el
+    `<nav>` a mano habría dejado dos listas que se desincronizan al añadir un
+    módulo. -#}
+{% macro navegacion(clase="") %}
+<nav{% if clase %} class="{{ clase }}"{% endif %} aria-label="Módulos">
+  {# La portada es la raíz: sin esta entrada no hay vuelta desde un módulo. #}
+  <a href="/" {% if activo == "portada" %}aria-current="page"{% endif %}>Portada</a>
+  {% for m in modulos %}
+    <a href="/modulo/{{ m.nombre }}"
+       {% if m.nombre == activo %}aria-current="page"{% endif %}>{{ m.titulo }}</a>
+  {% endfor %}
+</nav>
+{% endmacro %}
+
 <body>
 <div class="shell">
   <aside>
     <div class="marca">VictorIA</div>
-    <nav aria-label="Módulos">
-      {# La portada es la raíz: sin esta entrada no hay vuelta desde un módulo. #}
-      <a href="/" {% if activo == "portada" %}aria-current="page"{% endif %}>Portada</a>
-      {% for m in modulos %}
-        <a href="/modulo/{{ m.nombre }}"
-           {% if m.nombre == activo %}aria-current="page"{% endif %}>{{ m.titulo }}</a>
-      {% endfor %}
-    </nav>
+    {#- Sin JavaScript: un `<details>` es el único despliegue nativo que queda. -#}
+    <details class="menu-movil">
+      <summary>Menú</summary>
+      <div class="panel">{{ navegacion() }}</div>
+    </details>
+    {{ navegacion("nav-escritorio") }}
   </aside>
 
   <main>
