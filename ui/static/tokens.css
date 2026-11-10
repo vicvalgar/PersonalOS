@@ -282,6 +282,10 @@ body {
   font-size: var(--text-base);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  /* Una cadena sin punto de corte —una URL, un ISIN, un nombre de fichero—
+     ensancha su contenedor y arrastra la página. Se parte en cualquier punto
+     antes que desbordar. */
+  overflow-wrap: anywhere;
 }
 
 /* `minmax(0, 1fr)` y no `1fr`: con `1fr` el mínimo del carril es `auto`, así que
@@ -393,9 +397,14 @@ h1 {
 }
 .sub { color: var(--text-secondary); margin: 0 0 var(--space-8); font-size: var(--text-base); }
 
+/* El encabezado de sección sube a `--text-xl` y a peso 700. Estaba en 22 px y
+   peso 600, casi el mismo peso visual que el cuerpo: en una pantalla con seis
+   secciones no se veía dónde empieza cada una. La jerarquía se hace con tamaño
+   y peso, no añadiendo contenedores. */
 h2 {
-  font-size: var(--text-lg);
-  font-weight: 600;
+  font-size: var(--text-xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
   margin: var(--space-8) 0 var(--space-3);
 }
 
