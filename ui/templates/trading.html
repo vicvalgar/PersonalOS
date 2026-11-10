@@ -10,6 +10,55 @@
     módulo (L10), y enterrarlas desperdicia lo único que este módulo hace que
     TradingAgents no hacía. -#}
 
+{#- Las dos lecturas de un ticker, cuando las dos existen. Un solo bloque para
+    las dos pantallas: el informe y el consejo no se eligen, no se promedian y no
+    se traducen entre escalas. Se enseñan juntos, cada uno con su fecha, y manda
+    el `creado` más reciente. La desfasada ofrece volver a correrla, que es la
+    única forma de resolver la contradicción: no se resuelve eligiendo, se
+    resuelve actualizando. Si falta una de las dos, el bloque no se pinta. -#}
+{% macro bloque_contradiccion(c) %}
+  {% if c %}
+    <section class="card trading-seccion trading-contradiccion">
+      <h3 class="trading-seccion-titulo">Dos lecturas de {{ c.ticker }} que no coinciden</h3>
+      <dl class="trading-datos">
+        <div class="trading-contradiccion-informe">
+          <dt>Informe
+            {%- if c.vigente == 'informe' %} <span class="trading-marca trading-marca-local">vale hoy</span>
+            {%- elif c.desfasada == 'informe' %} <span class="trading-marca">desfasado</span>{% endif %}
+          </dt>
+          <dd>
+            <span class="trading-veredicto-palabra">{{ c.informe.palabra }}</span>
+            <span class="consejo-nota">{% if c.informe.fecha_consta %}{{ c.informe.fecha }}{% else %}fecha no consta{% endif %}</span>
+          </dd>
+        </div>
+        <div class="trading-contradiccion-consejo">
+          <dt>Consejo
+            {%- if c.vigente == 'consejo' %} <span class="trading-marca trading-marca-local">vale hoy</span>
+            {%- elif c.desfasada == 'consejo' %} <span class="trading-marca">desfasado</span>{% endif %}
+          </dt>
+          <dd>
+            <span class="trading-veredicto-palabra">{{ c.consejo.palabra }}</span>
+            <span class="consejo-nota">{% if c.consejo.fecha_consta %}{{ c.consejo.fecha }}{% else %}fecha no consta{% endif %}</span>
+          </dd>
+        </div>
+      </dl>
+      <p class="consejo-nota">{{ c.nota }}</p>
+      {% if c.desfasada == 'consejo' %}
+        <form method="post" action="/modulo/trading/consejo">
+          <button class="btn" type="submit">Volver a correr el consejo</button>
+          <p class="consejo-nota">Una corrida cuesta llamadas al modelo y cambia el consejo.</p>
+        </form>
+      {% elif c.desfasada == 'informe' %}
+        <form method="post" action="/modulo/trading/analizar">
+          <input type="hidden" name="ticker" value="{{ c.informe.ticker }}">
+          <button class="btn" type="submit">Volver a analizar {{ c.informe.ticker }}</button>
+          <p class="consejo-nota">Un análisis cuesta llamadas al modelo y tarda alrededor de un minuto.</p>
+        </form>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endmacro %}
+
 {% if datos.error %}
   {#- El error va arriba y la pantalla sigue: un id que no existe o un análisis
       que no se pudo guardar no borra lo que el usuario escribió ni la lista de
@@ -78,6 +127,7 @@
             <p class="consejo-posicion-motivo">
               {%- if p.motivo %}{{ p.motivo }}{% else %}sin motivo escrito{% endif %}
             </p>
+            {{ bloque_contradiccion(p.contradiccion) }}
             {% if not p.respaldado %}
               <span class="consejo-posicion-aviso">
                 {%- if p.auditado %}Sin respaldo: la auditoría no encontró sus cifras en los informes.
@@ -275,6 +325,8 @@
     </p>
     <p class="consejo-meta">generado {{ datos.informe.creado }} · tokens y llamadas medidos en esta corrida; sin precio en euros porque no hay un precio verificado para el modelo</p>
   </div>
+
+  {{ bloque_contradiccion(datos.informe.contradiccion) }}
 
   {% if datos.informe.error %}
     {#- Lo que falló en esta corrida, tal como lo dijo el servicio. Una etapa

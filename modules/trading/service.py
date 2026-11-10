@@ -286,7 +286,8 @@ def _forma(informe_id: int | None, ticker: str, fecha: str, creado: str, *,
            rating: str = "", proveedor: str = "", modelo: str = "",
            tokens_entrada: int = 0, tokens_salida: int = 0, llamadas: int = 0,
            error: str = "", cartera_incluida: bool = False,
-           escalado: bool = False, secciones: dict | None = None) -> dict:
+           escalado: bool = False, secciones: dict | None = None,
+           contradiccion: dict | None = None) -> dict:
     """El informe completo, siempre con las mismas claves.
 
     Es el único sitio que construye la salida, para que `analizar()` y
@@ -308,6 +309,7 @@ def _forma(informe_id: int | None, ticker: str, fecha: str, creado: str, *,
         "cartera_incluida": bool(cartera_incluida),
         "escalado": bool(escalado),
         "secciones": dict(secciones or {}),
+        "contradiccion": contradiccion,
     }
 
 
@@ -2002,6 +2004,178 @@ def _secciones(conn: sqlite3.Connection, informe_id: int) -> dict[str, str]:
     return {seccion: guardadas.get(seccion, "") for seccion in SECCIONES}
 
 
+# --- Las dos lecturas de un ticker -------------------------------------------
+#
+# Un mismo ticker se analiza por dos caminos que no se hablan: el informe de un
+# instrumento, con un `rating` de cinco niveles, y el consejo por posición, con
+# un `veredicto` de tres palabras. Las dos tablas guardan `creado` (ISO con hora
+# y zona), así que la antigüedad se compara de verdad. Lo que se muestra son las
+# dos, sin elegir, sin promediar y sin traducir: la de fecha posterior vale hoy y
+# la otra está desfasada, con su fecha y el motivo. Si falta una de las dos, no
+# hay nada que decir.
+
+
+def _instante(creado: Any) -> datetime | None:
+    """El `creado` como instante comparable, o `None` si no consta.
+
+    No se inventa una fecha: un texto vacío, uno que no es ISO o uno sin zona no
+    se completan con el reloj de quien mira. Si no se puede leer, no consta.
+    """
+    texto = str(creado or "").strip()
+    if not texto:
+        return None
+    try:
+        return datetime.fromisoformat(texto.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _comparar(a: datetime | None, b: datetime | None) -> int | None:
+    """-1, 0 o 1 según cuál es posterior; `None` si no se pueden comparar.
+
+    Un instante con zona y otro sin ella no se comparan: `datetime` levanta y
+    suponer la zona sería inventar la fecha que se acaba de decir que no consta.
+    """
+    if a is None or b is None:
+        return None
+    if (a.tzinfo is None) != (b.tzinfo is None):
+        return None
+    if a == b:
+        return 0
+    return 1 if a > b else -1
+
+
+def _lado_informe(informe: Mapping) -> dict:
+    """El informe como una de las dos lecturas, con su fecha tal cual."""
+    fecha = str(informe.get("creado") or "")
+    return {
+        "tipo": "informe",
+        "palabra": str(informe.get("rating") or ""),
+        "fecha": fecha,
+        "fecha_consta": _instante(fecha) is not None,
+        "ticker": str(informe.get("ticker") or ""),
+        "id": informe.get("id"),
+    }
+
+
+def _lado_consejo(consejo: Mapping) -> dict:
+    """El consejo como la otra lectura, con la fecha de su corrida."""
+    fecha = str(consejo.get("creado") or "")
+    return {
+        "tipo": "consejo",
+        "palabra": str(consejo.get("veredicto") or ""),
+        "fecha": fecha,
+        "fecha_consta": _instante(fecha) is not None,
+        "ticker": str(consejo.get("ticker") or ""),
+        "instrumento": str(consejo.get("instrumento") or ""),
+        "consejo_id": consejo.get("consejo_id"),
+    }
+
+
+def _contradiccion(informe: Mapping | None,
+                   consejo: Mapping | None) -> dict | None:
+    """Las dos lecturas de un ticker, con cuál vale hoy. `None` si falta una.
+
+    **No se elige, no se promedia y no se traduce.** Son cinco niveles y tres
+    palabras a propósito: pasar «Sobreponderar» a «comprar» inventaría el matiz.
+    Lo único que se decide es la antigüedad, y con el `creado` completo: dos
+    lecturas del mismo día se ordenan por la hora que traen, y si no traen una
+    fecha legible no se declara un ganador.
+    """
+    if not informe or not consejo:
+        return None
+    if not str(informe.get("rating") or "").strip():
+        return None
+    if not str(consejo.get("veredicto") or "").strip():
+        return None
+
+    lado_informe = _lado_informe(informe)
+    lado_consejo = _lado_consejo(consejo)
+    orden = _comparar(
+        _instante(lado_informe["fecha"]), _instante(lado_consejo["fecha"])
+    )
+
+    vigente = desfasada = ""
+    if orden is None:
+        nota = ("No consta la fecha de las dos, así que no se puede decir cuál "
+                "es la más reciente.")
+    elif orden == 0:
+        nota = ("Las dos son del mismo momento; ninguna es más reciente que la "
+                "otra.")
+    elif orden > 0:
+        vigente, desfasada = "informe", "consejo"
+        nota = ("El informe es posterior. La información cambió desde entonces: "
+                "el consejo está desfasado.")
+    else:
+        vigente, desfasada = "consejo", "informe"
+        nota = ("El consejo es posterior. La información cambió desde entonces: "
+                "el informe está desfasado.")
+
+    return {
+        "ticker": lado_informe["ticker"] or lado_consejo["ticker"],
+        "informe": lado_informe,
+        "consejo": lado_consejo,
+        "vigente": vigente,
+        "desfasada": desfasada,
+        "nota": nota,
+    }
+
+
+def _consejo_para_informe(conn: sqlite3.Connection,
+                          informe: Mapping) -> dict | None:
+    """El último veredicto guardado para el ticker del informe, si lo hay.
+
+    Se busca por el ticker, que es lo único que comparten las dos tablas. Una
+    posición sin veredicto no cuenta como lectura: no hay nada que contrastar.
+    """
+    ticker = str(informe.get("ticker") or "").strip()
+    if not ticker:
+        return None
+    try:
+        fila = conn.execute(
+            "SELECT v.veredicto, v.instrumento, v.ticker, v.consejo_id, c.creado "
+            "FROM trading_consejo_veredicto v "
+            "JOIN trading_consejo c ON c.id = v.consejo_id "
+            "WHERE v.ticker = ? AND TRIM(v.veredicto) <> '' "
+            "ORDER BY c.id DESC LIMIT 1",
+            (ticker,),
+        ).fetchone()
+    except sqlite3.Error:
+        return None
+    if not fila:
+        return None
+    return {
+        "veredicto": str(fila[0]),
+        "instrumento": str(fila[1]),
+        "ticker": str(fila[2]),
+        "consejo_id": fila[3],
+        "creado": str(fila[4]),
+    }
+
+
+def _informes_por_ticker(conn: sqlite3.Connection) -> dict[str, dict]:
+    """El último informe de cada ticker, por `creado` y luego por id.
+
+    Una sola consulta para toda la cartera: pedir el informe de cada posición en
+    su propia consulta sería releer la misma tabla treinta y dos veces.
+    """
+    try:
+        _asegurar_columnas_cartera(conn)
+        filas = conn.execute(
+            f"SELECT {', '.join(COLUMNAS)} FROM trading_informe "
+            "ORDER BY creado DESC, id DESC"
+        ).fetchall()
+    except sqlite3.Error:
+        return {}
+    ultimos: dict[str, dict] = {}
+    for fila in filas:
+        datos = dict(zip(COLUMNAS, fila))
+        ticker = str(datos.get("ticker") or "").strip()
+        if ticker and ticker not in ultimos:
+            ultimos[ticker] = datos
+    return ultimos
+
+
 def informe(conn: sqlite3.Connection, informe_id: int) -> dict:
     """Un informe con sus secciones. Falla si el id no existe.
 
@@ -2017,7 +2191,7 @@ def informe(conn: sqlite3.Connection, informe_id: int) -> dict:
         raise ErrorTrading(f"no hay ningún informe con id {informe_id}")
 
     datos = dict(zip(COLUMNAS, filas[0]))
-    return _forma(
+    forma = _forma(
         datos["id"], datos["ticker"], datos["fecha"], datos["creado"],
         rating=datos["rating"], proveedor=datos["proveedor"],
         modelo=datos["modelo"], tokens_entrada=datos["tokens_entrada"],
@@ -2027,6 +2201,10 @@ def informe(conn: sqlite3.Connection, informe_id: int) -> dict:
         escalado=datos["escalado"],
         secciones=_secciones(conn, datos["id"]),
     )
+    forma["contradiccion"] = _contradiccion(
+        forma, _consejo_para_informe(conn, forma)
+    )
+    return forma
 
 
 def informes(conn: sqlite3.Connection) -> list[dict]:
@@ -2632,15 +2810,28 @@ def _insertar_corrida(conn: sqlite3.Connection, fila: tuple, veredictos: list,
     return consejo_id
 
 
-def _veredictos_guardados(conn: sqlite3.Connection, consejo_id: int) -> list[dict]:
+def _veredictos_guardados(conn: sqlite3.Connection, consejo_id: int,
+                          creado: str = "") -> list[dict]:
     """Los veredictos de una corrida, en el orden de la cartera.
 
     El orden se guardó con la corrida y se lee por él: dos corridas sobre la misma
     cartera tienen que mostrar las posiciones en el mismo orden que la pantalla de
     Cartera.
+
+    Cada posición lleva su `contradiccion` cuando ese ticker también tiene un
+    informe: las dos lecturas, sin elegir ni traducir, con la posterior marcada
+    como la que vale hoy. `creado` es el de la corrida y se compara con el del
+    informe; sin él, no se puede decir cuál es más reciente y se dice.
     """
-    return [
-        {
+    ultimos = _informes_por_ticker(conn)
+    posiciones = []
+    for fila in conn.execute(
+        f"SELECT {', '.join(COLUMNAS_VEREDICTO)} "
+        "FROM trading_consejo_veredicto WHERE consejo_id = ? "
+        "ORDER BY posicion",
+        (consejo_id,),
+    ):
+        posicion = {
             "instrumento": str(fila[0]),
             "ticker": str(fila[1]),
             "clase": str(fila[2]),
@@ -2651,13 +2842,12 @@ def _veredictos_guardados(conn: sqlite3.Connection, consejo_id: int) -> list[dic
             "respaldado": bool(fila[7]),
             "error": str(fila[8]),
         }
-        for fila in conn.execute(
-            f"SELECT {', '.join(COLUMNAS_VEREDICTO)} "
-            "FROM trading_consejo_veredicto WHERE consejo_id = ? "
-            "ORDER BY posicion",
-            (consejo_id,),
+        ticker = posicion["ticker"].strip()
+        posicion["contradiccion"] = _contradiccion(
+            ultimos.get(ticker), {**posicion, "creado": creado}
         )
-    ]
+        posiciones.append(posicion)
+    return posiciones
 
 
 def _palabras_guardadas(conn: sqlite3.Connection, consejo_id: int) -> dict[str, int]:
@@ -2734,7 +2924,9 @@ def _leer_consejo(conn: sqlite3.Connection, consejo_id: int) -> dict:
         return {
             "id": int(datos["id"]),
             "creado": str(datos["creado"]),
-            "posiciones": _veredictos_guardados(conn, consejo_id),
+            "posiciones": _veredictos_guardados(
+                conn, consejo_id, str(datos["creado"])
+            ),
             "resumen": resumen,
             "proveedor": str(datos["proveedor"]),
             "modelo": str(datos["modelo"]),

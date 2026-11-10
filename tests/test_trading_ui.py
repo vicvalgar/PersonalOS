@@ -30,7 +30,7 @@ import re
 import shutil
 import tempfile
 import urllib.error
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -720,3 +720,195 @@ def test_por_debajo_de_600_la_fila_de_la_posicion_se_apila_sin_perder_la_clase()
         r"\.consejo-posicion-(?:nombre|ticker|clase|motivo)[^{]*\{[^}]*display:\s*none",
         _densidad(),
     ), "la fila apilada esconde un dato de la posición"
+
+
+# --- Las dos lecturas de un ticker: informe y consejo -----------------------
+#
+# Un mismo ticker se analiza por dos caminos que no se hablan: el informe, con un
+# rating de cinco niveles, y el consejo por posición, con un veredicto de tres
+# palabras. La pantalla enseña las dos cuando las dos existen, cada una con su
+# fecha, y marca la del `creado` posterior como la que vale hoy. No se elige, no
+# se promedia y no se traduce: la desfasada ofrece volver a correrla, que es la
+# única forma de resolver la contradicción.
+
+
+def _guardar_informe(ticker: str = "AAPL", rating: str = "Mantener",
+                     creado: str = "2026-11-08T09:00:00+00:00",
+                     fecha: str = "2026-11-08") -> int:
+    """Un informe guardado por la puerta pública, con su `creado` a mano."""
+    conn = shell.abrir_conexion()
+    try:
+        return s.guardar(conn, {
+            "ticker": ticker, "fecha": fecha, "creado": creado,
+            "rating": rating, "proveedor": "mistral", "modelo": "modelo",
+            "tokens_entrada": 1, "tokens_salida": 2, "llamadas": 3,
+            "secciones": {"tecnico": "t", "decision": "d"},
+        })
+    finally:
+        conn.close()
+
+
+def _guardar_consejo(ticker: str = "AAPL", instrumento: str = "Apple",
+                     veredicto: str = "comprar") -> dict:
+    """Una corrida del consejo guardada por la puerta pública."""
+    conn = shell.abrir_conexion()
+    try:
+        return s.guardar_consejo(conn, {
+            "proveedor": "mistral", "modelo": "modelo", "llamadas_red": 0,
+            "posiciones": [{
+                "instrumento": instrumento, "ticker": ticker,
+                "clase": "accion", "clase_analisis": "accion",
+                "veredicto": veredicto, "motivo": "porque sí",
+                "auditado": True, "respaldado": True, "error": "",
+            }],
+            "resumen": {
+                "total": 1, "analizables": 1, "sin_analizar": 0,
+                "con_veredicto": 1, "sin_veredicto": 0,
+                "respaldados": 1, "sin_respaldo": 0, "sin_auditar": 0,
+                "por_veredicto": {veredicto: 1}, "concentracion": {},
+                "monedas": [],
+            },
+            "uso": {"entrada": 1, "salida": 2, "llamadas": 3},
+        })
+    finally:
+        conn.close()
+
+
+# El bloque compartido: un `section` sin `section` adentro, así que el primer
+# cierre es el suyo.
+_BLOQUE_CONTRADICCION = re.compile(
+    r'(<section class="card trading-seccion trading-contradiccion">.*?</section>)',
+    re.S,
+)
+
+
+def _contradiccion(html: str) -> str:
+    """El bloque de las dos lecturas, para afirmar sobre él y no sobre la página."""
+    encontrado = _BLOQUE_CONTRADICCION.search(html)
+    assert encontrado, "la pantalla no pinta el bloque de las dos lecturas"
+    return encontrado.group(1)
+
+
+def _lado(bloque: str, tipo: str) -> str:
+    """Un lado del bloque: el `informe` o el `consejo`, con su marca y su fecha."""
+    encontrado = re.search(
+        rf'<div class="trading-contradiccion-{tipo}">(.*?)</div>', bloque, re.S
+    )
+    assert encontrado, f"el bloque no tiene el lado {tipo}"
+    return encontrado.group(1)
+
+
+def test_las_dos_lecturas_se_ensenan_cada_una_con_su_fecha(cliente):
+    """(a) Con las dos, se ven las dos palabras y las dos fechas."""
+    corrida = _guardar_consejo(ticker="AAPL", veredicto="comprar")
+    informe_id = _guardar_informe(
+        ticker="AAPL", rating="Mantener",
+        creado="2026-11-08T09:00:00+00:00",
+    )
+
+    bloque = _contradiccion(_pantalla(cliente, str(informe_id)))
+
+    assert "Mantener" in _lado(bloque, "informe")
+    assert "2026-11-08T09:00:00+00:00" in _lado(bloque, "informe")
+    assert "comprar" in _lado(bloque, "consejo")
+    assert corrida["creado"] in _lado(bloque, "consejo")
+
+
+def test_la_mas_reciente_vale_hoy_y_la_otra_queda_desfasada(cliente):
+    """(b) Manda el `creado` posterior; la otra se marca desfasada y ofrece rehacerla."""
+    # El informe es posterior: manda el informe y el consejo queda desfasado.
+    _guardar_consejo(ticker="AAPL", veredicto="comprar")
+    informe_id = _guardar_informe(
+        ticker="AAPL", rating="Mantener",
+        creado="2099-01-01T00:00:00+00:00",
+    )
+
+    bloque = _contradiccion(_pantalla(cliente, str(informe_id)))
+
+    assert "vale hoy" in _lado(bloque, "informe")
+    assert "desfasado" in _lado(bloque, "consejo")
+    assert "2099-01-01T00:00:00+00:00" in _lado(bloque, "informe")
+    assert 'action="/modulo/trading/consejo"' in bloque
+    assert "Volver a correr el consejo" in bloque
+
+    # Y al revés: un informe viejo y un consejo nuevo, en la pantalla del consejo.
+    _guardar_informe(ticker="MSFT", rating="Venta",
+                     creado="2020-01-01T00:00:00+00:00")
+    _guardar_consejo(ticker="MSFT", instrumento="Microsoft",
+                     veredicto="mantener")
+
+    bloque = _contradiccion(cliente.get("/modulo/trading/consejo").text)
+
+    assert "vale hoy" in _lado(bloque, "consejo")
+    assert "desfasado" in _lado(bloque, "informe")
+    assert 'action="/modulo/trading/analizar"' in bloque
+    assert 'name="ticker" value="MSFT"' in bloque
+
+
+def test_una_sola_lectura_no_anade_nada(cliente):
+    """(c) Sin la otra, no hay bloque ni aviso de algo que no existe."""
+    informe_id = _guardar_informe(ticker="AAPL", rating="Mantener")
+
+    assert "trading-contradiccion" not in _pantalla(cliente, str(informe_id))
+
+    _guardar_consejo(ticker="MSFT", instrumento="Microsoft", veredicto="vender")
+
+    assert "trading-contradiccion" not in cliente.get("/modulo/trading/consejo").text
+
+
+def test_no_se_promedia_ni_se_traduce_el_rating(cliente):
+    """(d) Cada escala se enseña con su palabra: ni traducción ni media."""
+    _guardar_informe(ticker="AAPL", rating="Sobreponderar",
+                     creado="2020-01-01T00:00:00+00:00")
+    _guardar_consejo(ticker="AAPL", veredicto="vender")
+
+    bloque = _contradiccion(cliente.get("/modulo/trading/consejo").text)
+
+    assert "Sobreponderar" in _lado(bloque, "informe")
+    assert "vender" in _lado(bloque, "consejo")
+    # El rating no se convierte en una palabra del veredicto...
+    for traducido in ("comprar", "mantener", "vender"):
+        assert traducido not in _lado(bloque, "informe")
+    # ...ni el veredicto se convierte en un nivel del rating.
+    assert "Sobreponderar" not in _lado(bloque, "consejo")
+    # Y no aparece una tercera palabra inventada por promediar las dos.
+    assert "media" not in bloque.lower()
+
+
+def test_dos_lecturas_del_mismo_dia_deciden_por_el_creado_completo(cliente):
+    """Dos del mismo día no empatan por el día: manda la hora del `creado`."""
+    corrida = _guardar_consejo(ticker="AAPL", veredicto="comprar")
+    instante = datetime.fromisoformat(corrida["creado"])
+    # Un segundo después o antes, sin cambiar de día, para que el orden sea el
+    # del `creado` completo y no el del día.
+    if instante.hour < 12:
+        creado = (instante + timedelta(seconds=1)).isoformat()
+        vigente = "informe"
+    else:
+        creado = (instante - timedelta(seconds=1)).isoformat()
+        vigente = "consejo"
+    informe_id = _guardar_informe(ticker="AAPL", rating="Mantener", creado=creado)
+
+    bloque = _contradiccion(_pantalla(cliente, str(informe_id)))
+
+    assert vigente == (
+        "informe" if "vale hoy" in _lado(bloque, "informe") else "consejo"
+    )
+    assert bloque.count("vale hoy") == 1
+    # La marca de desfasado va en un solo lado: el otro es el que vale hoy.
+    assert ("desfasado" in _lado(bloque, "informe")) != (
+        "desfasado" in _lado(bloque, "consejo")
+    )
+
+
+def test_sin_fecha_no_se_inventa_un_ganador(cliente):
+    """Un `creado` vacío no se rellena: se dice que no consta y no hay ganador."""
+    _guardar_consejo(ticker="AAPL", veredicto="comprar")
+    informe_id = _guardar_informe(ticker="AAPL", rating="Mantener", creado="")
+
+    bloque = _contradiccion(_pantalla(cliente, str(informe_id)))
+
+    assert "fecha no consta" in _lado(bloque, "informe")
+    assert "vale hoy" not in bloque
+    assert "desfasado" not in bloque
+    assert "No consta la fecha de las dos" in bloque

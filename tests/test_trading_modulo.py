@@ -641,3 +641,47 @@ def test_una_cita_inventada_no_se_respalda_con_su_propio_texto(conn, monkeypatch
     citas = datos["secciones"]["auditoria_citas"]
     assert "let the flush begin" in citas
     assert "sin respaldo" in citas
+
+
+# --- Las dos lecturas de un ticker -------------------------------------------
+
+
+def test_el_informe_y_el_consejo_se_leen_juntos_con_la_posterior_vigente(conn):
+    """El servicio devuelve las dos lecturas y marca la del `creado` posterior.
+
+    Se siembra por la puerta pública (`guardar` y `guardar_consejo`) sobre una
+    base en memoria, y se lee por `informe` y `consejo_guardado`: la pantalla no
+    recibe dos mundos separados, recibe el cruce ya resuelto.
+    """
+    s.guardar(conn, {
+        "ticker": "AAPL", "fecha": "2020-01-01",
+        "creado": "2020-01-01T09:00:00+00:00", "rating": "Sobreponderar",
+        "secciones": {"tecnico": "t"},
+    })
+    corrida = s.guardar_consejo(conn, {
+        "posiciones": [{
+            "instrumento": "Apple", "ticker": "AAPL", "clase": "accion",
+            "clase_analisis": "accion", "veredicto": "vender",
+            "motivo": "m", "auditado": True, "respaldado": True, "error": "",
+        }],
+        "resumen": {
+            "total": 1, "analizables": 1, "sin_analizar": 0,
+            "con_veredicto": 1, "sin_veredicto": 0,
+            "respaldados": 1, "sin_respaldo": 0, "sin_auditar": 0,
+            "por_veredicto": {"vender": 1}, "concentracion": {}, "monedas": [],
+        },
+        "uso": {"entrada": 1, "salida": 1, "llamadas": 1},
+    })
+
+    # El consejo se guardó ahora, así que es posterior al informe de 2020.
+    leido = s.informe(conn, 1)
+    assert leido["contradiccion"]["vigente"] == "consejo"
+    assert leido["contradiccion"]["informe"]["palabra"] == "Sobreponderar"
+    assert leido["contradiccion"]["consejo"]["palabra"] == "vender"
+    assert leido["contradiccion"]["consejo"]["fecha"] == corrida["creado"]
+
+    # La corrida leída trae la misma contradicción en su posición.
+    guardada = s.consejo_guardado(conn)
+    contradiccion = guardada["posiciones"][0]["contradiccion"]
+    assert contradiccion["vigente"] == "consejo"
+    assert contradiccion["informe"]["palabra"] == "Sobreponderar"
