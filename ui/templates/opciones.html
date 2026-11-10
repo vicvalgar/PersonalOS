@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block titulo %}Opciones · VictorIA{% endblock %}
+
+{% block contenido %}
+{#- S1, S2, S3 y S4: cero JavaScript. Elegir una opción es un `POST` que guarda y
+    redirige, y el servidor pinta el resultado en el `<html>`; no hay un `onchange`
+    ni una línea de script. Cada grupo de radios es su propio formulario para que
+    cambiar el tema no dependa de volver a enviar el acento, y cada uno tiene su
+    botón porque sin JavaScript nada se envía solo.
+
+    El acento de los modelos de LLM (S5) es el slice 2 y no está aquí: cambia qué
+    datos salen del equipo y no es una preferencia de color. -#}
+
+<h1>Opciones</h1>
+<p class="sub">La apariencia se guarda en este equipo y se ve en todas las pantallas.</p>
+
+{% if datos.error %}
+  {#- Un valor que no existe se dice aquí y no toca lo guardado: la pantalla
+      sigue con lo que ya estaba elegido. -#}
+  <p class="aviso">{{ datos.error }}</p>
+{% endif %}
+
+<section class="card panel" aria-labelledby="apariencia">
+  <h2 id="apariencia">Apariencia</h2>
+  <p class="ayuda">El tema y el acento se aplican a toda la app.</p>
+
+  <form class="formulario" method="post" action="/opciones/apariencia">
+    <fieldset class="bloque">
+      <legend class="etiqueta">Tema</legend>
+      <div class="opciones">
+        {% for clave, nombre in datos.temas %}
+          <label class="persona">
+            <input type="radio" name="tema" value="{{ clave }}"{% if datos.tema == clave %} checked{% endif %}>
+            <span class="cuerpo">{{ nombre }}</span>
+          </label>
+        {% endfor %}
+      </div>
+      <p class="ayuda">«Sistema» sigue al tema del equipo: no se fija ninguno.</p>
+      <button class="btn" type="submit">Guardar tema</button>
+    </fieldset>
+  </form>
+
+  <form class="formulario" method="post" action="/opciones/apariencia">
+    <fieldset class="bloque">
+      <legend class="etiqueta">Acento</legend>
+      <div class="paleta">
+        {% for p in datos.presets %}
+          {#- La muestra lleva el par del preset: el color de acento y la letra que
+              va encima. Los cuatro valores son datos de la tabla medida, no
+              diseño, así que llegan por estilo en línea. -#}
+          <label class="acento">
+            <input type="radio" name="acento" value="{{ p.clave }}"{% if datos.acento == p.clave %} checked{% endif %}>
+            <span class="cuerpo">
+              <span class="muestra" aria-hidden="true" style="--muestra-claro: {{ p.claro }}; --muestra-oscuro: {{ p.oscuro }}; --texto-muestra-claro: {{ p.texto_claro }}; --texto-muestra-oscuro: {{ p.texto_oscuro }}">A</span>
+              <span class="acento-nombre">{{ p.nombre }}</span>
+              <span class="acento-medida">{{ p.contraste_claro|contraste }} en claro · {{ p.contraste_oscuro|contraste }} en oscuro</span>
+            </span>
+          </label>
+        {% endfor %}
+      </div>
+      <p class="ayuda">El número es el contraste medido del texto que se apoya en cada acento. AA pide 4,5:1, y un preset que no llegue no entra.</p>
+      <button class="btn" type="submit">Guardar acento</button>
+    </fieldset>
+  </form>
+</section>
+{% endblock %}

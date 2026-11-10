@@ -21,6 +21,18 @@ CREATE TABLE IF NOT EXISTS schema_version (
 );
 """
 
+# Las preferencias de usuario (S1, S2, S3) van en el esquema base y no en las
+# tablas de un módulo: no son de ningún módulo, las lee el shell en **cada**
+# pantalla para pintar el `<html>`, y cualquier base que la app abra tiene que
+# tenerlas. Con `IF NOT EXISTS` la migración se aplica en cada arranque y no
+# toca lo guardado.
+ESQUEMA_PREFERENCIAS = """
+CREATE TABLE IF NOT EXISTS preferencias (
+    clave TEXT PRIMARY KEY,
+    valor TEXT NOT NULL
+);
+"""
+
 
 def conectar(ruta: Path) -> sqlite3.Connection:
     ruta.parent.mkdir(parents=True, exist_ok=True)
@@ -35,6 +47,7 @@ def conectar(ruta: Path) -> sqlite3.Connection:
 def inicializar(conn: sqlite3.Connection, tablas: list[str], version: int = 1) -> None:
     """Crea el esquema base y las tablas de los módulos registrados."""
     conn.executescript(ESQUEMA_BASE)
+    conn.executescript(ESQUEMA_PREFERENCIAS)
     for ddl in tablas:
         conn.executescript(ddl)
 

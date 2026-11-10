@@ -26,6 +26,7 @@ from fastapi.templating import Jinja2Templates
 
 from core import config as cfg
 from core import db
+from core import preferencias as pref
 from core import router as rt
 from core.money import ErrorDinero, formatear, repartir_igual
 from modules.designer import service as dsp
@@ -79,6 +80,18 @@ def _dinero(centimos: int, moneda: str = "EUR") -> str:
 plantillas.env.filters["dinero"] = _dinero
 
 
+def _contraste(valor: float) -> str:
+    """Filtro de plantilla: un contraste medido, como lo lee un hispanohablante.
+
+    «5,23:1» y no «5.23:1»: la pantalla de opciones imprime el número al lado de
+    cada muestra de acento, y el número no se escribe en la plantilla.
+    """
+    return f"{valor:.2f}".replace(".", ",") + ":1"
+
+
+plantillas.env.filters["contraste"] = _contraste
+
+
 def _avisos() -> list[str]:
     """Lo que el usuario tiene que saber al abrir el dashboard."""
     avisos: list[str] = []
@@ -91,11 +104,21 @@ def _avisos() -> list[str]:
 
 
 def _contexto(request: Request, activo: str, **extra) -> dict:
+    """El contexto común de toda pantalla, con la apariencia ya resuelta.
+
+    El `<html>` lleva el tema y el acento que el usuario eligió, y los lleva el
+    servidor: sin JavaScript, la única forma de que la elección sobreviva a
+    cambiar de pantalla es leerla en cada render. Una conexión por render es el
+    patrón de la casa (SQLite no cruza hilos) y la lectura es una fila.
+    """
+    with conexion() as conn:
+        apariencia = pref.apariencia(conn)
     return {
         "request": request,
         "modulos": modulos,
         "activo": activo,
         "avisos": _avisos(),
+        "apariencia": apariencia,
         **extra,
     }
 
@@ -300,6 +323,65 @@ def inicio(request: Request):
         request, "portada.html",
         _contexto(request, activo="portada", datos=_datos_portada()),
     )
+
+
+# --- Opciones: apariencia -----------------------------------------------------
+#
+# S1, S2, S3 y S4. La pantalla elige el tema y el acento; elegir es un `POST`
+# que guarda y redirige, y el servidor pinta el resultado en el `<html>`. Sin
+# preferencia guardada el valor es el de hoy: tema de sistema y acento actual.
+# Los modelos de LLM son el slice 2 y no se tocan aquí: cambian qué datos salen
+# del equipo y no son una preferencia de color.
+
+def _datos_opciones(conn, error: str = "") -> dict:
+    """Lo que pinta la pantalla: lo elegido, las opciones y su contraste medido.
+
+    Las opciones salen del almacén y no de una lista de la plantilla: lo que se
+    puede elegir es exactamente lo que se puede guardar.
+    """
+    return {
+        "tema": pref.tema(conn),
+        "acento": pref.acento(conn),
+        "temas": pref.TEMAS,
+        "presets": pref.presets_medidos(),
+        "error": error,
+    }
+
+
+def _pantalla_opciones(request: Request, datos: dict):
+    return plantillas.TemplateResponse(
+        request, "opciones.html", _contexto(request, activo="opciones", datos=datos)
+    )
+
+
+@app.get("/opciones", response_class=HTMLResponse)
+def vista_opciones(request: Request):
+    """La pantalla de opciones, con lo que hay guardado."""
+    with conexion() as conn:
+        datos = _datos_opciones(conn)
+    return _pantalla_opciones(request, datos)
+
+
+@app.post("/opciones/apariencia")
+async def guardar_apariencia(request: Request):
+    """Guarda el tema, el acento o los dos, y vuelve a la pantalla.
+
+    Redirige porque guardar no es idempotente en el sentido que importa: un
+    refresco del navegador sobre el POST volvería a escribir. Cada grupo de
+    radios es su propio formulario, así que el campo que llega es el que se
+    guarda; un valor que no existe no se recorta en silencio, se dice en la
+    pantalla y no toca lo que ya estaba guardado.
+    """
+    campos = _formulario(await request.body())
+    with conexion() as conn:
+        try:
+            if "tema" in campos:
+                pref.guardar_tema(conn, campos["tema"].strip())
+            if "acento" in campos:
+                pref.guardar_acento(conn, campos["acento"].strip())
+        except pref.ErrorPreferencia as error:
+            return _pantalla_opciones(request, _datos_opciones(conn, str(error)))
+    return RedirectResponse("/opciones", status_code=303)
 
 
 @app.get("/modulo/clima", response_class=HTMLResponse)
