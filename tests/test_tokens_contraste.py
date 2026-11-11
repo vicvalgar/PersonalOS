@@ -70,3 +70,51 @@ def test_los_avisos_usan_el_token_de_borde_y_no_el_color_de_relleno():
     assert "border-left: 3px solid var(--borde-aviso)" in CSS
     assert ".pendientes .avisa { border-left-color: var(--borde-aviso); }" in CSS
     assert "border-left: 3px solid var(--color-warning)" not in CSS
+
+
+def test_el_texto_sobre_el_acento_pasa_aa_en_los_dos_temas():
+    """El activo de la navegación es texto normal sobre el acento: AA pide 4,5:1.
+
+    Con texto blanco el acento claro daba 4,02:1 y el oscuro 3,65:1, así que el
+    elemento que marca dónde estás era el que peor se leía. Sobre `#007AFF` no
+    hay color claro que llegue: el negro da 5,23:1 y el blanco se queda en 4,02.
+    """
+    casos = (
+        ("claro", _bloque(":root")),
+        ("oscuro", _bloque('html[data-theme="dark"]')),
+    )
+    for tema, cuerpo in casos:
+        acento = _token(cuerpo, "--accent")
+        texto = _token(cuerpo, "--texto-sobre-acento")
+        medido = _contraste(texto, acento)
+        assert medido >= 4.5, (
+            f"en {tema}, --texto-sobre-acento {texto} sobre --accent {acento} "
+            f"da {medido:.2f}:1: por debajo del 4,5:1 de AA para texto normal"
+        )
+
+
+def test_el_activo_de_la_navegacion_usa_el_token_y_no_blanco_fijo():
+    """Un blanco escrito a mano no puede seguir el tema ni el preset de acento."""
+    assert "color: var(--texto-sobre-acento)" in CSS
+    assert "background: var(--accent); color: #fff" not in CSS
+
+
+def test_el_tinte_de_aviso_se_ve_en_oscuro():
+    """Al 10 % sobre negro el tinte da #1A0F00, luminancia 0,0054: no se ve.
+
+    El borde naranja marca el estado, pero el tinte es lo que hace que el bloque
+    se distinga de uno cualquiera. Al 20 % da #331E00, luminancia 0,0163, y el
+    texto sigue a 15,83:1. El ratio de contraste no sirve para comparar tintes
+    cerca del negro —se comprime—, así que lo que se fija es la mezcla medida.
+    """
+    cuerpo = _bloque('html[data-theme="dark"]')
+    encontrado = re.search(
+        r"--tinte-aviso:\s*color-mix\(in srgb,\s*var\(--color-warning\)\s*(\d+)%",
+        cuerpo,
+    )
+    assert encontrado, "el bloque oscuro no declara --tinte-aviso"
+    mezcla = int(encontrado.group(1))
+    assert mezcla >= 18, (
+        f"--tinte-aviso mezcla el {mezcla} % de aviso sobre negro: al 10 % da "
+        "#1A0F00 y el bloque de aviso se ve como cualquier otro"
+    )

@@ -674,3 +674,49 @@ def test_el_bloque_de_estilos_apaga_la_segunda_casilla_sin_la_primera():
     assert ":has(" in bloque
     assert 'input[name="incluir_cartera"]:not(:checked)' in bloque
     assert ".trading-casilla-dependiente" in bloque
+
+
+# --- S4: la densidad por debajo de 600 px ------------------------------------
+#
+# El consejo es una fila por posición: el nombre, el ticker y la clase. En 328 px
+# la clase, que va empujada al borde derecho, se queda sola en una segunda línea
+# contra el margen. Por debajo de 600 px la fila se apila, y la clase sigue en ella:
+# es lo que dice qué es la posición.
+
+DENSIDAD = "/* --- Densidad por debajo de 600 px"
+
+
+def _densidad() -> str:
+    """El bloque de densidad: de su cabecera al final de la hoja."""
+    assert DENSIDAD in CSS, "tokens.css no tiene el bloque de densidad de 600 px"
+    return CSS[CSS.index(DENSIDAD):]
+
+
+def _media_estrecha() -> str:
+    """El cuerpo del `@media (max-width: 599px)` del bloque de densidad."""
+    encontrado = re.search(r"@media \(max-width: 599px\) \{(.*?)\n\}", _densidad(), re.S)
+    assert encontrado, "el bloque de densidad no declara la media query de 599 px"
+    return encontrado.group(1)
+
+
+def test_por_debajo_de_600_la_fila_de_la_posicion_se_apila_sin_perder_la_clase():
+    # La regla vive en la sección del consejo, que es la última de la hoja: una
+    # media query no suma especificidad y tiene que ir después de la que reemplaza.
+    estrechos = re.findall(r"@media \(max-width: 599px\) \{(.*?)\n\}", CSS, re.S)
+    assert estrechos, "la hoja no declara la densidad de 599 px"
+    con_la_fila = [cuerpo for cuerpo in estrechos if ".consejo-posicion-cabecera" in cuerpo]
+    assert con_la_fila, "la fila de la posición no se apila por debajo de 600 px"
+
+    assert re.search(r"\.consejo-posicion-cabecera \{[^}]*display: grid;", con_la_fila[0]), (
+        "la cabecera de la posición sigue en línea: la clase se empuja al borde"
+    )
+    assert re.search(r"\.consejo-posicion-clase \{[^}]*margin-left: 0;", con_la_fila[0])
+
+    plantilla = (RAIZ / "ui" / "templates" / "trading.html").read_text(encoding="utf-8")
+    assert '<span class="consejo-posicion-clase">' in plantilla, (
+        "la fila apilada se quedó sin la clase de la posición"
+    )
+    assert not re.search(
+        r"\.consejo-posicion-(?:nombre|ticker|clase|motivo)[^{]*\{[^}]*display:\s*none",
+        _densidad(),
+    ), "la fila apilada esconde un dato de la posición"

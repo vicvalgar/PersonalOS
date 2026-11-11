@@ -49,8 +49,10 @@
           <span class="composicion-carril" aria-hidden="true">
             <span style="width: {{ f.ancho }}%"></span>
           </span>
-          <span class="composicion-pct">{{ f.peso }} %</span>
-          <span class="composicion-valor">{{ f.valor_eur }} EUR</span>
+          {#- La etiqueta de columna: en escritorio la pone la cabecera y aquí no se
+              pinta; por debajo de 600 px la fila se apila y la lleva cada valor. -#}
+          <span class="composicion-pct"><span class="etiqueta-campo">Peso</span>{{ f.peso }} %</span>
+          <span class="composicion-valor"><span class="etiqueta-campo">Valor</span>{{ f.valor_eur }} EUR</span>
         </div>
       {% endfor %}
       {% if datos.historial or comp.sin_precio or comp.sin_divisa or datos.tipos_viejos %}
@@ -73,7 +75,10 @@
     </div>
   {% endif %}
 
-  <div class="card">
+  {#- La clase `tabla-posiciones` acota la densidad de 600 px a esta tabla: `.fila`
+      la usan también la bandeja y el designer, y ahí no hay cabecera que sustituir
+      por etiquetas. -#}
+  <div class="card tabla-posiciones">
     <div class="fila cabecera">
       <span class="dia">Instrumento</span>
       <span class="desc">Cantidad · coste medio</span>
@@ -82,8 +87,12 @@
     {% for p in datos.posiciones %}
       <div class="fila">
         <span class="dia">{{ p.instrumento }}<br><span class="clase">{{ p.clase }}</span></span>
-        <span class="desc">{{ p.cantidad_texto }} a {{ p.coste_medio_texto }} {{ p.moneda }}</span>
+        {#- Las etiquetas de columna: en escritorio no se pintan —las pone la
+            cabecera— y por debajo de 600 px la fila se apila y las lleva cada
+            valor, porque la cabecera desaparece. -#}
+        <span class="desc"><span class="etiqueta-campo">Cantidad · coste medio</span>{{ p.cantidad_texto }} a {{ p.coste_medio_texto }} {{ p.moneda }}</span>
         <span class="temp">
+          <span class="etiqueta-campo">Valor</span>
           {% if p.valor_texto %}{{ p.valor_texto }} {{ p.moneda }}{% else %}sin precio{% endif %}
         </span>
       </div>
@@ -92,6 +101,7 @@
       <span class="dia">Total</span>
       <span class="desc">coste {{ datos.coste_total_texto }}</span>
       <span class="temp">
+        <span class="etiqueta-campo">Valor</span>
         {% if datos.valor_total_texto %}{{ datos.valor_total_texto }}{% else %}—{% endif %}
       </span>
     </div>

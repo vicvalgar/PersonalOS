@@ -520,3 +520,63 @@ def test_refrescar_conserva_el_contrato_de_siempre(cliente):
 
     assert datos["dias"] == [], "una previsión vieja no se hace pasar por fresca"
     assert "No se pudo consultar el tiempo" in datos["error"]
+
+
+# --- S4: la densidad por debajo de 600 px ------------------------------------
+#
+# A 360 px el contenido tiene 328 px. Las seis cifras del día abierto van en una
+# rejilla de seis columnas, que a ese ancho deja unos 40 px por cifra: la etiqueta
+# y el número se parten. Por debajo de 600 px pasan a una fila por cifra, y la
+# fila conserva su `dt` —una cifra sin «Sensación» delante no dice qué es—.
+
+DENSIDAD = "/* --- Densidad por debajo de 600 px"
+
+
+def _hoja() -> str:
+    return (Path(__file__).resolve().parents[1] / "ui" / "static" / "tokens.css").read_text(
+        encoding="utf-8"
+    )
+
+
+def _densidad() -> str:
+    """El bloque de densidad: de su cabecera al final de la hoja."""
+    css = _hoja()
+    assert DENSIDAD in css, "tokens.css no tiene el bloque de densidad de 600 px"
+    return css[css.index(DENSIDAD):]
+
+
+def _media_estrecha() -> str:
+    """El cuerpo del `@media (max-width: 599px)` del bloque de densidad."""
+    encontrado = re.search(r"@media \(max-width: 599px\) \{(.*?)\n\}", _densidad(), re.S)
+    assert encontrado, "el bloque de densidad no declara la media query de 599 px"
+    return encontrado.group(1)
+
+
+def test_por_debajo_de_600_las_seis_cifras_se_apilan_y_conservan_su_etiqueta(cliente):
+    _sembrar()
+    sabado = _detalle(_tarjetas(_rejilla(_pagina(cliente)))[0])
+
+    estrecho = _media_estrecha()
+
+    assert re.search(r"\.datos-dia \{[^}]*grid-template-columns: minmax\(0, 1fr\);", estrecho), (
+        "por debajo de 600 px las seis cifras siguen en seis columnas"
+    )
+    for nombre in ("Amanecer", "Atardecer", "Sensación", "Humedad", "Ráfaga", "UV máx"):
+        assert f"<dt>{nombre}</dt>" in sabado, (
+            f"la fila apilada no lleva «{nombre}»: la cifra sin etiqueta no dice qué es"
+        )
+    assert not re.search(r"\.datos-dia (?:dt|dd)[^{]*\{[^}]*display:\s*none", _densidad()), (
+        "la fila apilada esconde la etiqueta o la cifra"
+    )
+
+
+def test_la_franja_de_24_horas_sigue_siendo_una_franja_que_se_desplaza():
+    """No es una tabla: es un dibujo con el tiempo en el eje. Apilarla en filas
+    rompería la curva, así que en estrecho se desplaza dentro de su caja y la
+    página no se mueve."""
+    css = _hoja()
+
+    assert re.search(r"@media \(max-width: 700px\) \{\s*\.franja \{ overflow-x: auto;", css), (
+        "la franja dejó de desplazarse dentro de su caja"
+    )
+    assert ".franja-grafico { min-width: 600px; }" in css

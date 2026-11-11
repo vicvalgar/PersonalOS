@@ -5,8 +5,10 @@ de importar `app`, así que `data/victoria.db` no se toca nunca.
 """
 
 import os
+import re
 import shutil
 import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -19,6 +21,8 @@ import app as shell  # noqa: E402
 from core import db, router as rt  # noqa: E402
 from modules import registry  # noqa: E402
 from modules.markets import service as mercados  # noqa: E402
+
+RAIZ = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -162,3 +166,129 @@ def test_la_tabla_pinta_los_importes_ya_redondeados(cliente):
 
     assert "3.0000 a 10.13 EUR" in html
     assert "30.38 EUR" in html
+
+
+# --- S4: la densidad por debajo de 600 px ------------------------------------
+#
+# A 360 px el contenido tiene 328 px. La fila de tres columnas parte «10 a 250,00
+# EUR» y deja el valor pegado al borde derecho; la composición esconde el valor en
+# euros y la barra. Por debajo de 600 px las dos tablas se apilan y cada fila lleva
+# escrita la etiqueta que en escritorio pone la cabecera: la cabecera desaparece,
+# el dato no.
+
+DENSIDAD = "/* --- Densidad por debajo de 600 px"
+
+
+def _hoja() -> str:
+    return (RAIZ / "ui" / "static" / "tokens.css").read_text(encoding="utf-8")
+
+
+def _densidad() -> str:
+    """El bloque de densidad: de su cabecera al final de la hoja."""
+    css = _hoja()
+    assert DENSIDAD in css, "tokens.css no tiene el bloque de densidad de 600 px"
+    return css[css.index(DENSIDAD):]
+
+
+def _media_estrecha() -> str:
+    """El cuerpo del `@media (max-width: 599px)` del bloque de densidad."""
+    encontrado = re.search(r"@media \(max-width: 599px\) \{(.*?)\n\}", _densidad(), re.S)
+    assert encontrado, "el bloque de densidad no declara la media query de 599 px"
+    return encontrado.group(1)
+
+
+def _filas_de_posiciones(html: str) -> list[str]:
+    """Las filas de la tabla de posiciones, sin la cabecera: una por posición y el total.
+
+    Las filas no llevan `div` dentro, así que cortar por la marca de la fila
+    siguiente es seguro.
+    """
+    assert '<div class="card tabla-posiciones">' in html, (
+        "la tabla de posiciones no está marcada: la densidad no se puede acotar a ella"
+    )
+    trozos = html.split('<div class="card tabla-posiciones">')[1].split('<div class="fila')[1:]
+    return [trozo for trozo in trozos if not trozo.startswith(' cabecera"')]
+
+
+def test_por_debajo_de_600_la_tabla_de_posiciones_se_apila_con_su_etiqueta(cliente):
+    _posicion(cliente, "Fondo X", "10", "100")
+
+    html = cliente.get("/modulo/cartera").text
+    filas = _filas_de_posiciones(html)
+    estrecho = _media_estrecha()
+
+    assert len(filas) == 2, "una fila por posición y la del total"
+    posicion, total = filas
+    assert '<span class="etiqueta-campo">Cantidad · coste medio</span>' in posicion
+    assert '<span class="etiqueta-campo">Valor</span>' in posicion
+    assert '<span class="etiqueta-campo">Valor</span>' in total, (
+        "la fila del total también se apila: su valor necesita la etiqueta"
+    )
+
+    assert re.search(
+        r"\.tabla-posiciones \.fila \{[^}]*grid-template-columns: minmax\(0, 1fr\);", estrecho
+    ), "por debajo de 600 px la tabla de posiciones sigue en tres columnas"
+    assert re.search(r"\.tabla-posiciones \.fila\.cabecera \{ display: none; \}", estrecho), (
+        "la cabecera de la tabla apilada sobra: las etiquetas van en cada fila"
+    )
+    # En escritorio la etiqueta no se pinta: la pone la cabecera.
+    assert re.search(r"\.etiqueta-campo \{ display: none; \}", _densidad())
+
+
+def test_la_composicion_no_esconde_el_valor_ni_el_peso_en_estrecho(cliente):
+    """La regla vieja de 640 px ocultaba el valor en euros y la barra: esconder
+    un dato que decide. En estrecho se apila con su etiqueta."""
+    _posicion(cliente, "Fondo X", "10", "100")
+    _precio("Fondo X", "120")
+
+    html = cliente.get("/modulo/cartera").text
+    fila = re.search(r'<div class="composicion-fila">(.*?)</div>', html, re.S)
+    assert fila, "la composición no tiene filas"
+    assert '<span class="etiqueta-campo">Peso</span>' in fila.group(1)
+    assert '<span class="etiqueta-campo">Valor</span>' in fila.group(1)
+
+    for oculto in (".composicion-valor", ".composicion-pct", ".composicion-carril"):
+        assert not re.search(rf"{re.escape(oculto)}\s*\{{[^}}]*display:\s*none", _hoja()), (
+            f"{oculto} se esconde: es un dato que decide"
+        )
+    assert re.search(
+        r"\.composicion-fila \{[^}]*grid-template-columns: minmax\(0, 1fr\);", _media_estrecha()
+    ), "por debajo de 600 px la composición sigue en cuatro columnas"
+
+
+def test_por_debajo_de_600_la_tipografia_del_contenido_baja_un_escalon_y_la_barra_no():
+    """S4: un escalón menos en el contenido. Los tokens son heredables y se
+    declaran sobre `main`, así que la barra lateral y el menú móvil conservan su
+    tamaño: lo que se aprieta es el contenido, no la navegación."""
+    raiz = re.search(r":root \{(.*?)\n\}", _hoja(), re.S).group(1)
+    contenido = re.search(r"main \{(.*?)\}", _media_estrecha(), re.S).group(1)
+
+    def tamanos(cuerpo: str) -> dict[str, int]:
+        return {n: int(v) for n, v in re.findall(r"(--text-[a-z0-9]+):\s*(\d+)px", cuerpo)}
+
+    sistema, estrecho = tamanos(raiz), tamanos(contenido)
+    assert sistema, "la raíz no declara los tamaños de texto"
+    assert set(estrecho) == set(sistema), (
+        "el escalón del contenido no cubre todos los tamaños: quedaría texto a dos escalas"
+    )
+    for nombre, valor in estrecho.items():
+        assert valor < sistema[nombre], (
+            f"{nombre} no baja un escalón: {valor} px contra {sistema[nombre]} px"
+        )
+    assert "font-size: var(--text-base);" in contenido, (
+        "sin `font-size` en `main`, el texto que no declara tamaño hereda el del `body`"
+    )
+    for fuera in ("aside", "nav", ".menu-movil", ".marca"):
+        assert not re.search(rf"(^|\n)\s*{re.escape(fuera)}[ ,{{]", _media_estrecha()), (
+            f"el escalón toca la barra ({fuera}): la navegación no se aprieta"
+        )
+
+
+def test_en_escritorio_la_tabla_y_la_medida_de_lectura_siguen_igual():
+    """Lo que no cambia: la fila de tres columnas, la medida de lectura y el
+    tamaño base del sistema."""
+    css = _hoja()
+
+    assert "grid-template-columns: 110px 1fr auto;" in css, "la fila de escritorio cambió"
+    assert "main { padding: var(--space-12) var(--space-8); max-width: 880px; }" in css
+    assert "--text-base: 15px;" in re.search(r":root \{(.*?)\n\}", css, re.S).group(1)

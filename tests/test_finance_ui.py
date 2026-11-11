@@ -12,6 +12,7 @@ import re
 import shutil
 import tempfile
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -849,3 +850,61 @@ def test_cada_deuda_pendiente_tiene_los_botones_de_saldar_y_quitar(cliente):
     assert 'data-api="/api/finance/deudas/borrar"' in seccion
     assert ">saldar</button>" in seccion
     assert ">quitar</button>" in seccion
+
+
+# --- S4: la densidad por debajo de 600 px ------------------------------------
+#
+# En 328 px el gasto compartido —punto, concepto con su reparto e importe— deja el
+# concepto en dos palabras por línea. Por debajo de 600 px la fila se apila, y no
+# se pierde ninguna de las tres piezas: el importe es lo que se decide.
+
+DENSIDAD = "/* --- Densidad por debajo de 600 px"
+
+
+def _hoja() -> str:
+    return (Path(__file__).resolve().parents[1] / "ui" / "static" / "tokens.css").read_text(
+        encoding="utf-8"
+    )
+
+
+def _densidad() -> str:
+    """El bloque de densidad: de su cabecera al final de la hoja."""
+    css = _hoja()
+    assert DENSIDAD in css, "tokens.css no tiene el bloque de densidad de 600 px"
+    return css[css.index(DENSIDAD):]
+
+
+def _media_estrecha() -> str:
+    """El cuerpo del `@media (max-width: 599px)` del bloque de densidad."""
+    encontrado = re.search(r"@media \(max-width: 599px\) \{(.*?)\n\}", _densidad(), re.S)
+    assert encontrado, "el bloque de densidad no declara la media query de 599 px"
+    return encontrado.group(1)
+
+
+def _filas_de_gastos(html: str) -> list[str]:
+    """Las filas de la lista de gastos: un `<li class="gasto">` por gasto."""
+    return re.findall(r'<li class="gasto [^"]*"[^>]*>(.*?)</li>', html, re.S)
+
+
+def test_por_debajo_de_600_el_gasto_se_apila_y_conserva_concepto_reparto_e_importe(cliente):
+    ids = _grupo(cliente, "Piso", "Ana", "Luis")
+    assert _gasto(
+        cliente, ids["grupo"], ids["ana"], "47,20", "Compra del súper",
+        [ids["ana"], ids["luis"]],
+    ).status_code == 200
+
+    filas = _filas_de_gastos(_pagina(cliente, ids["grupo"]))
+
+    assert len(filas) == 1
+    assert "Compra del súper" in filas[0], "la fila apilada pierde el concepto"
+    assert "Pagó Ana" in filas[0], "la fila apilada pierde el reparto"
+    assert "47,20 €" in filas[0], "la fila apilada pierde el importe"
+
+    estrecho = _media_estrecha()
+    assert re.search(r"\.gasto \{[^}]*grid-template-columns: minmax\(0, 1fr\);", estrecho), (
+        "el gasto sigue en tres columnas por debajo de 600 px"
+    )
+    for pieza in (".gasto .concepto", ".gasto .partes", ".gasto .importe"):
+        assert not re.search(rf"{re.escape(pieza)}\s*\{{[^}}]*display:\s*none", _densidad()), (
+            f"{pieza} se esconde en la fila apilada"
+        )
