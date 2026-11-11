@@ -79,6 +79,21 @@
   <p class="volver"><a href="/modulo/trading">Los informes de un instrumento</a></p>
   <h1>El consejo de tu cartera</h1>
 
+  {#- S3 y S4: el botón que corre el consejo va en la cabecera, no al final del
+      documento, y el aviso de lo que cuesta va antes de pulsarlo. Si la última
+      corrida es de hoy, la cabecera lo dice con su hora y el botón se lee como
+      una corrida nueva: dos corridas iguales dieron veredictos distintos, así
+      que no es «la primera» otra vez. -#}
+  <div class="consejo-cabecera">
+    <form method="post" action="/modulo/trading/consejo">
+      <p class="consejo-nota">Antes de pulsar: una corrida cuesta dinero —cuesta unos 0,21 USD— y cambia el consejo: dos corridas iguales dieron veredictos distintos.</p>
+      <button class="btn primary" type="submit">{% if datos.corrida %}Volver a correr el consejo{% else %}Correr el consejo{% endif %}</button>
+    </form>
+    {% if datos.corrida and datos.hoy.es_de_hoy %}
+      <p class="consejo-hoy">La última corrida es de hoy, a las {{ datos.hoy.hora }}.</p>
+    {% endif %}
+  </div>
+
   {% if datos.corrida %}
     {% set r = datos.corrida.resumen %}
     <p class="consejo-meta">
@@ -104,6 +119,30 @@
         </div>
       {% endif %}
     </div>
+
+    {#- S2: lo que tienes, en una lista propia y seguida —instrumento, ticker,
+        clase y veredicto— antes de las secciones por veredicto. Las secciones
+        contestan «qué hacer»; esta lista contesta «qué tengo», que no se leía en
+        ningún sitio. Sale de la corrida y de la cartera de hoy: una posición que
+        ya no está en la cartera no entra, y a una que entró después no se le
+        inventa un veredicto. -#}
+    {% if datos.posiciones %}
+      <section class="consejo-lista-seccion">
+        <p class="consejo-tengo-titulo">Mis posiciones</p>
+        <ul class="consejo-lista">
+          {% for p in datos.posiciones %}
+            <li class="consejo-lista-fila">
+              <span class="consejo-lista-nombre">{{ p.instrumento }}</span>
+              {% if p.ticker %}<span class="consejo-lista-ticker">{{ p.ticker }}</span>{% endif %}
+              <span class="consejo-lista-clase">{{ p.clase or 'sin clase' }}</span>
+              {#- Sin veredicto no se rellena con una de las tres palabras: se
+                  dice, y el motivo está en su sección. -#}
+              <span class="consejo-lista-veredicto">{{ p.veredicto or 'sin veredicto' }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
 
     {#- El veredicto es la sección, y la sección la separa el espacio y una regla
         fina, no una tarjeta: cuatro cajas idénticas compitiendo no dejan que
@@ -256,18 +295,6 @@
         se les pidió la lectura de redes y a cuáles no.
       </p>
     {% endif %}
-  </div>
-
-  {#- El único camino que corre el modelo. Va al final y con el aviso antes del
-      botón: la corrida tarda y cuesta, y el usuario tiene que saberlo antes de
-      pulsar. -#}
-  <div class="consejo-acciones">
-    <form method="post" action="/modulo/trading/consejo">
-      <div class="consejo-acciones-fila">
-        <button class="btn primary" type="submit">{% if datos.corrida %}Volver a correr el consejo{% else %}Correr el consejo{% endif %}</button>
-        <p class="consejo-nota">Una corrida cuesta unos 0,21 USD y cambia el consejo: dos corridas iguales dieron veredictos distintos.</p>
-      </div>
-    </form>
   </div>
 
 {% elif datos.informe %}

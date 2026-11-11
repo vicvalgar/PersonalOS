@@ -28,9 +28,12 @@ def construir(conn_provider: Callable[[], object], config=None) -> list[Modulo]:
         Captura(config.vaults if config else ()),
         Designer(config.vaults if config else ()),
         Cartera(conn_provider),
+        # S1: el análisis va justo debajo de la cartera. El orden de la barra es
+        # este, no el de la macro: `navegacion()` recorre el registro y se pinta
+        # dos veces (escritorio y móvil) desde el mismo sitio.
+        Analisis(conn_provider),
         Finance(conn_provider),
         Lector(conn_provider),
-        Analisis(conn_provider),
     ]
 
     activos: list[Modulo] = []

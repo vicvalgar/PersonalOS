@@ -236,6 +236,14 @@ class Analisis(ModuloBase):
         —lo decide `evidencia_para()`, la misma función que corre el análisis— y
         a cuáles no. Si esa regla viviera también en la plantilla, el día que
         cambie una de las dos diría otra cosa que la otra.
+
+        **`en_cartera` es la cartera de hoy, en nombres.** La lista de «lo que
+        tengo» (S2) sale de la corrida —es de donde sale el veredicto— y se
+        recorta a lo que sigue en la cartera. Los nombres vienen de la **misma**
+        lectura que la composición, así que la lista no pide una segunda foto de
+        la cartera ni puede decir otra cosa que la barra que tiene al lado. Si la
+        cartera no se pudo leer, `en_cartera` vuelve en `None`: la pantalla no
+        recorta nada, porque la corrida es lo único que consta.
         """
         try:
             corrida = self._con(service.consejo_guardado)
@@ -248,6 +256,7 @@ class Analisis(ModuloBase):
                 },
                 "redes": _redes([]),
                 "composicion": [],
+                "en_cartera": None,
             }
         # La composición se lee **en vivo**, no de la corrida: qué tiene la
         # cartera es un hecho sobre la cartera, no sobre el análisis, y tiene que
@@ -255,13 +264,17 @@ class Analisis(ModuloBase):
         # llama a ningún modelo ni sale a la red.
         try:
             viva = self._con(service.posiciones)
-            composicion = _composicion(viva.get("posiciones") or [])
+            vivas = list(viva.get("posiciones") or [])
+            composicion = _composicion(vivas)
+            en_cartera = [str(p.get("instrumento") or "") for p in vivas]
         except Exception:  # noqa: BLE001 - sin composición la pantalla sigue
             composicion = []
+            en_cartera = None
         return {
             "consejo": corrida,
             "redes": _redes(corrida.get("posiciones") or []),
             "composicion": composicion,
+            "en_cartera": en_cartera,
         }
 
     def correr_consejo(self, *, rondas: int = 1, hasta: str | None = None,
