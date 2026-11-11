@@ -117,10 +117,15 @@ class Cartera(ModuloBase):
                 return str(service.redondear(valor, exponente)) if valor is not None else ""
 
             return {
+                # `clase` es el código que vive en la base y `clase_nombre` el
+                # nombre que se lee. Los dos viajan: la pantalla pinta el
+                # nombre y no traduce, y el código sigue disponible para quien
+                # lo necesite sin volver a consultar.
                 "posiciones": [
                     {
                         "instrumento": p.instrumento,
                         "clase": p.clase,
+                        "clase_nombre": service.nombre_clase(p.clase),
                         "cantidad": str(p.cantidad),
                         "coste": str(p.coste),
                         "coste_medio": str(p.coste_medio),
@@ -150,6 +155,7 @@ class Cartera(ModuloBase):
                             "instrumento": f.instrumento,
                             "ticker": f.ticker,
                             "clase": f.clase,
+                            "clase_nombre": service.nombre_clase(f.clase),
                             "valor_eur": str(f.valor_eur),
                             "peso": str(f.peso),
                             "ancho": str(f.ancho),

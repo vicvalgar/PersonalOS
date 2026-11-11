@@ -35,6 +35,9 @@ from modules.finance import service as fin  # noqa: E402
 from modules.markets import service as mercados  # noqa: E402
 from modules.weather import service as clima  # noqa: E402
 
+RAIZ = Path(__file__).resolve().parents[1]
+CSS = (RAIZ / "ui" / "static" / "tokens.css").read_text(encoding="utf-8")
+
 # Previsión de mentira con fechas fijas: el viernes 6 de noviembre es «hoy» y los
 # cuatro días siguientes son los que enseña la portada. El lunes 9 no trae
 # probabilidad: es el día que demuestra que sin dato hay una raya, nunca un 0 %.
@@ -264,6 +267,56 @@ def test_el_bloque_de_la_cartera_ensena_el_total_y_los_pesos(cliente):
     assert cartera.index("Fondo Grande") < cartera.index("Fondo Chico")
     assert "75.0 %" in cartera
     assert "width: 100.0%" in cartera, "la de más peso define la escala de la barra"
+
+
+def test_la_composicion_de_la_portada_ensena_el_nombre_de_la_clase(cliente):
+    """La clase se lee por nombre: el código se queda en la base, no en la página.
+
+    El nombre lo pone el módulo, que es quien tiene el vocabulario; la portada
+    pinta lo que recibe, igual que la pantalla de la cartera.
+    """
+    _posicion(cliente, "Fondo Grande", "10", "100")
+    _precio("Fondo Grande", "120")
+
+    cartera = _seccion(_pagina(cliente), "portada-cartera")
+
+    assert "<small>Fondo</small>" in cartera
+    assert "<small>fondo</small>" not in cartera, "la portada sigue pintando el código"
+
+
+def test_el_maximo_y_el_minimo_se_leen_al_tamano_del_texto(cliente):
+    """«máx 24° · mín 12°» estaba en --text-sm y se leía por debajo del dato que
+    acompaña. Sube a --text-base, el tamaño con el que se lee la app entera."""
+    _sembrar_clima()
+
+    bloque = _seccion(_pagina(cliente), "portada-clima")
+
+    assert "máx 24° · mín 12°" in bloque
+    regla = re.search(r"\.clima-meta \{(.*?)\}", CSS, re.S)
+    assert regla, "tokens.css no tiene la regla de .clima-meta"
+    assert "font-size: var(--text-base)" in regla.group(1), (
+        "el máximo y el mínimo volvieron a un tamaño de letra chico"
+    )
+
+
+def test_el_enlace_del_bloque_de_notas_tiene_aire(cliente):
+    """El enlace de Notas se veía apretado: se le da el `gap` del menú y aire
+    arriba y abajo, con los tokens de espacio y sin tocar los demás títulos."""
+    notas = _seccion(_pagina(cliente), "portada-notas")
+
+    assert '<a class="enlace-notas"' in notas
+    regla = re.search(r"\.enlace-notas \{(.*?)\}", CSS, re.S)
+    assert regla, "tokens.css no tiene la regla del enlace de Notas"
+    cuerpo = regla.group(1)
+    assert "gap: var(--space-3)" in cuerpo, "el icono sigue pegado a la palabra"
+    assert "padding: var(--space-1) 0" in cuerpo, "el enlace sigue sin aire propio"
+
+    # Los otros cuatro títulos no cambian: su `gap` sigue siendo el de una
+    # palabra sola, y el aire es sólo de este enlace.
+    compartida = re.search(r"\.widget > h2 a \{(.*?)\}", CSS, re.S)
+    assert compartida, "tokens.css no tiene la regla compartida de los títulos"
+    assert "gap: var(--space-2)" in compartida.group(1)
+    assert "padding" not in compartida.group(1)
 
 
 def test_la_variacion_sale_de_las_dos_ultimas_valoraciones(cliente):

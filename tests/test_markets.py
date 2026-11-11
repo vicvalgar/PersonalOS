@@ -363,6 +363,9 @@ def test_el_modulo_expone_la_composicion(conn, monkeypatch):
     assert comp["total_eur"] == "1200.00"
     assert comp["filas"] == [{
         "instrumento": "Fondo X", "ticker": "", "clase": "fondo",
+        # El código se queda para la base y para comparar; el nombre es lo que
+        # se pinta, y lo pone el módulo, no la plantilla.
+        "clase_nombre": "Fondo",
         "valor_eur": "1200.00", "peso": "100.0", "ancho": "100.0",
     }]
     assert comp["sin_precio"] == []

@@ -61,9 +61,33 @@ TABLAS = [
 CLASES = ("fondo", "accion", "cripto", "materia", "efectivo", "gestionado")
 TIPOS = ("compra", "venta")
 
+# El nombre que se lee para cada código. El código es lo que se guarda —una base
+# con operaciones no se migra por una etiqueta— y el nombre es lo que se pinta:
+# la pantalla no traduce, pregunta. Vive aquí, junto a `CLASES`, porque es el
+# mismo vocabulario: quien añada una clase añade su nombre al lado, y
+# `tests/test_cartera_ui.py` comprueba que no se quede ninguna sin él.
+NOMBRES_CLASE = {
+    "fondo": "Fondo",
+    "accion": "Acción",
+    "cripto": "Cripto",
+    "materia": "Materia prima",
+    "efectivo": "Efectivo",
+    "gestionado": "Gestionado",
+}
+
 
 class ErrorMonetario(ValueError):
     """Un importe mal formado. Nunca se corrige en silencio."""
+
+
+def nombre_clase(clase: str) -> str:
+    """El nombre legible de una clase; el código tal cual si no está en el mapa.
+
+    Un código desconocido —una fila escrita a mano, una clase de una versión
+    futura— se pinta como venga: es lo que hay, y una etiqueta vacía sería peor
+    que el código.
+    """
+    return NOMBRES_CLASE.get(clase, clase)
 
 
 # --- Dinero ------------------------------------------------------------------

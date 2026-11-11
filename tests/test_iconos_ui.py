@@ -1,10 +1,11 @@
-"""Los iconos de los módulos: un SVG en línea por módulo, sin fuente ni JS.
+"""Los iconos del menú: un SVG en línea por entrada, sin fuente ni JS.
 
 Cada módulo se reconoce en el menú y en la portada por su icono, y el icono toma
 el color del módulo desde `--tono`, el mismo token que tiñe el fondo de la
-página. El dibujo es decorativo —la palabra ya nombra el módulo— así que va
-oculto a los lectores de pantalla: si se anunciara, el menú diría «cartera
-cartera».
+página. Portada y Opciones no son módulos y no tienen tono: llevan icono igual y
+heredan el color de la letra del menú. El dibujo es decorativo —la palabra ya
+nombra la entrada— así que va oculto a los lectores de pantalla: si se anunciara,
+el menú diría «cartera cartera».
 
 Los nombres se comprueban pintando la macro de verdad y buscando el `<svg` en lo
 que devuelve, no leyendo el archivo: así el test sigue valiendo si los trazos
@@ -35,12 +36,17 @@ from modules import registry  # noqa: E402
 RAIZ = Path(__file__).resolve().parents[1]
 CSS = (RAIZ / "ui" / "static" / "tokens.css").read_text(encoding="utf-8")
 
-# Los siete módulos del registro. Se escriben aquí y no se leen del registro
+# Los ocho módulos del registro. Se escriben aquí y no se leen del registro
 # porque éste también prueba lo contrario: que ningún módulo se quede sin icono.
 NOMBRES = (
     "cartera", "trading", "clima", "finance", "lector", "captura", "designer",
     "papers",
 )
+
+# Las dos pantallas del shell que no son módulos y también viven en el menú. No
+# tienen `--tono`, así que su icono se pinta con el color de la letra del menú.
+PANTALLAS = ("portada", "opciones")
+TODOS = NOMBRES + PANTALLAS
 
 
 def _icono():
@@ -80,11 +86,11 @@ def test_cada_modulo_del_registro_tiene_icono():
     assert {m.nombre for m in registry.construir(lambda: None)} <= dibujados
 
 
-def test_la_macro_dibuja_los_ocho_y_nada_si_el_nombre_no_existe():
-    """Un `<svg>` por cada uno de los ocho nombres; un nombre inventado no pinta
+def test_la_macro_dibuja_los_diez_y_nada_si_el_nombre_no_existe():
+    """Un `<svg>` por cada uno de los diez nombres; un nombre inventado no pinta
     nada y tampoco revienta: la plantilla no puede caerse por un icono."""
     icono = _icono()
-    for nombre in NOMBRES:
+    for nombre in TODOS:
         assert "<svg" in icono(nombre), f"«{nombre}» no dibuja nada"
     assert icono("no-existe").strip() == ""
 
@@ -97,15 +103,16 @@ def test_cada_icono_es_decorativo():
     lo contrario: convertir la decoración en una imagen con nombre.
     """
     icono = _icono()
-    for nombre in NOMBRES:
+    for nombre in TODOS:
         svg = icono(nombre)
         assert 'aria-hidden="true"' in svg, nombre
         assert 'focusable="false"' in svg, nombre
         assert 'role="img"' not in svg, nombre
 
 
-def test_el_menu_pinta_un_icono_por_modulo(cliente):
-    """Un icono por módulo dentro de la barra lateral.
+def test_el_menu_pinta_un_icono_por_entrada(cliente):
+    """Un icono por entrada dentro de la barra lateral: los módulos y las dos
+    pantallas del shell.
 
     Se cuenta sólo en `.nav-escritorio`: la macro `navegacion()` se pinta dos
     veces —escritorio y móvil— desde el mismo sitio, así que el documento entero
@@ -114,7 +121,35 @@ def test_el_menu_pinta_un_icono_por_modulo(cliente):
     html = cliente.get("/modulo/cartera").text
     barra = re.search(r'<nav class="nav-escritorio".*?</nav>', html, re.S)
     assert barra, "la barra de escritorio no está en la página"
-    assert barra.group(0).count('class="icono"') == len(shell.modulos)
+    assert barra.group(0).count('class="icono"') == len(shell.modulos) + len(PANTALLAS)
+
+
+def test_la_portada_y_opciones_llevan_icono_y_el_color_del_menu(cliente):
+    """Portada y Opciones son pantallas del shell, no módulos.
+
+    Llevan icono como los módulos —el usuario las echaba de menos—, pero no
+    llevan `data-tono`: no están en el mapa de colores, así que su dibujo toma
+    el color de la letra del enlace, que es el del menú. El único color que se
+    declara para un icono es el del módulo, y por eso estas dos no lo reciben.
+    """
+    html = cliente.get("/opciones").text
+    barra = re.search(r'<nav class="nav-escritorio".*?</nav>', html, re.S)
+    assert barra, "la barra de escritorio no está en la página"
+
+    for href, palabra in (("/", "Portada"), ("/opciones", "Opciones")):
+        enlace = re.search(rf'<a href="{href}"[^>]*>(.*?)</a>', barra.group(0), re.S)
+        assert enlace, f"la barra no tiene el enlace a {palabra}"
+        assert 'class="icono"' in enlace.group(1), f"«{palabra}» se quedó sin icono"
+        assert "data-tono" not in enlace.group(0), (
+            f"«{palabra}» no es un módulo: no lleva tono, hereda el del menú"
+        )
+
+    regla = re.search(r"\.icono \{(.*?)\}", CSS, re.S)
+    assert regla, "tokens.css no tiene la regla del icono"
+    assert "color" not in regla.group(1), (
+        "el icono no declara color propio: hereda `currentColor` de su enlace"
+    )
+    assert "nav a[data-tono] .icono { color: var(--tono); }" in CSS
 
 
 def test_el_punto_del_menu_ya_no_esta():

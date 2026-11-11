@@ -43,7 +43,9 @@
         <div class="composicion-fila">
           <span class="composicion-nombre">
             {{ f.instrumento }}
-            <small>{% if f.ticker %}{{ f.ticker }} · {% endif %}{{ f.clase }}</small>
+            {#- El nombre de la clase lo pone el módulo, que es quien tiene el
+                vocabulario: acá se pinta lo que llega, no se traduce. -#}
+            <small>{% if f.ticker %}{{ f.ticker }} · {% endif %}{{ f.clase_nombre }}</small>
           </span>
           {# La barra es decorativa: el peso real va en texto al lado. #}
           <span class="composicion-carril" aria-hidden="true">
@@ -86,7 +88,7 @@
     </div>
     {% for p in datos.posiciones %}
       <div class="fila">
-        <span class="dia">{{ p.instrumento }}<br><span class="clase">{{ p.clase }}</span></span>
+        <span class="dia">{{ p.instrumento }}<br><span class="clase">{{ p.clase_nombre }}</span></span>
         {#- Las etiquetas de columna: en escritorio no se pintan —las pone la
             cabecera— y por debajo de 600 px la fila se apila y las lleva cada
             valor, porque la cabecera desaparece. -#}

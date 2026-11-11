@@ -314,7 +314,7 @@ def test_el_cielo_de_la_portada_va_por_estado_y_la_noche_manda():
         "especificidad, así que el orden es lo único que la hace ganar"
     )
     assert re.search(
-        r"body\[data-cielo\]\s*\{\s*background:\s*linear-gradient\(", CSS
+        r"body\[data-cielo\]\s*\{[^}]*background:\s*linear-gradient\(", CSS
     ), "sin el degradado los atributos no pintan nada"
 
     claro = _porcentaje(_bloque(":root"), "--velo-cielo")
@@ -330,6 +330,113 @@ def test_el_cielo_de_la_portada_va_por_estado_y_la_noche_manda():
         "en oscuro el cielo mezcla sobre negro: con el mismo porcentaje que en "
         "claro no se ve"
     )
+
+
+# --- El alto del cielo y la banda del título ---------------------------------
+#
+# La banda de la portada es `sticky` y llevaba `--bg-base` al 85 %. En el tema
+# oscuro `--bg-base` es negro, así que el cielo del alto de la página quedaba
+# tapado por un rectángulo opaco detrás del `h1`: el título se apoyaba en un
+# cuadro negro. La banda toma ahora el color del alto del propio cielo, que es un
+# token, y el texto se mide encima.
+
+
+def _color(cuerpo: str, nombre: str) -> tuple[int, int, int, float]:
+    """Un token de color del tema, como rgba: hex, `rgba()` o `var()` de otro.
+
+    El bloque oscuro sólo repite lo que cambia de valor, así que se cae a `:root`
+    cuando el tema no lo declara.
+    """
+    for bloque in (cuerpo, _bloque(":root")):
+        encontrado = re.search(rf"{re.escape(nombre)}\s*:\s*([^;]+);", bloque)
+        if not encontrado:
+            continue
+        valor = encontrado.group(1).strip()
+        heredado = re.fullmatch(r"var\((--[a-z0-9-]+)\)", valor)
+        if heredado:
+            return _color(cuerpo, heredado.group(1))
+        if valor.startswith("#"):
+            return (*_a_rgb(valor), 1.0)
+        r, g, b, a = re.fullmatch(
+            r"rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)", valor
+        ).groups()
+        return int(r), int(g), int(b), float(a)
+    raise AssertionError(f"ningún bloque define {nombre}")
+
+
+def _mezcla_alfa(color: tuple[int, int, int, float], porcentaje: float,
+                 fondo: str) -> str:
+    """`color-mix(in srgb, color P%, fondo)` con el color en rgba y el fondo opaco.
+
+    Es la cuenta que hace el navegador: los canales se mezclan ponderados por su
+    alfa y el resultado se compone sobre un fondo que no tiene transparencia.
+    """
+    r, g, b, a = color
+    p = porcentaje / 100
+    alfa = a * p + (1 - p)
+    return _a_hex(
+        (c * a * p + f * (1 - p)) / alfa for c, f in zip((r, g, b), _a_rgb(fondo))
+    )
+
+
+def _cielo_alto(cuerpo: str, estado: str) -> str:
+    """`--cielo-alto` resuelto para un estado del cielo y un tema."""
+    encontrado = re.search(
+        rf'body\[data-cielo="{estado}"\]\s*\{{\s*--cielo-fondo:\s*var\((--[a-z0-9-]+)\)',
+        CSS,
+    )
+    assert encontrado, f"el cielo «{estado}» no declara su tono"
+    fondo = _color(cuerpo, encontrado.group(1))
+    base = _a_hex(_color(cuerpo, "--cielo-base")[:3])
+    return _mezcla_alfa(fondo, _porcentaje(cuerpo, "--velo-cielo"), base)
+
+
+def test_la_banda_del_titulo_de_la_portada_toma_el_color_de_su_cielo():
+    """El alto del cielo es un token y lo usan el degradado y la banda del título.
+
+    Antes la banda mezclaba `--bg-base` al 85 %: en oscuro eso es negro, así que
+    el `h1` de la portada se apoyaba en un rectángulo opaco que tapaba el cielo.
+    Las demás pantallas no llevan `data-cielo` y conservan la banda de siempre.
+    """
+    regla = re.search(r"body\[data-cielo\]\s*\{(.*?)\n\}", CSS, re.S)
+    assert regla, "tokens.css no tiene el bloque del cielo"
+    cuerpo = regla.group(1)
+    assert (
+        "--cielo-alto: color-mix(in srgb, var(--cielo-fondo) var(--velo-cielo), "
+        "var(--cielo-base));" in cuerpo
+    ), "el alto del cielo no es un token"
+    assert "var(--cielo-alto) 0%" in cuerpo, "el degradado no usa el token"
+
+    banda = re.search(r"body\[data-cielo\] \.cabecera \{(.*?)\}", CSS, re.S)
+    assert banda, "la banda del título de la portada no toma el color de su cielo"
+    assert (
+        "background: color-mix(in srgb, var(--cielo-alto) 85%, transparent);"
+        in banda.group(1)
+    )
+    assert (
+        "background: color-mix(in srgb, var(--bg-base) 85%, transparent);" in CSS
+    ), "las demás pantallas perdieron su banda"
+
+
+def test_el_titulo_de_la_portada_pasa_aa_sobre_la_banda_de_su_cielo():
+    """La banda es opaca encima del cielo: el `h1` tiene que seguir en AA.
+
+    Se mide el color de la banda ya resuelto —el alto del cielo— en los cuatro
+    cielos y en los dos temas, con el texto compuesto encima.
+    """
+    casos = (
+        ("claro", _bloque(":root")),
+        ("oscuro", _bloque('html[data-theme="dark"]')),
+    )
+    for tema, cuerpo in casos:
+        for estado in ("sol", "nubes", "lluvia", "nieve"):
+            fondo = _cielo_alto(cuerpo, estado)
+            texto = _compone(_rgba(cuerpo, "--text-primary"), fondo)
+            medido = _contraste(texto, fondo)
+            assert medido >= 4.5, (
+                f"en {tema}, el título sobre la banda del cielo «{estado}» "
+                f"({fondo}) sólo llega a {medido:.2f}:1"
+            )
 
 
 def test_todos_los_modulos_del_registro_tienen_tono():

@@ -19,8 +19,10 @@
     módulo. -#}
 {% macro navegacion(clase="") %}
 <nav{% if clase %} class="{{ clase }}"{% endif %} aria-label="Módulos">
-  {# La portada es la raíz: sin esta entrada no hay vuelta desde un módulo. #}
-  <a href="/" {% if activo == "portada" %}aria-current="page"{% endif %}>Portada</a>
+  {#- La portada es la raíz: sin esta entrada no hay vuelta desde un módulo.
+      Lleva icono como los módulos, pero sin `data-tono`: no está en el mapa de
+      colores y su dibujo hereda el color de la letra del menú. -#}
+  <a href="/" {% if activo == "portada" %}aria-current="page"{% endif %}>{{ icono("portada") }}<span>Portada</span></a>
   {% for m in modulos %}
     {#- `data-tono` pinta el icono del menú y, cuando estás dentro, el velo del
         fondo de la página. El mapa de colores está en tokens.css, en un solo
@@ -30,8 +32,9 @@
     <a href="/modulo/{{ m.nombre }}" data-tono="{{ m.nombre }}"
        {% if m.nombre == activo %}aria-current="page"{% endif %}>{{ icono(m.nombre) }}<span>{{ m.titulo }}</span></a>
   {% endfor %}
-  {# Opciones no es un módulo: es una pantalla del shell, como la portada. #}
-  <a href="/opciones" {% if activo == "opciones" %}aria-current="page"{% endif %}>Opciones</a>
+  {#- Opciones no es un módulo: es una pantalla del shell, como la portada. Su
+      icono tampoco lleva tono, por el mismo motivo. -#}
+  <a href="/opciones" {% if activo == "opciones" %}aria-current="page"{% endif %}>{{ icono("opciones") }}<span>Opciones</span></a>
 </nav>
 {% endmacro %}
 

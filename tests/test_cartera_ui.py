@@ -54,9 +54,9 @@ def _una_posicion_sin_ticker(cliente) -> None:
 
 
 def _posicion(cliente, instrumento: str, cantidad: str, precio: str,
-              moneda: str = "EUR") -> None:
+              moneda: str = "EUR", clase: str = "fondo") -> None:
     r = cliente.post("/api/cartera", json={
-        "fecha": "2026-01-10", "instrumento": instrumento, "clase": "fondo",
+        "fecha": "2026-01-10", "instrumento": instrumento, "clase": clase,
         "tipo": "compra", "cantidad": cantidad, "precio": precio,
         "moneda": moneda,
     })
@@ -100,6 +100,56 @@ def test_la_composicion_ordena_las_barras_por_peso(cliente):
     assert "25.0 %" in html
     assert "width: 100.0%" in html  # la mayor define la escala
     assert "width: 33.3%" in html   # 400 sobre 1200
+
+
+def test_la_composicion_y_la_tabla_ensenan_el_nombre_de_la_clase(cliente):
+    """La clase se guarda por código y se lee por nombre: «accion» es «Acción».
+
+    El nombre lo pone el módulo, que es quien tiene el vocabulario; la plantilla
+    pinta lo que recibe y no traduce por su cuenta. Los dos sitios donde la
+    clase se imprime —la composición y la tabla de posiciones— dicen lo mismo.
+    """
+    _posicion(cliente, "Fondo Grande", "10", "100", clase="accion")
+    _posicion(cliente, "Fondo Chico", "10", "100", clase="materia")
+    _precio("Fondo Grande", "120")
+    _precio("Fondo Chico", "40")
+
+    html = cliente.get("/modulo/cartera").text
+
+    assert "<small>Acción</small>" in html, "la composición sigue pintando el código"
+    assert "<small>Materia prima</small>" in html
+    assert '<span class="clase">Acción</span>' in html
+    assert '<span class="clase">Materia prima</span>' in html
+    for codigo in (">accion<", ">materia<"):
+        assert codigo not in html, f"la pantalla sigue enseñando el código {codigo}"
+
+
+def test_el_codigo_de_la_clase_se_queda_en_la_base(cliente):
+    """El nombre es de la pantalla: la base sigue guardando el código, sin migrar."""
+    _posicion(cliente, "Fondo Grande", "10", "100", clase="materia")
+
+    cliente.get("/modulo/cartera")
+
+    with shell.conexion() as conn:
+        guardadas = {
+            fila["clase"]
+            for fila in conn.execute("SELECT clase FROM markets_operacion")
+        }
+    assert guardadas == {"materia"}, "la pantalla escribió el nombre en la base"
+
+
+def test_cada_clase_del_servicio_tiene_su_nombre():
+    """Una clase sin nombre se pintaría por código, en silencio.
+
+    El mapa y la tupla de clases viven juntos en el servicio: añadir una clase
+    sin su nombre rompe este test y no una fila con «gestionado» a la vista.
+    """
+    assert set(mercados.NOMBRES_CLASE) == set(mercados.CLASES)
+    assert mercados.nombre_clase("fondo") == "Fondo"
+    assert mercados.nombre_clase("materia") == "Materia prima"
+    assert mercados.nombre_clase("raro") == "raro", (
+        "un código que el mapa no conoce se pinta tal cual: no se inventa un nombre"
+    )
 
 
 def test_sin_posiciones_no_se_dibuja_la_composicion(cliente):
