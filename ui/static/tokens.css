@@ -54,6 +54,14 @@
   --tinte-acento: color-mix(in srgb, var(--accent) 10%, var(--bg-base));
   --tinte-aviso: color-mix(in srgb, var(--color-warning) 10%, var(--bg-base));
 
+  /* Un tono por bloque, para que cada tarjeta se distinga de las demás. Medido:
+     sin tinte, cuatro de las seis tarjetas de la portada y las cinco de la
+     cartera eran el mismo #1C1C1E. El tinte es bajo a propósito —distingue sin
+     competir con el contenido— y el texto se queda en --text-primary. */
+  --tinte-cartera: color-mix(in srgb, var(--color-success) 10%, var(--bg-base));
+  --tinte-notas: color-mix(in srgb, var(--accent) 10%, var(--bg-base));
+  --tinte-dias: color-mix(in srgb, var(--cielo-sol) 10%, var(--bg-base));
+
   /* Un color por persona en los gastos compartidos. Los cuatro pasan AA sobre
      los dos fondos claros, con contrastes de 5,56, 5,43, 7,03 y 6,29. */
   --persona-1: #B4432A;
@@ -150,6 +158,22 @@ html[data-theme="dark"] {
      sustituye al estado: el color de estado sigue yendo en el borde. */
   --tinte-aviso: color-mix(in srgb, var(--color-warning) 20%, var(--bg-base));
 
+  /* --tinte-acento también se repite, y por un motivo medido. La definición
+     clara mezcla sobre --bg-base, que en oscuro es NEGRO: al 10 % daba #010D1A,
+     con luminancia 0,004, MÁS OSCURO que una tarjeta sin teñir (#1C1C1E,
+     luminancia 0,011). El tinte hundía la caja en vez de darle color, y por eso
+     el tema oscuro se lee plano: teñir era restar. Sobre --bg-raised el tinte
+     conserva el valor y solo cambia el tono. */
+  --tinte-acento: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
+
+  /* Los mismos tres tonos, al 15 % sobre --bg-raised. En oscuro hace falta más
+     mezcla que en claro para que el tono se lea, pero no tanta como para perder
+     el valor de la superficie. Medido con --text-primary encima: cartera
+     #203627 10,9:1 · notas #192C40 11,9:1 · días #3B301D 10,8:1. */
+  --tinte-cartera: color-mix(in srgb, var(--color-success) 30%, var(--bg-raised));
+  --tinte-notas: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
+  --tinte-dias: color-mix(in srgb, var(--cielo-sol) 30%, var(--bg-raised));
+
   /* Los mismos cuatro matices, aclarados hasta pasar AA sobre negro. */
   --persona-1: #D46147;
   --persona-2: #AB7B00;
@@ -214,6 +238,15 @@ html[data-theme="dark"][data-acento="grafito"] {
     /* Mismo motivo que en el bloque oscuro de arriba: al 10 % sobre negro el
        tinte de aviso desaparece. */
     --tinte-aviso: color-mix(in srgb, var(--color-warning) 20%, var(--bg-base));
+
+    /* Y los tintes de módulo, que también hay que repetir aquí. Sin esto, con
+       «tema: sistema» el `<html>` no lleva `data-theme` y las tarjetas caían a
+       la definición clara, que mezcla sobre --bg-base = negro: medido, la
+       cartera daba #051409 en vez de #203627. */
+    --tinte-acento: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
+    --tinte-cartera: color-mix(in srgb, var(--color-success) 30%, var(--bg-raised));
+    --tinte-notas: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
+    --tinte-dias: color-mix(in srgb, var(--cielo-sol) 30%, var(--bg-raised));
 
     /* Los mismos cuatro matices, aclarados hasta pasar AA sobre negro. */
     --persona-1: #D46147;
@@ -485,6 +518,7 @@ h2 {
 
 .card {
   background: var(--bg-raised);
+  border: 1px solid var(--separator);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
@@ -1405,6 +1439,28 @@ html[data-theme="dark"] .muestra {
 .widget { padding: var(--space-4) var(--space-6); }
 .widget.tinte-acento { background: var(--tinte-acento); }
 .widget.tinte-aviso { background: var(--tinte-aviso); }
+.widget.tinte-cartera { background: var(--tinte-cartera); }
+.widget.tinte-notas { background: var(--tinte-notas); }
+.widget.tinte-dias { background: var(--tinte-dias); }
+
+/* Las tarjetas de datos y las de acción no son lo mismo. Las primeras llevan el
+   tono del módulo; las segundas, el de la marca. Antes iban todas peladas en
+   --bg-raised y la pantalla se leía como una sola superficie: medido, siete de
+   siete tarjetas de la cartera eran el mismo color. */
+.card.composicion, .card.tabla-posiciones, .card.grafico {
+  background: var(--tinte-cartera);
+}
+.card.formulario { background: var(--tinte-acento); }
+
+/* Dentro de una caja teñida el terciario no llega a AA. Medido sobre los tintes
+   al 15 %: cartera 4,02:1, notas 3,94:1, días 3,92:1, cuando sobre la tarjeta
+   pelada da 4,56:1. No se toca el token global —fuera de los tintes sí pasa—:
+   se redefine en el ámbito teñido, así que cualquier `.meta` de dentro sube a
+   secundario sin tocar una sola plantilla. */
+.widget.tinte-acento, .widget.tinte-aviso,
+.widget.tinte-cartera, .widget.tinte-notas, .widget.tinte-dias {
+  --text-tertiary: var(--text-secondary);
+}
 
 /* El título del bloque es también la puerta al módulo: así el acceso no gasta
    una fila más de alto. Va a --text-md y a --text-primary, como el `h3` de la

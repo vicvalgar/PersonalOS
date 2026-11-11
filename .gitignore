@@ -61,3 +61,6 @@ data/
 
 # Capturas de pantalla para revisar la UI a mano
 capturas/
+
+# Carpetas de consulta externa: material para subir a un modelo, no fuente.
+consultas-externas/

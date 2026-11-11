@@ -100,7 +100,7 @@
     </section>
 
     {% if datos.clima.proximos %}
-      <section class="card widget" id="portada-dias" aria-labelledby="w-dias">
+      <section class="card widget tinte-dias" id="portada-dias" aria-labelledby="w-dias">
         <h2 id="w-dias"><a href="/modulo/clima">Los próximos días</a></h2>
         <ul class="dias">
           {% for d in datos.clima.proximos %}
@@ -123,7 +123,7 @@
   {#- Columna ancha: la cartera, las notas y lo que espera una decisión. -#}
   <div class="portada-columna">
 
-    <section class="card widget" id="portada-cartera" aria-labelledby="w-cartera">
+    <section class="card widget tinte-cartera" id="portada-cartera" aria-labelledby="w-cartera">
       <h2 id="w-cartera"><a href="/modulo/cartera">Cartera</a></h2>
       {% if datos.cartera.filas %}
         <div class="cartera-cabeza">
@@ -181,7 +181,7 @@
       {% endif %}
     </section>
 
-    <section class="card widget" id="portada-notas" aria-labelledby="w-notas">
+    <section class="card widget tinte-notas" id="portada-notas" aria-labelledby="w-notas">
       <h2 id="w-notas"><a href="/modulo/captura">Notas sin organizar</a></h2>
       {% if datos.notas.total %}
         <p class="cuenta-notas">
