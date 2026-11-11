@@ -359,8 +359,21 @@ aside {
 @supports (backdrop-filter: blur(1px)) {
   aside {
     background: color-mix(in srgb, var(--bg-raised) 78%, transparent);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+}
+
+/* En escritorio la barra se queda quieta mientras la página corre. Va en un
+   bloque `min-width`, no en la regla de arriba: el bloque móvil de 899 está
+   ANTES en el archivo y una regla suelta posterior lo pisaría, dejando el
+   `height:100vh` en el móvil. */
+@media (min-width: 900px) {
+  aside {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow: hidden auto;
   }
 }
 
@@ -381,13 +394,38 @@ nav a {
   transition: background var(--dur-fast) var(--ease-spring);
 }
 nav a:hover { color: var(--text-primary); }
+
+/* El activo se marca con una barra y un lavado del propio texto, no con un
+   relleno de acento: era el único bloque saturado del marco y pesaba más que
+   cualquier cosa del contenido. La barra es indicador no textual (WCAG 1.4.11
+   pide 3:1) y --accent da 4,02:1 en claro y 5,76:1 en oscuro. Como LETRA no
+   llegaría, por eso la palabra se queda en --text-primary. El lavado usa
+   color-mix sobre --text-primary para que sirva en los dos temas: --bg-base en
+   oscuro es negro y haría un agujero en la barra. */
 nav a[aria-current="page"] {
-  background: var(--accent);
-  color: var(--texto-sobre-acento);
-  font-weight: 500;
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
-main { padding: var(--space-12) var(--space-8); max-width: 880px; }
+/* El tope de 880 dejaba una banda muerta a la derecha en cuanto la ventana
+   pasaba de 1164 px, porque no había `margin-inline: auto`. A 1200 el tope solo
+   entra en pantallas muy anchas y centra en vez de arrinconar. La medida de
+   lectura la llevan sus propios bloques (`.lector-texto` y las notas del
+   consejo, a 62ch), no este tope: por eso subirlo no alarga las líneas.
+
+   `width:100%` no es adorno: `main` es un ítem de rejilla y los márgenes
+   automáticos anulan el estiramiento, así que sin el ancho explícito la
+   columna se encogía a su contenido —739 px medidos a 1440— y dejaba 240 px
+   muertos a la derecha. Con el ancho, ocupa el carril y solo centra cuando
+   el tope entra de verdad. */
+main {
+  padding: var(--space-12) var(--space-8);
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+}
 
 h1 {
   font-size: var(--text-2xl);
@@ -409,7 +447,7 @@ h2 {
 }
 
 .aviso {
-  background: var(--bg-raised);
+  background: var(--tinte-aviso);
   border-left: 3px solid var(--borde-aviso);
   border-radius: var(--radius-control);
   padding: var(--space-3) var(--space-4);
@@ -448,6 +486,16 @@ h2 {
 
 .vacio { text-align: center; padding: var(--space-12); color: var(--text-secondary); }
 .vacio strong { display: block; color: var(--text-primary); font-size: var(--text-md); margin-bottom: var(--space-2); }
+
+/* Dentro de una tarjeta el vacío no es una pantalla: es una frase. Centrado y
+   con 48 px por los cuatro lados, una tarjeta sin datos se convierte en un
+   bloque de nada gris de 150 px. Doce plantillas usan `.vacio` como pantalla
+   completa, así que el cambio se limita al interior de un widget. */
+.widget .vacio {
+  text-align: left;
+  padding: var(--space-2) 0 0;
+}
+.widget .vacio strong { font-size: var(--text-base); margin-bottom: var(--space-1); }
 
 a:focus-visible, button:focus-visible, summary:focus-visible,
 input:focus-visible, select:focus-visible, textarea:focus-visible {
@@ -1327,19 +1375,21 @@ html[data-theme="dark"] .muestra {
   min-width: 0;
 }
 
-.widget { padding: var(--space-4); }
+.widget { padding: var(--space-4) var(--space-6); }
 .widget.tinte-acento { background: var(--tinte-acento); }
 .widget.tinte-aviso { background: var(--tinte-aviso); }
 
 /* El título del bloque es también la puerta al módulo: así el acceso no gasta
-   una fila más de alto. */
+   una fila más de alto. Va a --text-md y a --text-primary, como el `h3` de la
+   referencia: en 12 px mayúsculas y en secundario quedaba POR DEBAJO del
+   contenido que titula, así que la tarjeta no tenía por dónde entrarse. La
+   ceja de 12 px mayúsculas se queda para `.etiqueta`, que es otra cosa. */
 .widget > h2 {
   margin: 0 0 var(--space-3);
-  font-size: var(--text-xs);
+  font-size: var(--text-md);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
 }
 .widget > h2 a { color: inherit; text-decoration: none; }
 .widget > h2 a:hover { text-decoration: underline; }
@@ -1370,6 +1420,7 @@ html[data-theme="dark"] .muestra {
 .clima-escena { width: 88px; height: 66px; flex: 0 0 auto; }
 .grados {
   margin: 0;
+  font-family: var(--font-mono);
   font-size: var(--text-display);
   line-height: 1;
   font-weight: 700;
@@ -1430,9 +1481,10 @@ html[data-theme="dark"] .muestra {
 }
 .portada .cifra {
   margin: 0;
+  font-family: var(--font-mono);
   font-size: var(--text-2xl);
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
 }
 .portada .detalle { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
