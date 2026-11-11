@@ -1443,6 +1443,15 @@ html[data-theme="dark"] .muestra {
 .widget.tinte-notas { background: var(--tinte-notas); }
 .widget.tinte-dias { background: var(--tinte-dias); }
 
+/* Las tarjetas de datos y las de acción no son lo mismo. Las primeras llevan el
+   tono del módulo; las segundas, el de la marca. Antes iban todas peladas en
+   --bg-raised y la pantalla se leía como una sola superficie: medido, siete de
+   siete tarjetas de la cartera eran el mismo color. */
+.card.composicion, .card.tabla-posiciones, .card.grafico {
+  background: var(--tinte-cartera);
+}
+.card.formulario { background: var(--tinte-acento); }
+
 /* Dentro de una caja teñida el terciario no llega a AA. Medido sobre los tintes
    al 15 %: cartera 4,02:1, notas 3,94:1, días 3,92:1, cuando sobre la tarjeta
    pelada da 4,56:1. No se toca el token global —fuera de los tintes sí pasa—:
