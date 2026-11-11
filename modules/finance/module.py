@@ -29,7 +29,10 @@ class Finance(ModuloBase):
     def __init__(self, conn_provider: Callable[[], object]) -> None:
         super().__init__(
             nombre="finance",
-            titulo="Finance",
+            # «AvaricIA»: avaricia + IA. El módulo se llama `finance` por dentro
+            # —tablas, ruta y comando— porque renombrar lo de dentro sería una
+            # migración de datos para no ganar nada. Lo que cambia es lo que se ve.
+            titulo="AvaricIA",
             clasificacion="private",
             necesita_llm=False,
             tablas=service.TABLAS,
