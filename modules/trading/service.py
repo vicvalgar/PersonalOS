@@ -77,6 +77,7 @@ __all__ = [
     "SECCIONES",
     "TABLAS",
     "analizar",
+    "auditar_lote",
     "consejo_cartera",
     "guardar",
     "informe",
@@ -635,11 +636,71 @@ def _plural(n: int, singular: str, plural: str) -> str:
     return f"{n} {singular if n == 1 else plural}"
 
 
-def _una_auditoria(textos: dict, informes: dict, *, titulo: str, campo: str,
-                   etiqueta: tuple[str, str], funcion,
-                   omitidas: tuple[str, str] | None = None,
-                   con_otros_textos: bool = False) -> str:
-    """Una auditoría sobre cada texto del debate, con su veredicto por texto.
+def _auditar_textos(textos: dict, informes: dict, *, funcion,
+                    con_otros_textos: bool = False) -> dict[str, dict]:
+    """Una auditoría sobre cada texto del debate, texto por texto y sin prosa.
+
+    Está separada del texto porque T5 necesita el número y no la frase: para
+    decir si el veredicto de un ticker está respaldado hay que leer
+    `sin_respaldo`, y sacarlo del texto sería volver a contar lo que la
+    auditoría ya contó.
+
+    `con_otros_textos` resuelve la cita interna: el oso repite una frase del toro
+    y eso no es una fabricación. Pero el contexto es **las otras** secciones, no
+    la propia: si se incluyera la suya, una frase inventada quedaría «respaldada»
+    por el mismo texto que la inventó, y la auditoría dejaría de ver justo lo que
+    existe para ver.
+
+    Un texto vacío no se audita y no aparece en el resultado: no hay nada que
+    contrastar, y contarlo como «0 sin respaldo» sería decir que pasó.
+    """
+    resultados: dict[str, dict] = {}
+    for clave, texto in textos.items():
+        if not texto.strip():
+            continue
+        contexto = informes
+        if con_otros_textos:
+            contexto = {**informes, **{
+                otra: cuerpo for otra, cuerpo in textos.items() if otra != clave
+            }}
+        resultados[clave] = funcion(texto, contexto)
+    return resultados
+
+
+def _auditar_detalle(textos: dict, informes: dict) -> dict[str, dict[str, dict]]:
+    """Las dos auditorías del debate, con su resultado por texto.
+
+    `verificar` audita cifras y `verificar_citas` audita frases entrecomilladas:
+    una ve el cuánto y la otra el porqué, y por eso hacen falta las dos. Las dos
+    dicen «sin respaldo», nunca «falso»: no saben si un número es verdad, sólo si
+    está en el material que se le dio al modelo.
+
+    **Es la única definición de qué se audita.** `_auditar()` la usa para
+    escribir las dos secciones del informe de un instrumento y `auditar_lote()`
+    para decidir si el veredicto de un ticker está respaldado. Si estuviera
+    escrita dos veces, el día que entre una tercera auditoría una de las dos
+    salidas quedaría vieja y el lote diría otra cosa que el informe.
+    """
+    return {
+        "cifras": _auditar_textos(
+            textos, informes, funcion=verificacion.verificar,
+        ),
+        # El debate se cita a sí mismo: el oso repite una frase del toro, el
+        # gestor repite una del oso. Eso no es una fabricación, es una cita
+        # interna. Se resuelve contra **las otras** secciones, nunca contra la
+        # propia: si el oso se citara a sí mismo, una frase inventada quedaría
+        # respaldada por quien la inventó y la auditoría se volvería ciega.
+        "citas": _auditar_textos(
+            textos, informes, funcion=citas.verificar_citas,
+            con_otros_textos=True,
+        ),
+    }
+
+
+def _texto_auditoria(textos: dict, resultados: dict, *, titulo: str, campo: str,
+                     etiqueta: tuple[str, str],
+                     omitidas: tuple[str, str] | None = None) -> str:
+    """El texto de una auditoría: la cabecera y una línea por texto del debate.
 
     El detalle importa: decir «2 sin respaldo» sin decir cuáles obliga a leer el
     debate entero para encontrarlos, que es justo lo que la auditoría evita.
@@ -650,12 +711,6 @@ def _una_auditoria(textos: dict, informes: dict, *, titulo: str, campo: str,
 
     `omitidas` nombra el contador de lo que no se auditó (las citas demasiado
     cortas): el lector tiene que saber que se saltaron, no que pasaron.
-
-    `con_otros_textos` resuelve la cita interna: el oso repite una frase del toro
-    y eso no es una fabricación. Pero el contexto es **las otras** secciones, no
-    la propia: si se incluyera la suya, una frase inventada quedaría «respaldada»
-    por el mismo texto que la inventó, y la auditoría dejaría de ver justo lo que
-    existe para ver.
     """
     if not any(texto.strip() for texto in textos.values()):
         return f"{titulo}: no hay debate que auditar."
@@ -666,12 +721,7 @@ def _una_auditoria(textos: dict, informes: dict, *, titulo: str, campo: str,
         if not texto.strip():
             lineas.append(f"- {clave}: sin texto.")
             continue
-        contexto = informes
-        if con_otros_textos:
-            contexto = {**informes, **{
-                otra: cuerpo for otra, cuerpo in textos.items() if otra != clave
-            }}
-        resultado = funcion(texto, contexto)
+        resultado = resultados.get(clave) or {}
         total += int(resultado.get("total") or 0)
         sin_respaldo += int(resultado.get("sin_respaldo") or 0)
         saltadas += int(resultado.get("omitidas") or 0)
@@ -701,34 +751,322 @@ def _una_auditoria(textos: dict, informes: dict, *, titulo: str, campo: str,
     return "\n".join([cabecera + "."] + lineas)
 
 
-def _auditar(textos: dict, informes: dict) -> tuple[str, str]:
-    """Las dos auditorías sobre los textos del debate.
+def _texto_auditorias(textos: dict, detalle: dict) -> tuple[str, str]:
+    """Las dos secciones de auditoría, ya escritas, desde el detalle calculado.
 
-    `verificar` audita cifras y `verificar_citas` audita frases entrecomilladas:
-    una ve el cuánto y la otra el porqué, y por eso hacen falta las dos. Las dos
+    Se renderiza desde lo que ya se auditó y no se vuelve a auditar: el lote de
+    32 posiciones no puede pagar dos veces las mismas dos auditorías por ticker.
+    """
+    cifras = _texto_auditoria(
+        textos, detalle["cifras"],
+        titulo="Auditoría de cifras", campo="cifras",
+        etiqueta=("cifra auditada", "cifras auditadas"),
+    )
+    citas_ = _texto_auditoria(
+        textos, detalle["citas"],
+        titulo="Auditoría de citas", campo="citas",
+        etiqueta=("cita auditada", "citas auditadas"),
+        omitidas=("omitida por corta", "omitidas por cortas"),
+    )
+    return cifras, citas_
+
+
+def _auditar(textos: dict, informes: dict) -> tuple[str, str]:
+    """Las dos auditorías sobre los textos del debate, escritas.
+
+    Una ve el cuánto y la otra el porqué, y por eso hacen falta las dos. Las dos
     dicen «sin respaldo», nunca «falso»: no saben si un número es verdad, sólo si
     está en el material que se le dio al modelo.
     """
-    cifras = _una_auditoria(
-        textos, informes,
-        titulo="Auditoría de cifras", campo="cifras",
-        etiqueta=("cifra auditada", "cifras auditadas"),
-        funcion=verificacion.verificar,
-    )
-    # El debate se cita a sí mismo: el oso repite una frase del toro, el gestor
-    # repite una del oso. Eso no es una fabricación, es una cita interna. Se
-    # resuelve contra **las otras** secciones, nunca contra la propia: si el oso
-    # se citara a sí mismo, una frase inventada quedaría respaldada por quien la
-    # inventó y la auditoría se volvería ciega.
-    citas_ = _una_auditoria(
-        textos, informes,
-        titulo="Auditoría de citas", campo="citas",
-        etiqueta=("cita auditada", "citas auditadas"),
-        funcion=citas.verificar_citas,
-        omitidas=("omitida por corta", "omitidas por cortas"),
-        con_otros_textos=True,
-    )
-    return cifras, citas_
+    return _texto_auditorias(textos, _auditar_detalle(textos, informes))
+
+
+# --- La auditoría del lote ---------------------------------------------------
+
+
+def _auditoria_vacia_lote() -> dict:
+    """La forma que devuelve `auditar_lote()`, siempre la misma. Nunca lanza."""
+    return {
+        "auditorias": {},
+        "faltantes": [],
+        "sin_auditar": [],
+        "respaldados": [],
+        "sin_respaldo": [],
+        "total": 0,
+        "error": "",
+    }
+
+
+def _fallo_auditoria(salida: dict, error: str) -> dict:
+    """El único sitio que escribe `error` en `auditar_lote()`."""
+    salida["error"] = error
+    return salida
+
+
+def _lote_por_ticker(lotes: Mapping) -> tuple[dict[str, Mapping], str]:
+    """Los tickers del lote normalizados, o el motivo del rechazo.
+
+    Se normaliza a mayúsculas por la misma razón que en `debate_lote()`: los
+    veredictos vuelven con el ticker en mayúsculas, así que un lote escrito en
+    minúsculas no encontraría los suyos y auditaría el vacío.
+
+    La colisión se rechaza en vez de resolverse por orden de llegada: `nvda` y
+    `NVDA` son el mismo instrumento, y elegir uno sería auditar un veredicto
+    contra los informes del otro, que es exactamente el cruce que T5 impide.
+    """
+    limpios: dict[str, Mapping] = {}
+    for ticker, informes in lotes.items():
+        limpio = ticker.strip().upper() if isinstance(ticker, str) else ""
+        if not limpio:
+            return {}, (
+                f"un instrumento del lote no tiene ticker: llegó {ticker!r}, y sin "
+                "ticker no hay a quién atribuirle la auditoría"
+            )
+        if limpio in limpios:
+            return {}, (
+                f"el ticker {limpio} aparece dos veces en el lote: la auditoría de "
+                "uno pisaría la del otro"
+            )
+        if not isinstance(informes, Mapping):
+            return {}, (
+                f"los informes de {limpio} tienen que ser un diccionario, y "
+                f"llegaron {type(informes).__name__}: no hay contra qué contrastar"
+            )
+        limpios[limpio] = informes
+    return limpios, ""
+
+
+def _veredictos_por_ticker(veredictos: Mapping) -> tuple[dict[str, Mapping], str]:
+    """Los veredictos del lote, con el ticker normalizado. O el motivo del fallo.
+
+    `debate_lote()` ya devuelve los tickers en mayúsculas; se normaliza igual
+    porque `auditar_lote()` se puede llamar con un resultado armado a mano, y un
+    veredicto que no se puede atribuir a un instrumento no se audita: se dice.
+    """
+    limpios: dict[str, Mapping] = {}
+    for ticker, leido in veredictos.items():
+        limpio = ticker.strip().upper() if isinstance(ticker, str) else ""
+        if not limpio:
+            return {}, (
+                f"un veredicto llegó sin ticker: llegó {ticker!r}, y sin ticker no "
+                "se sabe de quién es"
+            )
+        if not isinstance(leido, Mapping):
+            return {}, (
+                f"el veredicto de {limpio} tiene que ser un diccionario, y llegó "
+                f"{type(leido).__name__}: no hay nada que auditar"
+            )
+        limpios[limpio] = leido
+    return limpios, ""
+
+
+def _sin_auditar(ticker: str, motivo: str, veredicto: str = "") -> dict:
+    """El veredicto que no se pudo auditar, con la forma de siempre.
+
+    `cifras` y `citas` en `None`, no en la forma vacía: un cero es «no encontré
+    nada que marcar», y decir eso de algo que no se auditó sería el «está todo
+    bien» que T5 prohíbe. `auditado` y `respaldado` en `False` porque no hay
+    nada que los ponga en `True`.
+    """
+    return {
+        "ticker": ticker,
+        "veredicto": veredicto,
+        "motivo": "",
+        "cifras": None,
+        "citas": None,
+        "auditoria_cifras": "",
+        "auditoria_citas": "",
+        "auditado": False,
+        "respaldado": False,
+        "error": motivo,
+    }
+
+
+def _auditar_veredicto(ticker: str, leido: Mapping, informes: Mapping) -> dict:
+    """La auditoría de un veredicto, contra los informes de **ese** ticker.
+
+    **La evidencia es la de este ticker y sólo la de este ticker.** Si se pasara
+    el lote entero, una cifra de NVDA respaldaría el veredicto de AAPL y la
+    auditoría diría que está todo en orden: es el cruce que T5 existe para
+    impedir, y el motivo por el que esto no es una auditoría del lote sino una
+    por instrumento.
+
+    Lo que se audita es el **motivo**, que es donde el gestor puso las cifras y
+    las citas. El veredicto en sí (`comprar`/`mantener`/`vender`) es una de tres
+    palabras fijas: no tiene nada que contrastar, y meterlo en el texto auditado
+    sólo agregaría una línea vacía.
+
+    Un veredicto sin motivo no se audita y no se da por limpio: sin el porqué no
+    hay nada que contrastar contra los informes, y `auditado` queda en `False`.
+
+    `respaldado` quiere decir «las dos auditorías corrieron y no marcaron nada»,
+    no «el consejo es bueno»: un veredicto sin cifras ni citas queda respaldado
+    porque no hubo nada que marcar, y el `total` de cada auditoría lo dice.
+    """
+    motivo = str(leido.get("motivo") or "")
+    textos = {"veredicto": motivo}
+    detalle = _auditar_detalle(textos, informes)
+    auditoria_cifras, auditoria_citas = _texto_auditorias(textos, detalle)
+    cifras = detalle["cifras"].get("veredicto")
+    citas_ = detalle["citas"].get("veredicto")
+
+    errores = [
+        str(resultado["error"])
+        for resultado in (cifras, citas_)
+        if resultado and resultado.get("error")
+    ]
+    auditado = bool(motivo.strip()) and not errores
+    if not motivo.strip():
+        error = (
+            f"el veredicto de {ticker} llegó sin motivo: no hay texto que "
+            "contrastar contra sus informes"
+        )
+    else:
+        error = "; ".join(errores)
+
+    return {
+        "ticker": ticker,
+        "veredicto": str(leido.get("veredicto") or ""),
+        "motivo": motivo,
+        "cifras": cifras,
+        "citas": citas_,
+        "auditoria_cifras": auditoria_cifras,
+        "auditoria_citas": auditoria_citas,
+        "auditado": auditado,
+        "respaldado": bool(
+            auditado
+            and cifras is not None and citas_ is not None
+            and not cifras.get("sin_respaldo")
+            and not citas_.get("sin_respaldo")
+        ),
+        "error": error,
+    }
+
+
+def auditar_lote(lotes: Mapping, resultado: Mapping) -> dict:
+    """Audita el veredicto de cada ticker contra **sus** informes, no el lote.
+
+    `lotes` es `{ticker: informes}`, exactamente lo que se le pasó a
+    `debate_lote()`, y `resultado` es lo que `debate_lote()` devolvió. Se piden
+    los dos porque la auditoría necesita el veredicto y la evidencia, y son dos
+    cosas distintas: el veredicto lo escribió el modelo, los informes los
+    escribieron los analistas.
+
+    **Por qué por instrumento y no por lote.** Un lote de 32 posiciones es una
+    sola bolsa de números si se audita junto: cualquier cifra de cualquier ticker
+    respaldaría cualquier veredicto, y la auditoría diría «todo respaldado»
+    justo cuando el modelo cruzó los datos. La evidencia de un veredicto son los
+    cuatro informes de **su** ticker y nada más.
+
+    **La auditoría es la misma del camino de un instrumento.** No hay un segundo
+    auditor: se llama a `_auditar_detalle()`, que es lo que `analizar()` usa para
+    escribir `auditoria_cifras` y `auditoria_citas`. El texto de cada ticker sale
+    del mismo renderizador, así que el lote y el informe de un instrumento dicen
+    las mismas palabras.
+
+    **Lo que no se auditó se informa, nunca se da por limpio.** Un ticker sin
+    veredicto, un veredicto sin motivo, unos informes vacíos o una auditoría que
+    falló quedan con `auditado` y `respaldado` en `False`, `cifras`/`citas` en
+    `None` o con su `error`, y su motivo escrito en `error`.
+
+    Devuelve `auditorias` (`{ticker: {...}}`, una entrada por ticker del lote más
+    cualquier veredicto de un ticker que no se pidió), `faltantes` (los que no
+    tienen veredicto), `sin_auditar` (los que tienen veredicto pero no se
+    pudieron auditar), `respaldados`, `sin_respaldo`, `total` y `error` (`""` en
+    éxito). Cada entrada lleva `ticker`, `veredicto`, `motivo`, `cifras`,
+    `citas`, `auditoria_cifras`, `auditoria_citas`, `auditado`, `respaldado` y
+    `error`.
+
+    `faltantes` se deduce de los veredictos que hay, no del campo `faltantes`
+    que trae el debate: un resultado armado a mano no tiene por qué traerlo, y
+    contradecirlo sería auditar la lista en vez de los veredictos.
+
+    Nunca lanza. Una entrada mal formada vuelve con la forma de siempre y el
+    `error` en español.
+    """
+    salida = _auditoria_vacia_lote()
+    try:
+        if not isinstance(lotes, Mapping):
+            return _fallo_auditoria(
+                salida,
+                "'lotes' tiene que ser un diccionario de ticker a informes, y "
+                f"llegó {type(lotes).__name__}: no se audita nada",
+            )
+        if not isinstance(resultado, Mapping):
+            return _fallo_auditoria(
+                salida,
+                "'resultado' tiene que ser lo que devolvió el debate, y llegó "
+                f"{type(resultado).__name__}: no hay veredictos que auditar",
+            )
+        veredictos = resultado.get("veredictos")
+        if not isinstance(veredictos, Mapping):
+            return _fallo_auditoria(
+                salida,
+                "'resultado' no trae 'veredictos' como diccionario, y llegó "
+                f"{type(veredictos).__name__}: no hay veredictos que auditar",
+            )
+
+        pedidos, invalido = _lote_por_ticker(lotes)
+        if invalido:
+            return _fallo_auditoria(salida, invalido)
+        if not pedidos:
+            return _fallo_auditoria(
+                salida,
+                "no se pidió ningún instrumento: un lote vacío no tiene "
+                "veredictos que auditar",
+            )
+        leidos, invalido = _veredictos_por_ticker(veredictos)
+        if invalido:
+            return _fallo_auditoria(salida, invalido)
+
+        auditorias: dict[str, dict] = {}
+        for ticker, informes in pedidos.items():
+            leido = leidos.get(ticker)
+            if leido is None:
+                auditorias[ticker] = _sin_auditar(
+                    ticker,
+                    "no hay veredicto que auditar: el debate no lo devolvió, y "
+                    "un veredicto que no existe no está respaldado",
+                )
+                continue
+            auditorias[ticker] = _auditar_veredicto(ticker, leido, informes)
+        # Un veredicto de un ticker que no se pidió se informa en vez de
+        # descartarse: el lote no tiene informes suyos, así que no hay contra qué
+        # contrastarlo, y tirarlo sería tapar el único dato que hay de él.
+        for ticker, leido in leidos.items():
+            if ticker in pedidos:
+                continue
+            auditorias[ticker] = _sin_auditar(
+                ticker,
+                "el veredicto llegó para un ticker que no está en el lote: no hay "
+                "informes suyos contra los que contrastarlo",
+                veredicto=str(leido.get("veredicto") or ""),
+            )
+
+        salida["auditorias"] = auditorias
+        salida["faltantes"] = [
+            ticker for ticker, entrada in auditorias.items()
+            if not entrada["veredicto"]
+        ]
+        salida["sin_auditar"] = [
+            ticker for ticker, entrada in auditorias.items()
+            if not entrada["auditado"]
+        ]
+        salida["respaldados"] = [
+            ticker for ticker, entrada in auditorias.items()
+            if entrada["respaldado"]
+        ]
+        salida["sin_respaldo"] = [
+            ticker for ticker, entrada in auditorias.items()
+            if entrada["auditado"] and not entrada["respaldado"]
+        ]
+        salida["total"] = len(auditorias)
+        return salida
+    except Exception as exc:  # noqa: BLE001 - el contrato es no lanzar nunca
+        return _fallo_auditoria(
+            salida,
+            f"la auditoría del lote falló: {type(exc).__name__}: {exc}",
+        )
 
 
 # --- La posición del usuario ------------------------------------------------
