@@ -286,9 +286,18 @@ def test_por_debajo_de_600_la_tipografia_del_contenido_baja_un_escalon_y_la_barr
 
 def test_en_escritorio_la_tabla_y_la_medida_de_lectura_siguen_igual():
     """Lo que no cambia: la fila de tres columnas, la medida de lectura y el
-    tamaño base del sistema."""
+    tamaño base del sistema.
+
+    Lo que sí cambió: el tope de `main` pasa de 880 a 1200 y se centra. Con 880
+    y sin centrar quedaba una banda muerta a la derecha en cuanto la ventana
+    pasaba de 1164 px, y las tarjetas se apretaban contra ella.
+    """
     css = _hoja()
 
     assert "grid-template-columns: 110px 1fr auto;" in css, "la fila de escritorio cambió"
-    assert "main { padding: var(--space-12) var(--space-8); max-width: 880px; }" in css
+    assert "max-width: 1200px;" in css, "el tope de main no es el nuevo"
+    assert "margin-inline: auto;" in css, "sin centrar, el tope arrincona a la izquierda"
+    assert "max-width: 880px" not in css, "el tope viejo dejaba banda muerta a la derecha"
+    # La medida de lectura no la lleva `main`: la llevan sus bloques.
+    assert "max-width: 62ch;" in css, "se perdió la medida de lectura"
     assert "--text-base: 15px;" in re.search(r":root \{(.*?)\n\}", css, re.S).group(1)

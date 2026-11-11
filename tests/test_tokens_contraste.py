@@ -94,9 +94,26 @@ def test_el_texto_sobre_el_acento_pasa_aa_en_los_dos_temas():
 
 
 def test_el_activo_de_la_navegacion_usa_el_token_y_no_blanco_fijo():
-    """Un blanco escrito a mano no puede seguir el tema ni el preset de acento."""
-    assert "color: var(--texto-sobre-acento)" in CSS
+    """El activo ya no se rellena de acento: se marca con una barra de acento y
+    un lavado de --text-primary.
+
+    El relleno era el único bloque saturado del marco y pesaba más que cualquier
+    cosa del contenido. Lo que se sigue fijando es que ningún color va escrito a
+    mano, para que siga al tema y al preset: el lavado se hace con `color-mix`
+    sobre --text-primary, que sirve en los dos temas (--bg-base en oscuro es
+    negro y haría un agujero en la barra).
+    """
+    regla = re.search(r'nav a\[aria-current="page"\] \{(.*?)\}', CSS, re.S)
+    assert regla, "no hay regla para el activo de la navegación"
+    cuerpo = regla.group(1)
+
+    assert "var(--accent)" in cuerpo, "la barra del activo perdió el acento"
+    assert "var(--text-primary)" in cuerpo, "el lavado del activo perdió su token"
+    assert "#fff" not in cuerpo and "white" not in cuerpo
     assert "background: var(--accent); color: #fff" not in CSS
+    # El relleno de acento pedía texto oscuro; sin relleno, ese token ya no
+    # pinta nada en la navegación.
+    assert "background: var(--accent);" not in cuerpo
 
 
 def test_el_tinte_de_aviso_se_ve_en_oscuro():
