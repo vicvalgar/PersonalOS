@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opciones · con vista previa</title>
+<style>
+:root{
+  --font-sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;
+  --font-mono:"SF Mono","JetBrains Mono",ui-monospace,monospace;
+  --text-xs:12px; --text-sm:13px; --text-base:15px; --text-md:17px;
+  --text-lg:22px; --text-xl:28px; --text-2xl:34px;
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
+  --space-6:24px; --space-8:32px; --space-12:48px;
+  --radius-control:8px; --radius-card:12px; --radius-sheet:20px;
+  --color-danger:#FF3B30; --color-warning:#FF9500; --color-success:#34C759;
+  --borde-aviso:#B45309;
+  --bg-base:#FFFFFF; --bg-raised:#F2F2F7;
+  --text-primary:rgba(0,0,0,0.88);
+  --text-secondary:rgba(0,0,0,0.66);
+  --text-tertiary:rgba(0,0,0,0.55);
+  --separator:rgba(0,0,0,0.10);
+  --tinte-acento:color-mix(in srgb,var(--accent) 10%,var(--bg-base));
+  --tinte-aviso:color-mix(in srgb,var(--color-warning) 10%,var(--bg-base));
+  --shadow-sm:0 1px 2px rgba(0,0,0,0.05);
+  --shadow-md:0 4px 16px rgba(0,0,0,0.08);
+  --dur-fast:200ms; --dur-base:300ms;
+  --ease-spring:cubic-bezier(0.32,0.72,0,1);
+  --ac-claro:#007AFF; --ac-oscuro:#0A84FF;
+  --accent:var(--ac-claro);
+  --texto-sobre-acento:#FFFFFF;
+}
+:root:has(#tema-oscuro:checked){
+  --accent:var(--ac-oscuro); --texto-sobre-acento:#000000;
+  --borde-aviso:#FF9500;
+  --bg-base:#000000; --bg-raised:#1C1C1E;
+  --text-primary:rgba(255,255,255,0.92);
+  --text-secondary:rgba(255,255,255,0.66);
+  --text-tertiary:rgba(255,255,255,0.46);
+  --separator:rgba(255,255,255,0.14);
+  --tinte-aviso:color-mix(in srgb,var(--color-warning) 20%,var(--bg-base));
+  --shadow-sm:0 1px 2px rgba(0,0,0,0.40);
+  --shadow-md:0 4px 16px rgba(0,0,0,0.55);
+}
+@media (prefers-color-scheme:dark){
+  :root:not(:has(#tema-claro:checked)){
+    --accent:var(--ac-oscuro); --texto-sobre-acento:#000000;
+    --borde-aviso:#FF9500;
+    --bg-base:#000000; --bg-raised:#1C1C1E;
+    --text-primary:rgba(255,255,255,0.92);
+    --text-secondary:rgba(255,255,255,0.66);
+    --text-tertiary:rgba(255,255,255,0.46);
+    --separator:rgba(255,255,255,0.14);
+    --tinte-aviso:color-mix(in srgb,var(--color-warning) 20%,var(--bg-base));
+    --shadow-sm:0 1px 2px rgba(0,0,0,0.40);
+    --shadow-md:0 4px 16px rgba(0,0,0,0.55);
+  }
+}
+/* Presets tomados de paletas que se usan de verdad (Tailwind 600/700 para fondo
+   claro, 400 para oscuro), cada uno medido en las dos direcciones. */
+:root:has(#ac-azul:checked){--ac-claro:#2563EB; --ac-oscuro:#60A5FA}
+:root:has(#ac-indigo:checked){--ac-claro:#4F46E5; --ac-oscuro:#818CF8}
+:root:has(#ac-violeta:checked){--ac-claro:#7C3AED; --ac-oscuro:#A78BFA}
+:root:has(#ac-rosa:checked){--ac-claro:#E11D48; --ac-oscuro:#FB7185}
+:root:has(#ac-verde:checked){--ac-claro:#15803D; --ac-oscuro:#4ADE80}
+:root:has(#ac-ambar:checked){--ac-claro:#B45309; --ac-oscuro:#FBBF24}
+:root:has(#ac-grafito:checked){--ac-claro:#475569; --ac-oscuro:#94A3B8}
+
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (forced-colors:active){.card,.aviso,.muestra,.previa{border:1px solid CanvasText}}
+
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg-raised); color:var(--text-primary);
+  font:var(--text-base)/1.5 var(--font-sans);
+  -webkit-font-smoothing:antialiased;
+}
+
+.cab{
+  display:flex; justify-content:space-between; align-items:baseline;
+  gap:var(--space-6); padding:var(--space-4) var(--space-8);
+  background:var(--bg-base); border-bottom:1px solid var(--separator);
+}
+.cab h1{margin:0; font-size:var(--text-xl); font-weight:700; letter-spacing:-0.02em}
+.cab p{margin:0; font-size:var(--text-sm); color:var(--text-tertiary)}
+
+/* Controles a la izquierda, la app de verdad a la derecha. */
+.marco{
+  display:grid; grid-template-columns:minmax(0,380px) minmax(0,1fr);
+  gap:var(--space-8); max-width:1400px; margin:0 auto; padding:var(--space-8);
+  align-items:start;
+}
+
+.controles{display:grid; gap:var(--space-6); min-width:0}
+.bloque{display:grid; gap:var(--space-3); min-width:0}
+.bloque h2{margin:0; font-size:var(--text-md); font-weight:600}
+.bloque > p{margin:0; font-size:var(--text-sm); color:var(--text-secondary); max-width:46ch}
+
+.campo{display:grid; gap:var(--space-2)}
+.campo > .et{display:grid; gap:2px}
+.campo > .et b{font-weight:500; font-size:var(--text-sm)}
+.campo > .et small{color:var(--text-tertiary); font-size:var(--text-xs); line-height:1.45}
+
+.seg{display:flex; gap:var(--space-1); flex-wrap:wrap}
+.seg input{position:absolute; opacity:0; width:1px; height:1px}
+.seg label{
+  padding:var(--space-2) var(--space-3); border-radius:var(--radius-control);
+  border:1px solid var(--separator); background:var(--bg-base);
+  font-size:var(--text-sm); color:var(--text-secondary); cursor:pointer;
+  transition:border-color var(--dur-fast),background var(--dur-fast),color var(--dur-fast);
+}
+.seg label:hover{border-color:var(--text-tertiary); color:var(--text-primary)}
+.seg input:checked + label{border-color:var(--accent); background:var(--tinte-acento); color:var(--text-primary); font-weight:500}
+.seg input:focus-visible + label{outline:2px solid var(--accent); outline-offset:2px}
+
+.paleta{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-2)}
+.m-item{position:relative}
+.m-item input{position:absolute; opacity:0; width:1px; height:1px}
+.m-item label{
+  display:grid; gap:var(--space-1); cursor:pointer; padding:var(--space-2);
+  border:1px solid transparent; border-radius:var(--radius-card);
+  transition:border-color var(--dur-fast);
+}
+.m-item label:hover{border-color:var(--separator)}
+.m-item input:checked + label{border-color:var(--accent); background:var(--tinte-acento)}
+.m-item input:focus-visible + label{outline:2px solid var(--accent); outline-offset:2px}
+.muestra{height:28px; border-radius:var(--radius-control); background:var(--ac)}
+.m-item .nm{font-size:var(--text-xs); font-weight:500; line-height:1.2}
+.m-item .rt{font-size:var(--text-xs); color:var(--text-tertiary); font-variant-numeric:tabular-nums}
+.m-item .rt.falla{color:var(--borde-aviso); font-weight:500}
+.nota{margin:var(--space-2) 0 0; font-size:var(--text-xs); color:var(--text-tertiary); max-width:46ch; line-height:1.5}
+
+.estado{display:inline-flex; align-items:center; gap:var(--space-2); font-size:var(--text-sm); color:var(--text-secondary)}
+.punto{width:9px; height:9px; border-radius:50%; background:var(--text-tertiary); flex:none}
+.punto.apagado{box-shadow:inset 0 0 0 1px var(--text-tertiary); background:transparent}
+
+/* ── La vista previa: un trozo real de la app ─────────────────────────── */
+.previa{
+  position:sticky; top:var(--space-8);
+  display:grid; grid-template-columns:180px minmax(0,1fr);
+  background:var(--bg-base); border:1px solid var(--separator);
+  border-radius:var(--radius-sheet); box-shadow:var(--shadow-md);
+  overflow:hidden; min-height:520px;
+}
+.previa .lado{
+  display:grid; gap:var(--space-1); align-content:start;
+  padding:var(--space-4) var(--space-3);
+  background:var(--bg-raised); border-right:1px solid var(--separator);
+}
+.previa .lado .rot{
+  font-size:var(--text-xs); text-transform:uppercase; letter-spacing:0.06em;
+  color:var(--text-tertiary); padding:var(--space-2) var(--space-2) var(--space-1);
+}
+.previa .lado a{
+  display:block; padding:var(--space-2) var(--space-3);
+  border-radius:var(--radius-control); text-decoration:none;
+  font-size:var(--text-sm); color:var(--text-secondary);
+}
+/* El punto del diseño: el texto sobre el acento NO es siempre blanco. */
+.previa .lado a[aria-current="page"]{
+  background:var(--accent); color:var(--texto-sobre-acento); font-weight:500;
+}
+.previa .cuerpo{display:grid; gap:var(--space-4); align-content:start; padding:var(--space-6); min-width:0}
+.previa h3{margin:0; font-size:var(--text-lg); font-weight:600; letter-spacing:-0.01em}
+.previa .sub{margin:0; font-size:var(--text-sm); color:var(--text-secondary)}
+
+.card{
+  display:grid; gap:var(--space-2); padding:var(--space-4);
+  background:var(--bg-raised); border-radius:var(--radius-card);
+}
+.card h4{margin:0; font-size:var(--text-sm); font-weight:600}
+.card p{margin:0; font-size:var(--text-sm); color:var(--text-secondary); line-height:1.5}
+.card .cifra{font-size:var(--text-2xl); font-weight:600; letter-spacing:-0.02em; font-variant-numeric:tabular-nums}
+
+.aviso{
+  display:grid; gap:var(--space-1); padding:var(--space-3) var(--space-4);
+  background:var(--tinte-aviso); border-left:3px solid var(--borde-aviso);
+  border-radius:0 var(--radius-card) var(--radius-card) 0;
+}
+.aviso b{font-size:var(--text-sm)}
+.aviso p{margin:0; font-size:var(--text-sm); color:var(--text-secondary); line-height:1.5}
+
+.tabla{display:grid; border-top:1px solid var(--separator)}
+.tr{
+  display:grid; grid-template-columns:minmax(0,1fr) auto auto;
+  gap:var(--space-3); padding:var(--space-2) 0;
+  border-bottom:1px solid var(--separator); font-size:var(--text-sm);
+  font-variant-numeric:tabular-nums;
+}
+.tr .n{color:var(--text-secondary); text-align:right; min-width:72px}
+.tr .v{text-align:right; min-width:56px; font-weight:500}
+.tr .v.mas{color:var(--color-success)}
+.tr .v.menos{color:var(--color-danger)}
+
+code{font-family:var(--font-mono); font-size:0.92em; color:var(--text-primary)}
+
+@media (max-width:1100px){
+  .marco{grid-template-columns:minmax(0,1fr); gap:var(--space-6); padding:var(--space-4)}
+  .previa{position:static; grid-template-columns:minmax(0,1fr); min-height:0}
+  .previa .lado{
+    display:flex; flex-wrap:wrap; gap:var(--space-1); align-items:center;
+    border-right:0; border-bottom:1px solid var(--separator);
+  }
+  .previa .lado .rot{display:none}
+  .previa .cuerpo{padding:var(--space-4)}
+}
+@media (max-width:640px){
+  .cab{padding:var(--space-3) var(--space-4)}
+  .cab h1{font-size:var(--text-lg)}
+  .paleta{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tr{grid-template-columns:minmax(0,1fr) auto}
+  .tr .v{display:none}
+}
+</style>
+</head>
+<body>
+
+<header class="cab">
+  <h1>Opciones</h1>
+  <p>Lo que elijas se ve a la derecha, al instante</p>
+</header>
+
+<div class="marco">
+
+  <!-- ── Controles ────────────────────────────────────────────────────── -->
+  <div class="controles">
+
+    <div class="bloque">
+      <h2>Apariencia</h2>
+      <p>Cada acento trae dos valores medidos: uno para fondo claro y otro para fondo oscuro.</p>
+
+      <div class="campo">
+        <div class="et"><b>Tema</b><small>Automático sigue al sistema.</small></div>
+        <div class="seg" role="radiogroup" aria-label="Tema">
+          <input type="radio" name="tema" id="tema-claro"><label for="tema-claro">Claro</label>
+          <input type="radio" name="tema" id="tema-oscuro"><label for="tema-oscuro">Oscuro</label>
+          <input type="radio" name="tema" id="tema-auto" checked><label for="tema-auto">Automático</label>
+        </div>
+      </div>
+
+      <div class="campo">
+        <div class="et"><b>Acento</b><small>El número es el contraste con el texto que va encima. AA pide 4,5:1. Paletas tomadas de Tailwind, la más usada del oficio.</small></div>
+        <div class="paleta" role="radiogroup" aria-label="Color de acento">
+          <div class="m-item">
+            <input type="radio" name="acento" id="ac-actual" checked>
+            <label for="ac-actual" style="--ac:#007AFF">
+              <span class="muestra" aria-hidden="true"></span>
+              <span class="nm">Azul actual</span>
+              <span class="rt falla">4,02:1 · falla</span>
+            </label>
+          </div>
+          <div class="m-item">
+            <input type="radio" name="acento" id="ac-azul">
+            <label for="ac-azul" style="--ac:#2563EB">
+              <span class="muestra" aria-hidden="true"></span>
+              <span class="nm">Azul</span>
+              <span class="rt">5,17:1</span>
+            </label>
+          </div>
+          <div class="m-item">
+            <input type="radio" name="acento" id="ac-indigo">
+            <label for="ac-indigo" style="--ac:#4F46E5">
+              <span class="muestra" aria-hidden="true"></span>
+              <span class="nm">Índigo</span>
+              <span class="rt">6,29:1</span>
+            </label>
+          </div>
+          <div class="m-item">
+            <input type="radio" name="acento" id="ac-violeta">
+            <label for="ac-violeta" style="--ac:#7C3AED">
+              <span class="muestra" aria-hidden="true"></span>
+              <span class="nm">Violeta</span>
+              <span class="rt">5,70:1</span>
+            </label>
+          </div>
+          <div class="m-item">
+            <input type="radio" name="acento" id="ac-rosa">
+            <label for="ac-rosa" style="--ac:#E11D48">
+              <span class="muestra" aria-hidden="true"></span>
+              <span class="nm">Rosa</span>
+              <span class="rt">4,70:1</span>
+            </label>
+          </div>
+          <div class="m-item">
+            <input type="radio" name="acento" id="ac-verde">
+            <label for="ac-verde" style="--ac:#15803D">
+              <span class="muestra" aria-hidden="true"></span>
+              <span class="nm">Verde</span>
+              <span class="rt">5,02:1</span>
+            </label>
+          </div>
+          <div class="m-item">
+            <input type="radio" name="acento" id="ac-ambar">
+            <label for="ac-ambar" style="--ac:#B45309">
+              <span class="muestra" aria-hidden="true"></span>
+              <span class="nm">Ámbar</span>
+              <span class="rt">5,02:1</span>
+            </label>
+          </div>
+          <div class="m-item">
+            <input type="radio" name="acento" id="ac-grafito">
+            <label for="ac-grafito" style="--ac:#475569">
+              <span class="muestra" aria-hidden="true"></span>
+              <span class="nm">Grafito</span>
+              <span class="rt">7,58:1</span>
+            </label>
+          </div>
+        </div>
+        <p class="nota">PROPUESTA: los ocho presets y el token <code>--texto-sobre-acento</code> no están en <code>tokens.css</code>. Medidos 20 colores de Tailwind: sólo 11 pasan AA en los dos temas. Los verdes, cianes y naranjas de la escala 600 no llegan con texto blanco; bajan a la 700 y entonces sí.</p>
+      </div>
+    </div>
+
+    <div class="bloque">
+      <h2>Modelos</h2>
+      <p>Dos claves lógicas, no nombres de modelo: <code>grande</code> para el debate y el consejo, <code>chico</code> para las tareas cortas.</p>
+
+      <div class="campo">
+        <div class="et"><b>Clave grande</b><small>El debate de un instrumento y el consejo sobre tu cartera.</small></div>
+        <div class="seg" role="radiogroup" aria-label="Modelo grande">
+          <input type="radio" name="grande" id="gr-mistral" checked><label for="gr-mistral">Mistral</label>
+          <input type="radio" name="grande" id="gr-local"><label for="gr-local">MoE local</label>
+        </div>
+      </div>
+
+      <div class="campo">
+        <div class="et"><b>Clave chico</b><small>Clasificar titulares, resumir un párrafo, extraer cifras.</small></div>
+        <div class="seg" role="radiogroup" aria-label="Modelo chico">
+          <input type="radio" name="chico" id="ch-mistral" checked><label for="ch-mistral">Mistral</label>
+          <input type="radio" name="chico" id="ch-local"><label for="ch-local">MoE local</label>
+        </div>
+      </div>
+
+      <div class="campo">
+        <div class="et"><b>Procesador local</b><small><code>local_pc</code> en <code>providers.yaml</code>. Es el único que puede recibir datos privados.</small></div>
+        <span class="estado"><span class="punto apagado" aria-hidden="true"></span>no disponible</span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── Vista previa ─────────────────────────────────────────────────── -->
+  <div class="previa" aria-label="Vista previa de la app con el tema elegido">
+    <nav class="lado" aria-label="Vista previa de la navegación">
+      <span class="rot">Hoy</span>
+      <a href="#previa" aria-current="page">Portada</a>
+      <a href="#previa">Clima</a>
+      <a href="#previa">Cartera</a>
+      <a href="#previa">Consejo</a>
+      <a href="#previa">Lector</a>
+    </nav>
+
+    <div class="cuerpo">
+      <div>
+        <h3>Martes, 10 de noviembre</h3>
+        <p class="sub">Llueve toda la semana. El consejo es de ayer.</p>
+      </div>
+
+      <div class="card">
+        <h4>Cartera</h4>
+        <p class="cifra">2.192,16 €</p>
+        <p>30 posiciones. 13 en dólares sin tipo de cambio, así que el peso sólo reparte 17.</p>
+      </div>
+
+      <div class="aviso">
+        <b>El consejo guardado es del 9 de noviembre</b>
+        <p>La cartera cambió desde entonces: LMT y NOW ya no están, y NOW era el único «vender». Ábrelo para volver a correrlo.</p>
+      </div>
+
+      <div class="tabla">
+        <div class="tr"><span>NVDA</span><span class="n">0,6147</span><span class="v mas">+2,4 %</span></div>
+        <div class="tr"><span>BTC-USD</span><span class="n">73.493</span><span class="v menos">−1,8 %</span></div>
+        <div class="tr"><span>ES0173311103</span><span class="n">223,83</span><span class="v mas">+0,3 %</span></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "title": "Opciones",
+  "brief": "Panel de opciones de VictorIA: tema con presets de acento medidos, modelos de LLM por clave lógica y voz del lector. El acento actual no pasa AA con texto blanco, y el tinte de aviso se pierde en tema oscuro.",
+  "artboards": [
+    {
+      "file": "01-secciones.html",
+      "title": "Secciones",
+      "tradeoff": "Escala bien y deja sitio para más ajustes; añade un nivel de navegación a un panel que se visita poco",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-hoja-unica.html",
+      "title": "Hoja única",
+      "tradeoff": "Nada escondido y se compara de un vistazo; es una tirada larga en pantalla pequeña",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-vista-previa.html",
+      "title": "Con vista previa",
+      "tradeoff": "El tema se juzga viéndolo, no leyendo un nombre; la vista previa se come el espacio horizontal",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

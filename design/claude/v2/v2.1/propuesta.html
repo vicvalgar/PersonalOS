@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>VictorIA · propuesta</title>
+<style>
+:root{--font-sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;--font-mono:"SF Mono","JetBrains Mono",ui-monospace,monospace;
+--text-xs:12px;--text-sm:13px;--text-base:15px;--text-md:17px;--text-lg:22px;--text-xl:28px;--text-2xl:34px;--text-display:76px;
+--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-6:24px;--space-8:32px;--space-12:48px;--radius-control:8px;--radius-card:12px;
+--accent:#007AFF;--color-danger:#FF3B30;--color-success:#34C759;--borde-aviso:#B45309;--bg-base:#FFF;--bg-raised:#F2F2F7;
+--text-primary:rgba(0,0,0,.88);--text-secondary:rgba(0,0,0,.66);--text-tertiary:rgba(0,0,0,.55);--separator:rgba(0,0,0,.10);
+--tinte-acento:color-mix(in srgb,var(--accent) 10%,var(--bg-base));--tinte-aviso:color-mix(in srgb,#FF9500 10%,var(--bg-base));
+--persona-1:#B4432A;--persona-2:#8A6300;--persona-3:#8E3B6B;--persona-4:#2F6B4F;--shadow-sm:0 1px 2px rgba(0,0,0,.05);
+--dur:200ms;--ease:cubic-bezier(.32,.72,0,1)}
+:root:has(#t-osc:checked){--accent:#0A84FF;--borde-aviso:#FF9500;--bg-base:#000;--bg-raised:#1C1C1E;--text-primary:rgba(255,255,255,.92);--text-secondary:rgba(255,255,255,.66);--text-tertiary:rgba(255,255,255,.46);--separator:rgba(255,255,255,.14);--persona-1:#D46147;--persona-2:#AB7B00;--persona-3:#BF6699;--persona-4:#41946D;--shadow-sm:0 1px 2px rgba(0,0,0,.4)}
+@media(prefers-color-scheme:dark){:root:not(:has(#t-claro:checked)):not(:has(#t-osc:checked)){--accent:#0A84FF;--borde-aviso:#FF9500;--bg-base:#000;--bg-raised:#1C1C1E;--text-primary:rgba(255,255,255,.92);--text-secondary:rgba(255,255,255,.66);--text-tertiary:rgba(255,255,255,.46);--separator:rgba(255,255,255,.14);--persona-1:#D46147;--persona-2:#AB7B00;--persona-3:#BF6699;--persona-4:#41946D;--shadow-sm:0 1px 2px rgba(0,0,0,.4)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg-base);color:var(--text-primary);font:var(--text-base)/1.5 var(--font-sans);-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+body:has(#plegar:focus-visible) .plegador,body:has(.chk:focus-visible) .tema label:has(+ *),.tema label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+h2{font-size:var(--text-xl);font-weight:700;letter-spacing:-.02em;margin:0}h3{font-size:var(--text-md);font-weight:600;margin:0 0 var(--space-2)}p{margin:0 0 var(--space-2)}
+.chk{position:absolute;opacity:0;pointer-events:none}
+/* Marco: una vez. Barra de 220 px, plegable a un riel de 56 px. */
+.app{display:grid;grid-template-columns:220px minmax(0,1fr);transition:grid-template-columns var(--dur) var(--ease)}
+@media(min-width:900px){body:has(#plegar:checked) .app{grid-template-columns:56px minmax(0,1fr)}}
+aside{position:sticky;top:0;height:100vh;overflow:hidden auto;background:var(--bg-raised);border-right:1px solid var(--separator);padding:var(--space-4) var(--space-2)}
+.marca{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:var(--text-md);padding:0 var(--space-2) var(--space-3)}
+.plegador{cursor:pointer;min-width:32px;min-height:32px;text-align:center;line-height:32px;border-radius:var(--radius-control);color:var(--text-secondary)}
+.gr{font-size:var(--text-xs);color:var(--text-tertiary);padding:var(--space-3) var(--space-2) var(--space-1)}
+nav a{display:flex;gap:var(--space-3);align-items:baseline;min-height:36px;padding:var(--space-2);border-radius:var(--radius-control);color:var(--text-secondary);text-decoration:none;white-space:nowrap}
+nav a:hover{color:var(--text-primary)}
+nav a .ic{font-family:var(--font-mono);font-size:var(--text-xs);width:20px;text-align:center;color:var(--text-tertiary)}
+nav a small{margin-left:auto;font-family:var(--font-mono);font-size:var(--text-xs);color:var(--text-tertiary)}
+.tema{padding:var(--space-4) var(--space-2) 0;font-size:var(--text-xs);color:var(--text-tertiary)}.tema label{display:block;padding:2px 0;cursor:pointer}
+.tema label::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:var(--space-2);box-shadow:inset 0 0 0 1px var(--text-tertiary)}
+body:has(#t-sis:checked) label[for=t-sis]::before,body:has(#t-claro:checked) label[for=t-claro]::before,body:has(#t-osc:checked) label[for=t-osc]::before{background:var(--text-primary);box-shadow:none}
+@media(min-width:900px){body:has(#plegar:checked) .tx,body:has(#plegar:checked) nav small,body:has(#plegar:checked) .gr,body:has(#plegar:checked) .tema{display:none}}
+section{border-bottom:8px solid var(--bg-raised)}
+.cab{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:flex-end;gap:var(--space-6);padding:var(--space-4) var(--space-8) var(--space-3);background:color-mix(in srgb,var(--bg-base) 85%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-bottom:1px solid var(--separator)}
+.sello{margin:0;text-align:right;font:var(--text-xs)/1.5 var(--font-mono);color:var(--text-tertiary)}
+.cu{padding:var(--space-6) var(--space-8) var(--space-12)}
+.card{background:var(--bg-raised);border-radius:var(--radius-card);box-shadow:var(--shadow-sm);padding:var(--space-4) var(--space-6)}.tinte{background:var(--tinte-acento)}
+.aviso{background:var(--tinte-aviso);border-left:3px solid var(--borde-aviso);border-radius:var(--radius-control);padding:var(--space-2) var(--space-4);margin:0 0 var(--space-3);font-size:var(--text-sm);color:var(--text-secondary)}
+.error{background:var(--bg-raised);border-left:3px solid var(--color-danger);border-radius:var(--radius-control);padding:var(--space-3) var(--space-4)}
+.muestra{border:1px dashed var(--text-tertiary);border-radius:var(--radius-control);padding:var(--space-2) var(--space-4);margin:0 0 var(--space-3);font-size:var(--text-sm);color:var(--text-secondary)}
+.tag{font:var(--text-xs) var(--font-mono);border:1px dashed var(--text-tertiary);border-radius:4px;padding:0 6px;color:var(--text-tertiary);white-space:nowrap}
+.n{font-family:var(--font-mono);font-variant-numeric:tabular-nums;white-space:nowrap}.t3{color:var(--text-tertiary)}.t2{color:var(--text-secondary)}.sm{font-size:var(--text-sm)}.xs{font-size:var(--text-xs)}
+.big{font:600 var(--text-2xl)/1.1 var(--font-mono);letter-spacing:-.04em}.dsp{font:700 var(--text-display)/1 var(--font-mono);letter-spacing:-.04em;margin:0 0 var(--space-2)}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4)}.cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:var(--space-8);align-items:start}
+.f{display:grid;gap:var(--space-4);align-items:start;padding:var(--space-2) 0;border-bottom:1px solid var(--separator)}.f.h{font-size:var(--text-xs);color:var(--text-tertiary)}
+.pista{height:8px;border-radius:4px;background:var(--separator);position:relative;align-self:center}.pista i{display:block;height:100%;border-radius:4px;background:var(--text-secondary)}
+.ll i{background:var(--accent)}.um::before{content:"";position:absolute;left:80%;top:-2px;bottom:-2px;width:1px;background:var(--text-primary)}
+.pista.ll:hover::after,.pista.ll:focus::after{content:attr(data-lluvia);position:absolute;left:0;bottom:calc(100% + 6px);z-index:3;white-space:nowrap;background:var(--bg-raised);border:1px solid var(--separator);color:var(--text-primary);padding:2px var(--space-2);border-radius:var(--radius-control);font:var(--text-xs) var(--font-mono);box-shadow:var(--shadow-sm)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:var(--space-2)}.hu{box-shadow:inset 0 0 0 1px var(--text-tertiary)}
+button{font:inherit;min-height:44px;padding:0 var(--space-4);border-radius:var(--radius-control);border:1px solid var(--separator);background:var(--bg-base);color:var(--text-primary)}button.p{background:var(--text-primary);color:var(--bg-base);border-color:transparent}
+.r1{grid-template-columns:110px minmax(0,1fr) 120px 80px}.r2{grid-template-columns:220px 90px 110px minmax(0,1fr)}
+.r3{grid-template-columns:24px 120px 100px minmax(0,1fr)}.r4{grid-template-columns:70px minmax(0,1fr) minmax(104px,auto) 100px 120px}.r5{grid-template-columns:70px minmax(0,1fr) 230px 270px}
+.mini{display:flex;gap:4px;align-items:flex-end;height:40px;margin-top:var(--space-3)}.mini i{flex:1;background:var(--accent);border-radius:2px}.mini i.h{outline:2px solid var(--text-primary);outline-offset:1px}
+.lee{max-width:62ch;font:var(--text-md)/1.7 Georgia,"Iowan Old Style",serif}.lee p{margin:0 0 var(--space-4)}.lee p.on{border-left:3px solid var(--accent);background:var(--tinte-acento);padding-left:var(--space-3);margin-left:-15px}
+.player{position:sticky;bottom:0;display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;gap:var(--space-4);align-items:center;padding:var(--space-3) var(--space-8);background:color-mix(in srgb,var(--bg-base) 85%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid var(--separator)}
+.seg{display:grid;grid-template-columns:repeat(26,1fr);gap:2px}.seg i{height:8px;background:var(--separator)}.seg i.a{background:var(--text-secondary)}.seg i.c{background:var(--accent)}
+.flujo{display:flex;gap:var(--space-2);align-items:center;flex-wrap:wrap}.nodo{border:1px solid var(--text-tertiary);border-radius:var(--radius-control);padding:var(--space-2) var(--space-3);font-size:var(--text-sm);background:var(--bg-base)}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);margin-bottom:var(--space-3)}.dos>div{background:var(--bg-raised);border-radius:var(--radius-control);padding:var(--space-3) var(--space-4);border-top:3px solid var(--borde-aviso)}
+
+/* Segunda ronda: adaptativo, tooltip, maqueta */
+body{overflow-wrap:anywhere}.f>*{min-width:0;overflow-wrap:anywhere}
+.resu{display:flex;flex-wrap:wrap;gap:var(--space-2) 48px;align-items:baseline;padding:12px 0;border-block:1px solid var(--separator)}
+.rep{display:grid;grid-template-columns:190px minmax(0,1fr);gap:32px}.repnav{position:sticky;top:90px;align-self:start}
+.acc{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+button:disabled{opacity:.6;cursor:not-allowed}
+details.menu summary{display:none}
+@media(min-width:900px){details.menu::details-content{content-visibility:visible!important}}
+@media(max-width:1279px){.cols{grid-template-columns:1fr}}
+@media(min-width:900px) and (max-width:1279px){.app{grid-template-columns:180px minmax(0,1fr)}.cab,.cu,.player{padding-left:var(--space-6);padding-right:var(--space-6)}}
+@media(max-width:899px){
+.app{display:block}
+aside{position:sticky;top:0;z-index:5;height:auto;overflow:visible;display:flex;align-items:center;justify-content:space-between;padding:var(--space-2) var(--space-4);border-right:0;border-bottom:1px solid var(--separator)}
+.marca{padding:0}.plegador{display:none}
+details.menu summary{display:block;list-style:none;cursor:pointer;min-height:44px;line-height:42px;padding:0 var(--space-4);border:1px solid var(--separator);border-radius:var(--radius-control);background:var(--bg-base)}
+details.menu summary::-webkit-details-marker{display:none}
+details.menu .panel{position:absolute;left:0;right:0;top:100%;background:var(--bg-raised);border-bottom:1px solid var(--separator);padding:var(--space-2) var(--space-4) var(--space-4);max-height:70vh;overflow:auto}
+section{scroll-margin-top:64px}
+.cab{position:static;flex-direction:column;align-items:flex-start;gap:var(--space-2);padding:var(--space-4)}.sello{text-align:left}
+.cu{padding:var(--space-4) var(--space-4) var(--space-8)}
+.g2,.rep,.dos{grid-template-columns:1fr}.repnav{position:static}
+.player{grid-template-columns:1fr;padding:var(--space-3) var(--space-4)}
+.r5{grid-template-columns:1fr}.acc{justify-content:flex-start}}
+@media(max-width:599px){
+:root{--text-xs:12px;--text-sm:12px;--text-base:13px;--text-md:15px;--text-lg:17px;--text-xl:22px;--text-2xl:28px;--text-display:60px}
+.f.h{display:none}
+.r1,.r2,.r4{grid-template-columns:1fr 1fr}
+.r1>:nth-child(1),.r1>:nth-child(2),.r2>:nth-child(1),.r2>:nth-child(4),.r4>:nth-child(5){grid-column:1/-1}
+.r3{grid-template-columns:24px 1fr auto}.r3>:nth-child(4){grid-column:2/-1}
+.r4>:nth-child(3){font-size:var(--text-xs)}
+.card{padding:var(--space-3) var(--space-4)}.resu{gap:var(--space-2) var(--space-6)}}
+.n,.sm,.xs,.aviso,.error,.error p,.card,.card p,p{overflow-wrap:anywhere}
+.cols>*,.rep>*,.g2>*,.dos>*{min-width:0}
+</style></head><body>
+<input class="chk" type="checkbox" id="plegar" aria-label="Plegar barra lateral"><input class="chk" type="radio" name="t" id="t-sis" checked aria-label="Tema del sistema"><input class="chk" type="radio" name="t" id="t-claro" aria-label="Tema claro"><input class="chk" type="radio" name="t" id="t-osc" aria-label="Tema oscuro">
+<div class="app">
+<aside><div class="marca"><span class="tx">VictorIA</span><label class="plegador" for="plegar" title="Plegar o desplegar">&#9776;</label></div>
+<details class="menu"><summary>Menú</summary><div class="panel"><nav aria-label="Módulos">
+<div class="gr">Hoy</div><a href="#portada"><span class="ic">01</span><span class="tx">Portada</span></a><a href="#clima"><span class="ic">02</span><span class="tx">Clima</span><small>99 %</small></a>
+<div class="gr">Dinero</div><a href="#cartera"><span class="ic">03</span><span class="tx">Cartera</span><small>30</small></a><a href="#consejo"><span class="ic">04</span><span class="tx">Consejo</span><small>9 nov</small></a><a href="#mercados"><span class="ic">05</span><span class="tx">Mercados</span><small>NVDA</small></a>
+<div class="gr">Sin datos guardados</div><a href="#lector"><span class="ic">06</span><span class="tx">Lector</span><small>muestra</small></a><a href="#gastos"><span class="ic">07</span><span class="tx">Gastos</span><small>muestra</small></a><a href="#bandeja"><span class="ic">08</span><span class="tx">Bandeja</span><small>muestra</small></a><a href="#designer"><span class="ic">09</span><span class="tx">Designer</span><small>muestra</small></a></nav><div class="tema"><b>Tema</b><label for="t-sis">Sistema</label><label for="t-claro">Claro</label><label for="t-osc">Oscuro</label></div></div></details></aside>
+<div>
+
+<section id="portada"><header class="cab"><h2>Portada</h2><p class="sello"><b>Martes 10 nov 2026</b><br>clima: Open-Meteo · consejo: foto del 9 nov · cartera: hoy</p></header><div class="cu">
+<div class="aviso">Dos fechas en esta pantalla: el consejo es la foto del 9 nov (32 posiciones) y la cartera es de hoy (30). No coinciden.</div>
+<div class="g2">
+<a class="card tinte" href="#clima" style="color:inherit;text-decoration:none"><h3>Clima en Espartinas</h3><p class="dsp">99 %</p><p>de lluvia hoy. Máxima 20 °C, mínima 17 °C, viento de 22 km/h.</p><p class="sm t2"><b>Llueve toda la semana:</b> cuatro días al 80 % o más, dos al 100 %.</p><div class="mini"><i style="height:60%"></i><i style="height:100%"></i><i class="h" style="height:99%"></i><i style="height:100%"></i><i style="height:80%"></i><i style="height:46%"></i><i style="height:24%"></i></div></a>
+<a class="card" href="#cartera" style="color:inherit;text-decoration:none"><h3>Cartera</h3><p class="big">1.651,94 €</p><p class="sm t2">solo la parte en euros: 17 de 30 posiciones.</p><div class="aviso" style="margin-top:12px">Las 13 en dólares suman 543,51 USD hoy y no se pueden convertir: no hay tipo de cambio guardado.</div><p class="xs t3">35 operaciones, 33 compras y 2 ventas. La última, el 9 nov.</p></a>
+<a class="card" href="#consejo" style="color:inherit;text-decoration:none"><h3>Consejo del 9 nov</h3><p class="big">6 · 8 · 1</p><p class="sm t2">comprar, mantener, vender. 15 con veredicto de 32; 17 sin analizar.</p><p class="sm">El único «vender» (NOW) ya no está en la cartera. Las 17 posiciones en euros no tienen veredicto.</p><p class="sm"><b>NVDA:</b> informe y consejo se contradicen. <span class="tag">sin resolver</span></p></a>
+<div class="card"><h3>Esperando</h3><p class="sm"><b class="n">0</b> decisiones · <b class="n">0</b> notas pendientes</p><p class="xs t3">Nada pide tu atención.</p><h3 style="margin-top:16px">Sin datos</h3><p class="sm"><a href="#lector">Lector</a>: ningún documento. <a href="#gastos">Gastos</a>: ningún grupo. <a href="#bandeja">Bandeja</a>: sin capturas. <a href="#designer">Designer</a>: no existe.</p></div>
+</div></div></section>
+
+<section id="clima"><header class="cab"><h2>Clima en Espartinas</h2><p class="sello"><b>Previsión a 7 días</b><br>Open-Meteo · 8 a 14 nov 2026</p></header><div class="cu">
+<p style="font:700 var(--text-xl) var(--font-sans)">Llueve toda la semana.</p><p class="t2" style="max-width:62ch">Cuatro días al 80 % o más, dos al 100 % (lunes y miércoles) y la mínima no baja de 14 °C. Mejora viernes (46 %) y sábado (24 %).</p>
+<div class="card" style="margin-top:16px"><div class="f h r1"><span>Día</span><span>Lluvia (línea en el 80 %)</span><span>Temperatura</span><span>Viento</span></div>
+<div class="f r1"><b>Dom 8 nov</b><span class="pista um ll" tabindex="0" data-lluvia="60%" title="60% de lluvia"><i style="width:60%"></i></span><span class="n sm">15 a 24 °C</span><span class="n sm t2">14 km/h</span></div>
+<div class="f r1"><b>Lun 9 nov</b><span class="pista um ll" tabindex="0" data-lluvia="100%" title="100% de lluvia"><i style="width:100%"></i></span><span class="n sm">18 a 21 °C</span><span class="n sm t2">22 km/h</span></div>
+<div class="f r1"><b>Mar 10 nov</b><span class="pista um ll" tabindex="0" data-lluvia="99%" title="99% de lluvia"><i style="width:99%"></i></span><span class="n sm">17 a 20 °C</span><span class="n sm t2">22 km/h</span></div>
+<div class="f r1"><b>Mié 11 nov</b><span class="pista um ll" tabindex="0" data-lluvia="100%" title="100% de lluvia"><i style="width:100%"></i></span><span class="n sm">17 a 19 °C</span><span class="n sm t2">20 km/h</span></div>
+<div class="f r1"><b>Jue 12 nov</b><span class="pista um ll" tabindex="0" data-lluvia="80%" title="80% de lluvia"><i style="width:80%"></i></span><span class="n sm">16 a 21 °C</span><span class="n sm t2">16 km/h</span></div>
+<div class="f r1"><b>Vie 13 nov</b><span class="pista um ll" tabindex="0" data-lluvia="46%" title="46% de lluvia"><i style="width:46%"></i></span><span class="n sm">14 a 20 °C</span><span class="n sm t2">11 km/h</span></div>
+<div class="f r1"><b>Sáb 14 nov</b><span class="pista um ll" tabindex="0" data-lluvia="24%" title="24% de lluvia"><i style="width:24%"></i></span><span class="n sm">14 a 19 °C</span><span class="n sm t2">13 km/h</span></div></div>
+<p class="xs t3" style="margin-top:12px">37,42 N, 6,07 O. Lluvia por día: 60, 100, 99, 100, 80, 46 y 24 %. Hoy, martes 10, es la tercera fila.</p></div></section>
+
+<section id="cartera"><header class="cab"><h2>Cartera</h2><p class="sello"><b>30 posiciones, cinco clases</b><br>posiciones: hoy · valores: sin fecha guardada<br>última operación: 9 nov</p></header><div class="cu">
+<div class="aviso">El reparto cubre 17 de las 30 posiciones. Las 13 en dólares no se pueden convertir (no hay tipo de cambio guardado), así que no hay tarta: dibujaría 1.651,94 € como si fuera toda la cartera.</div>
+<div class="cols"><div class="card"><div class="f h r2"><span>Instrumento</span><span>Clase</span><span style="text-align:right">Valor</span><span>Peso sobre la parte en euros</span></div>
+<div class="f r2"><b class="sm">Revolut Robo-advisor</b><span class="xs t3">gestionado</span><span class="n" style="text-align:right">267,00 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:65%"></i></span><span class="n sm">16,2 %</span></span></div>
+<div class="f r2"><b class="sm">ES0173311103</b><span class="xs t3">fondo</span><span class="n" style="text-align:right">223,83 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:54%"></i></span><span class="n sm">13,5 %</span></span></div>
+<div class="f r2"><b class="sm">IE00BYX5MX67</b><span class="xs t3">fondo</span><span class="n" style="text-align:right">205,61 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:50%"></i></span><span class="n sm">12,4 %</span></span></div>
+<div class="f r2"><b class="sm">MyInvestor Cartera Automatizada</b><span class="xs t3">gestionado</span><span class="n" style="text-align:right">150,00 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:36%"></i></span><span class="n sm">9,1 %</span></span></div>
+<div class="f r2"><b class="sm">ES0146309002</b><span class="xs t3">fondo</span><span class="n" style="text-align:right">149,73 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:36%"></i></span><span class="n sm">9,1 %</span></span></div>
+<div class="f r2"><b class="sm">IE0031786696</b><span class="xs t3">fondo</span><span class="n" style="text-align:right">122,99 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:30%"></i></span><span class="n sm">7,4 %</span></span></div>
+<div class="f r2"><b class="sm">Efectivo</b><span class="xs t3">efectivo</span><span class="n" style="text-align:right">93,00 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:22%"></i></span><span class="n sm">5,6 %</span></span></div>
+<div class="f r2"><b class="sm">LU1223082196</b><span class="xs t3">fondo</span><span class="n" style="text-align:right">91,32 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:22%"></i></span><span class="n sm">5,5 %</span></span></div>
+<div class="f r2"><b class="sm">ES0165265002</b><span class="xs t3">fondo</span><span class="n" style="text-align:right">74,80 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:18%"></i></span><span class="n sm">4,5 %</span></span></div>
+<div class="f r2"><b class="sm">LU0374901568</b><span class="xs t3">fondo</span><span class="n" style="text-align:right">53,32 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:13%"></i></span><span class="n sm">3,2 %</span></span></div>
+<div class="f r2"><b class="sm">NO0013620781</b><span class="xs t3">fondo</span><span class="n" style="text-align:right">49,71 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:12%"></i></span><span class="n sm">3,0 %</span></span></div>
+<div class="f r2"><b class="sm">IE000N4ZYX28</b><span class="xs t3">fondo</span><span class="n" style="text-align:right">49,16 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:12%"></i></span><span class="n sm">3,0 %</span></span></div>
+<div class="f r2"><b class="sm">LU0273148055</b><span class="xs t3">fondo</span><span class="n" style="text-align:right">30,85 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:8%"></i></span><span class="n sm">1,9 %</span></span></div>
+<div class="f r2"><b class="sm">LU0082087510</b><span class="xs t3">fondo</span><span class="n" style="text-align:right">27,39 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:7%"></i></span><span class="n sm">1,7 %</span></span></div>
+<div class="f r2"><b class="sm">IE00064TWYK9</b><span class="xs t3">fondo</span><span class="n" style="text-align:right">25,92 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:6%"></i></span><span class="n sm">1,6 %</span></span></div>
+<div class="f r2"><b class="sm">LU0625737910</b><span class="xs t3">fondo</span><span class="n" style="text-align:right">20,89 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:5%"></i></span><span class="n sm">1,3 %</span></span></div>
+<div class="f r2"><b class="sm">OCI1</b><span class="xs t3">acción</span><span class="n" style="text-align:right">16,42 €</span><span style="display:grid;grid-template-columns:1fr 56px;gap:12px"><span class="pista"><i style="width:4%"></i></span><span class="n sm">1,0 %</span></span></div>
+<div class="f r2" style="border:0"><b>Total en euros</b><span></span><b class="n" style="text-align:right">1.651,94 €</b><span class="n sm">100 %</span></div></div>
+<div><div class="card"><h3>Fuera del reparto: 13 en dólares</h3><p class="big" style="font-size:var(--text-xl)">543,51 USD</p><p class="sm t2">Valor de hoy de las 13 posiciones, sin peso: no hay tipo de cambio.</p><p class="n xs t2" style="white-space:normal;line-height:1.9">AAPL ASPI CVX FLY GOOGL LAC NVDA PHM PLTR RDW RKLB XAG XPT</p><div class="aviso" style="margin-bottom:0">El consejo del 9 nov guardó 540,22 USD, pero con 15 posiciones (incluidas LMT y NOW, que ya no están). Son dos carteras en dos momentos: no se comparan.</div></div>
+<div class="card" style="margin-top:16px"><h3>Por clase, solo en euros</h3><p class="sm">fondo 68,1 % · gestionado 25,2 % · efectivo 5,6 % · acción 1,0 %</p><p class="sm t2">35 operaciones: 33 compras y 2 ventas, del 19 sep al 9 nov. <a href="#consejo">Ver consejo</a>.</p></div></div></div>
+<p class="xs t3" style="margin-top:12px">Fecha de los valores: no consta en los datos.</p></div></section>
+
+<section id="consejo"><header class="cab"><h2>Consejo</h2><p class="sello"><b>Foto del 9 nov 2026</b><br>32 posiciones, 15 con veredicto<br>cartera de hoy: 30 posiciones</p></header><div class="cu">
+<div class="aviso">La foto tiene un día. LMT y NOW ya no están en la cartera. Las 13 en dólares no tienen peso («sin calcular»): no hay tipo de cambio. Las 15 con veredicto están auditadas.</div>
+<div class="resu"><span><span class="big">6</span> <span class="sm t2">▲ comprar</span></span><span><span class="big">8</span> <span class="sm t2">▬ mantener</span></span><span><span class="big">1</span> <span class="sm t2">▼ vender, ya ejecutado</span></span><span><span class="big t3">17</span> <span class="sm t3">sin veredicto</span></span></div>
+<p class="xs t3" style="margin-top:8px">La marca y el grupo dicen el veredicto; la palabra no lleva color. Valores en USD salvo que se indique.</p>
+<h3 style="margin-top:24px">Vender</h3><div class="aviso"><b>Ya ejecutado.</b> NOW era el único «vender» y ya no está. Hoy no queda ninguno pendiente.</div>
+<div class="f r3"><span class="n">▼</span><b>NOW</b><span class="sm t2">ya no la tienes</span><span class="sm t2">caída técnica y operativa (despidos, AI disruptiva) sin señales de recuperación</span></div>
+<h3 style="margin-top:24px">Comprar</h3>
+<div class="f r3"><span class="n">▲</span><b>ASPI</b><span class="n sm">9,73</span><span class="sm t2">inicio de producción de helio y proyecciones de EBITDA positivas, pese a pérdidas actuales</span></div>
+<div class="f r3"><span class="n">▲</span><b>FLY</b><span class="n sm">16,83</span><span class="sm t2">entrada en programa lunar de la NASA y repunte reciente justifican optimismo</span></div>
+<div class="f r3"><span class="n">▲</span><b>GOOGL</b><span class="n sm">15,62</span><span class="sm t2">fundamentales robustos y descuento técnico (RSI bajo), aunque riesgos regulatorios persisten</span></div>
+<div class="f r3"><span class="n">▲</span><b>NVDA</b><span class="n sm">114,73</span><span class="sm t2">descuento del 40% respecto a máximos y liderazgo en AI, pese a escándalo corporativo<br><span class="aviso xs" style="display:inline-block;margin:4px 0 0;padding:0 8px">El informe del mismo día dice Mantener. <a href="#mercados">Sin resolver</a></span></span></div>
+<div class="f r3"><span class="n">▲</span><b>PHM</b><span class="n sm">33,36</span><span class="sm t2">momentum alcista (RSI 63) y rally postelectoral en vivienda</span></div>
+<div class="f r3"><span class="n">▲</span><b>XAG</b><span class="n sm">115,04</span><span class="sm t2">plata en tendencia alcista con debilidad del dólar como catalizador</span></div>
+<h3 style="margin-top:24px">Mantener</h3>
+<div class="f r3"><span class="n">▬</span><b>AAPL</b><span class="n sm">75,38</span><span class="sm t2">equilibrio técnico y fundamentales sólidos, pero sin catalizadores claros a corto plazo</span></div>
+<div class="f r3"><span class="n">▬</span><b>CVX</b><span class="n sm">28,58</span><span class="sm t2">fortaleza financiera y dividendo atractivo, pero debilidad técnica y división institucional</span></div>
+<div class="f r3"><span class="n">▬</span><b>LAC</b><span class="n sm">16,66</span><span class="sm t2">potencial en litio, pero sin ingresos reportados y corrección técnica en curso</span></div>
+<div class="f r3"><span class="n">▬</span><b>LMT</b><span class="sm t2">ya no la tienes</span><span class="sm t2">backlog récord y estabilidad defensiva, pero incertidumbre política frena impulso</span></div>
+<div class="f r3"><span class="n">▬</span><b>PLTR</b><span class="n sm">67,09</span><span class="sm t2">crecimiento en AI empresarial, pero alta volatilidad y sentimiento polarizado</span></div>
+<div class="f r3"><span class="n">▬</span><b>RDW</b><span class="n sm">15,68</span><span class="sm t2">backlog creciente, pero pérdidas persistentes y debilidad técnica</span></div>
+<div class="f r3"><span class="n">▬</span><b>RKLB</b><span class="n sm">15,92</span><span class="sm t2">retraso en Neutron y ventas de CFO generan cautela, aunque sector espacial tiene potencial</span></div>
+<div class="f r3"><span class="n">▬</span><b>XPT</b><span class="n sm">18,89</span><span class="sm t2">platino lateralizado sin drivers claros, pese a correlación con oro</span></div>
+<h3 style="margin-top:24px">Sin veredicto: 17, con sus motivos</h3>
+<div class="card" style="margin-bottom:12px"><p><span class="big" style="font-size:var(--text-xl)">13</span> <b>fondos, el mismo motivo</b></p><p class="sm t2">serie insuficiente: 0 de 20 cierres. Una tendencia necesita ventana, y la serie se construye un cierre por día. No tiene ticker mapeado en Cartera, así que no hay de dónde traer más.</p><p class="n xs t2" style="white-space:normal;line-height:1.9">ES0146309002 149,73 € · ES0165265002 74,80 € · ES0173311103 223,83 € · IE00064TWYK9 25,92 € · IE000N4ZYX28 49,16 € · IE0031786696 122,99 € · IE00BYX5MX67 205,61 € · LU0082087510 27,39 € · LU0273148055 30,85 € · LU0374901568 53,32 € · LU0625737910 20,89 € · LU1223082196 91,32 € · NO0013620781 49,71 €</p></div>
+<div class="card" style="margin-bottom:12px"><p><span class="big" style="font-size:var(--text-xl)">2</span> <b>gestionados, el mismo motivo</b></p><p class="sm t2">es una posición declarada (gestionado): su valor no cotiza, así que no hay serie que analizar.</p><p class="n xs t2" style="white-space:normal">Revolut Robo-advisor 267,00 € · MyInvestor Cartera Automatizada 150,00 €</p></div>
+<div class="f r3"><span class="n t3">—</span><b>Efectivo</b><span class="n sm">93,00 EUR</span><span class="sm t2">es una posición declarada (efectivo): su valor no cotiza, así que no hay serie que analizar</span></div>
+<div class="f r3"><span class="n t3">—</span><b>OCI1</b><span class="n sm">16,42 EUR</span><span class="sm t2">serie insuficiente: 15 de 20 cierres. Una tendencia necesita ventana, y la serie se construye un cierre por día</span></div>
+</div></section>
+
+<section id="mercados"><header class="cab"><h2>Mercados: NVDA</h2><p class="sello"><b>Informe del 9 nov 2026</b><br>valoración: Mantener · 1 sección fallida de 11</p></header><div class="cu">
+<div class="dos"><div><p class="xs t3">Informe, 9 nov</p><p class="big" style="font-size:var(--text-xl)">Mantener</p></div><div><p class="xs t3">Consejo, 9 nov (13 horas de diferencia)</p><p class="big" style="font-size:var(--text-xl)">▲ comprar</p></div></div>
+<div class="aviso"><span class="tag">sin resolver</span> Dos análisis que no se hablan dan veredictos opuestos para NVDA. La pantalla los enseña juntos y no elige.</div>
+<div class="rep"><div class="repnav sm"><p class="xs t3">11 secciones</p>técnico<br>fundamentales<br>noticias<br><a href="#sent"><span class="dot" style="background:var(--color-danger)"></span>sentimiento</a><br>toro<br>oso<br>riesgo<br>decisión<br>consejo<br><span class="dot" style="background:var(--color-success)"></span>auditoría de cifras<br><span class="dot hu"></span>auditoría de citas<p class="xs t3" style="margin-top:12px">falló · respaldado · nada que auditar</p></div>
+<div style="max-width:72ch"><div class="error" id="sent"><p class="sm" style="margin:0"><b>Sentimiento: la sección falló.</b> No hay lectura de sentimiento.</p><p class="n xs" style="margin:8px 0 0;white-space:normal">Sentimiento: StockTwits respondió HTTP 403 para https://api.stocktwits.com/api/2/streams/symbol/NVDA</p></div>
+<p style="margin-top:16px"><b>Auditoría de cifras:</b> 25 cifras auditadas en 4 textos, 0 sin respaldo.</p><p><b>Auditoría de citas:</b> 0 citas auditadas. No había nada que auditar: no es «todo respaldado».</p>
+<p class="t3 sm">Los textos de técnico, fundamentales, noticias, toro, oso, riesgo, decisión y consejo no vienen en el encargo; no los invento.</p>
+<p class="sm t2"><b>Coste:</b> 10 llamadas, 9.979 tokens de entrada y 1.596 de salida.</p></div></div></div></section>
+
+<section id="lector"><header class="cab"><h2>Lector</h2><p class="sello"><b>Muestra declarada</b><br>sin documentos abiertos · motor local, sin red</p></header><div class="cu">
+<div class="muestra"><b>Muestra.</b> El lector no ha abierto nada. El texto es inventado para juzgar la tipografía; no es del libro. <span class="tag">maqueta</span> El reproductor está desactivado: los controles no hacen nada.</div>
+<div class="cols"><div><p class="sm t2">El problema de los tres cuerpos, capítulo 4 <span class="tag">muestra</span></p><div class="lee">
+<p>Lía llegó al observatorio cuando ya había dejado de nevar. La puerta cedió con un quejido seco y el aire de dentro olía a metal frío y a café recalentado. Nadie la esperaba, pero alguien había dejado encendida la lámpara de la mesa central.</p>
+<p>Sobre la mesa había una libreta abierta. La letra era apretada, de quien escribe deprisa para no perder el hilo, y las cifras bajaban por la página en columnas que no cuadraban. Lía pasó el dedo por la última línea y comprobó que la tinta aún no estaba del todo seca.</p>
+<p>Subió la escalera de caracol hasta la cúpula. El telescopio apuntaba a un rincón del cielo que ella no habría elegido, una región vacía entre dos estrellas pobres. Pensó que quizá esa era la idea: mirar donde nadie mira.</p>
+<p class="on">En el visor no había nada que ver, y sin embargo la imagen temblaba. Ajustó el foco con cuidado, medio giro, otro medio, y el temblor se ordenó en un patrón lento, como una respiración. Contó tres pulsos antes de darse cuenta de que estaba conteniendo la suya.</p>
+<p>Bajó a la libreta y comparó. Las columnas por fin tenían sentido: no eran errores, eran intervalos. Alguien había medido el mismo silencio durante semanas, y el silencio no era constante.</p>
+<p>Fuera, el viento empezó a mover la nieve del tejado. Lía cogió el lápiz y escribió debajo de la última cifra una sola palabra, que luego tachó. No quería ser la primera en nombrarlo.</p></div></div>
+<div><div class="card"><h3>Cola, 3 esperando</h3><p class="sm"><b>Siguiente:</b> Apuntes de macroeconomía, tema 2</p><p class="xs t3">Los otros dos no tienen nombre en el ejemplo.</p></div><div class="card" style="margin-top:16px"><h3>Documento</h3><p class="sm t2">1.240 palabras, 6:10 de audio estimado. Párrafo 9 de 26, el resaltado. Voz local.</p><p class="xs t3">Los 6 párrafos de aquí son un fragmento de unas 300 palabras, no el capítulo.</p></div></div></div></div>
+<div class="player"><span style="display:flex;gap:8px"><button type="button" disabled aria-label="Anterior">◀◀</button><button type="button" disabled class="p">❚❚ Pausar</button><button type="button" disabled aria-label="Siguiente">▶▶</button></span><b class="sm">Reproduciendo <span class="tag">maqueta</span></b><span class="seg" aria-label="34 %, párrafo 9 de 26"><i class="a"></i><i class="a"></i><i class="a"></i><i class="a"></i><i class="a"></i><i class="a"></i><i class="a"></i><i class="a"></i><i class="c"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="n sm">≈2:06 de 6:10 · 34 %</span><span class="n sm">1,0×</span></div></section>
+
+<section id="gastos"><header class="cab"><h2>Gastos compartidos</h2><p class="sello"><b>Muestra declarada</b><br>grupo «Piso», 4 personas · gastos del 2 al 9 nov</p></header><div class="cu">
+<div class="muestra"><b>Muestra.</b> No hay ningún grupo guardado. <span class="tag">muestra</span></div>
+<div class="cols"><div class="card"><div class="f h r4"><span>Fecha</span><span>Qué</span><span>Pagó</span><span style="text-align:right">Importe</span><span>Entre</span></div>
+<div class="f r4" style="border-left:3px solid var(--persona-1);padding-left:12px"><span class="n sm">2 nov</span><span>Compra semanal</span><span class="sm"><span class="dot" style="background:var(--persona-1)"></span>Ana</span><span class="n" style="text-align:right">84,20 €</span><span class="sm t2">los cuatro</span></div>
+<div class="f r4" style="border-left:3px solid var(--persona-2);padding-left:12px"><span class="n sm">5 nov</span><span>Luz</span><span class="sm"><span class="dot" style="background:var(--persona-2)"></span>Bruno</span><span class="n" style="text-align:right">61,40 €</span><span class="sm t2">los cuatro</span></div>
+<div class="f r4" style="border-left:3px solid var(--persona-3);padding-left:12px"><span class="n sm">7 nov</span><span>Cena</span><span class="sm"><span class="dot" style="background:var(--persona-3)"></span>Carla</span><span class="n" style="text-align:right">96,00 €</span><span class="sm t2">Carla, Diego</span></div>
+<div class="f r4" style="border-left:3px solid var(--persona-4);padding-left:12px"><span class="n sm">9 nov</span><span>Limpieza</span><span class="sm"><span class="dot" style="background:var(--persona-4)"></span>Diego</span><span class="n" style="text-align:right">40,00 €</span><span class="sm t2">los cuatro</span></div>
+<p class="n sm" style="text-align:right;margin:12px 0 0">Total 281,60 €</p></div>
+<div><div class="card tinte"><h3>Quién paga a quién</h3><p class="big" style="font-size:var(--text-xl)">3 movimientos, no 6</p>
+<div class="f" style="grid-template-columns:1fr auto"><span><span class="dot" style="background:var(--persona-4)"></span>Diego <span class="t3">paga a</span> <span class="dot" style="background:var(--persona-1)"></span>Ana</span><b class="n">37,80 €</b></div>
+<div class="f" style="grid-template-columns:1fr auto"><span><span class="dot" style="background:var(--persona-4)"></span>Diego <span class="t3">paga a</span> <span class="dot" style="background:var(--persona-2)"></span>Bruno</span><b class="n">15,00 €</b></div>
+<div class="f" style="grid-template-columns:1fr auto"><span><span class="dot" style="background:var(--persona-4)"></span>Diego <span class="t3">paga a</span> <span class="dot" style="background:var(--persona-3)"></span>Carla</span><b class="n">1,60 €</b></div>
+<p class="xs t3" style="margin-top:8px">Diego debe 54,40 € en total: un deudor y tres acreedores, el mínimo son tres.</p></div>
+<div class="card" style="margin-top:16px"><h3>Saldo</h3><p class="sm n" style="white-space:normal">Ana +37,80 · Bruno +15,00 · Carla +1,60 · Diego −54,40</p></div></div></div></div></section>
+
+<section id="bandeja"><header class="cab"><h2>Bandeja</h2><p class="sello"><b>Muestra declarada</b><br>5 capturas, 1 en cuarentena</p></header><div class="cu">
+<div class="muestra"><b>Muestra.</b> La bandeja no tiene capturas. El ejemplo no da títulos y no los invento. <span class="tag">muestra</span> <span class="tag">maqueta</span> Los botones están desactivados: no hacen nada.</div>
+<div class="card"><p class="sm t2">5 sin organizar, 1 en cuarentena. Cada una: leer, archivar o descartar.</p>
+<div class="f r5"><span class="xs t3 n">enlace</span><span class="sm"><b>Enlace A</b> <span class="t2">artículo, 4.200 palabras, pendiente de leer</span></span><span class="xs t3">sin organizar</span><span class="acc"><button type="button" disabled class="p">Leer</button><button type="button" disabled>Archivar</button><button type="button" disabled>Descartar</button></span></div>
+<div class="f r5"><span class="xs t3 n">enlace</span><span class="sm"><b>Enlace B</b> <span class="t2">sin tamaño en el ejemplo</span></span><span class="xs t3">sin organizar</span><span class="acc"><button type="button" disabled class="p">Leer</button><button type="button" disabled>Archivar</button><button type="button" disabled>Descartar</button></span></div>
+<div class="f r5"><span class="xs t3 n">enlace</span><span class="sm"><b>Enlace C</b> <span class="t2">sin tamaño en el ejemplo</span></span><span class="xs t3">sin organizar</span><span class="acc"><button type="button" disabled class="p">Leer</button><button type="button" disabled>Archivar</button><button type="button" disabled>Descartar</button></span></div>
+<div class="f r5" style="border-left:3px solid var(--borde-aviso);background:var(--tinte-aviso);padding-left:12px"><span class="xs t3 n">pdf</span><span class="sm"><b>PDF</b> <span class="t2">12 páginas</span></span><span class="xs"><b>En cuarentena:</b> no se pudo extraer el texto</span><span class="acc"><button type="button" disabled>Reintentar</button><button type="button" disabled>Descartar</button></span></div>
+<div class="f r5"><span class="xs t3 n">nota</span><span class="sm"><b>Nota</b> <span class="t2">40 palabras</span></span><span class="xs t3">sin organizar</span><span class="acc"><button type="button" disabled class="p">Leer</button><button type="button" disabled>Archivar</button><button type="button" disabled>Descartar</button></span></div></div>
+<p class="xs t3" style="margin-top:12px">La cuarentena recae en el PDF por elección mía.</p></div></section>
+
+<section id="designer"><header class="cab"><h2>Designer</h2><p class="sello"><b>Muestra declarada, inventada</b><br>el módulo todavía no existe</p></header><div class="cu">
+<div class="muestra"><b>Muestra.</b> El módulo no existe. Nombre, brief y nodos son inventados para poder dibujarlo. <span class="tag">muestra</span></div>
+<div class="cols"><div><h3>Proyecto: Resumen semanal de gastos</h3><div class="lee" style="font:var(--text-base)/1.6 var(--font-sans)"><p>Una pantalla que cada domingo junta los gastos de la semana de todos los módulos y los resume en una línea.</p><p>Debe funcionar sin red y no guardar nada fuera del PC. Los gastos compartidos y la cartera son las dos fuentes.</p><p>El resultado es una página de una sola pantalla, con la cifra de la semana y lo que cambió respecto a la anterior.</p></div></div>
+<div class="card"><h3>Flujo, 6 nodos</h3><div class="flujo"><span class="nodo">1 Leer gastos</span>→<span class="nodo">2 Leer cartera</span>→<span class="nodo">3 Sumar</span>→<span class="nodo">4 Comparar</span>→<span class="nodo">5 Redactar</span>→<span class="nodo">6 Publicar</span></div></div></div></div></section>
+</div></div></body></html>
