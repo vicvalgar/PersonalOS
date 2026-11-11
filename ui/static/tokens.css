@@ -3091,6 +3091,32 @@ main > .card + .card { margin-top: var(--space-6); }
   overflow: hidden;
 }
 
+/* Las tres lecturas del paper, de fuera a dentro. Cada una lleva su nombre y una
+   línea que dice para quién es: sin ella, «Básico» y «Experto» son dos etiquetas
+   que no dicen qué cambia entre una y otra. La raya separa una lectura de la
+   siguiente sin meter una segunda tarjeta dentro de la tarjeta. */
+.papers-niveles {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+  min-width: 0;
+}
+.papers-nivel {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--separator);
+  overflow-wrap: break-word;
+}
+.papers-nivel:first-child { padding-top: 0; border-top: 0; }
+.papers-nivel-para {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+.papers-nivel-texto { margin: 0; }
+
 /* Estrecho: menos alto de carril, menos relleno y una línea menos de abstract,
    para que la tarjeta siga cabiendo entera dentro del carril. Medido a 360×800:
    carril de 420 px y tarjeta de 252,3. */

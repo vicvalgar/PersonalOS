@@ -1556,12 +1556,18 @@ def _datos_papers(
     `notas` es qué papers ya tienen su nota en el vault (T5), con la ruta que la
     tarjeta enseña. Se resuelve por consulta y no en la plantilla: la pantalla no
     sabe de archivos.
+
+    `niveles` es la lista de las tres lecturas con su nombre y su línea de para
+    qué sirve cada una. Va en los datos y no en la plantilla para que la tarjeta
+    y el pedido no puedan discrepar sobre cuáles hay: la lista vive en el
+    servicio, que es quien la guarda.
     """
     consultas = papers.queries()
     return {
         "papers": consultas["tarjetas"](),
         "motivo": consultas["estado"](),
         "notas": consultas["notas"](),
+        "niveles": consultas["niveles"](),
         "refresco": refresco.strip(),
         "resumen": resumen.strip(),
         "nota": nota.strip(),
@@ -1571,15 +1577,18 @@ def _datos_papers(
 def _resultado_resumen(resultado: dict) -> str:
     """El resultado de resumir un paper en una frase, para leerla a la vuelta.
 
-    El comando devuelve el modelo que escribió la síntesis, o el motivo por el
-    que no se pudo. La frase se arma acá y no en la plantilla porque la plantilla
-    no tiene por qué saber qué claves trae el comando. No se repite el texto del
-    resumen: ya está en su tarjeta, y la URL no es sitio para un párrafo.
+    El comando devuelve el nivel, el modelo que escribió esa lectura o el motivo
+    por el que no se pudo. La frase se arma acá y no en la plantilla porque la
+    plantilla no tiene por qué saber qué claves trae el comando. El nivel va
+    delante porque con tres lecturas «escrito por Mistral» no dice cuál se
+    escribió. No se repite el texto del resumen: ya está en su tarjeta, y la URL
+    no es sitio para un párrafo.
     """
     if not resultado.get("ok"):
         return resultado.get("motivo") or "No se pudo resumir el paper"
     modelo = resultado.get("modelo") or "el modelo"
-    return f"escrito por {modelo}"
+    nombre = resultado.get("nivel_nombre") or "resumen"
+    return f"{nombre.lower()} escrito por {modelo}"
 
 
 def _resultado_nota(resultado: dict) -> str:
@@ -1673,10 +1682,12 @@ async def resumir_paper(request: Request):
     en la URL y se lee en la pantalla siguiente; el resumen se lee en su tarjeta,
     que es donde vive.
 
-    El id llega en un campo oculto del formulario y se lee con `_formulario`,
-    como los demás POST de la app: `request.form()` de Starlette pide
-    `python-multipart`, que no está en `requirements.txt`. Un id que no es un
-    número no es un 500: se cuenta a la vuelta, en la misma pantalla.
+    El id y el nivel llegan en campos ocultos del formulario y se leen con
+    `_formulario`, como los demás POST de la app: `request.form()` de Starlette
+    pide `python-multipart`, que no está en `requirements.txt`. Un id que no es
+    un número no es un 500: se cuenta a la vuelta, en la misma pantalla. El nivel
+    viaja tal cual y el comando dice si no existe; vacío es el básico, así que un
+    formulario viejo —el que sólo mandaba el id— sigue funcionando.
     """
     papers = _modulo("papers")
     if papers is None:
@@ -1693,9 +1704,12 @@ async def resumir_paper(request: Request):
             status_code=303,
         )
 
-    # El comando nunca levanta: un rechazo del router o un proveedor caído
-    # vuelven como motivo, y el feed sigue en pie (S5, ADR 003 regla 1).
-    resultado = papers.commands()["resumir"](paper_id)
+    # El comando nunca levanta: un nivel que no existe, un rechazo del router o
+    # un proveedor caído vuelven como motivo, y el feed sigue en pie (S5,
+    # ADR 003 regla 1).
+    resultado = papers.commands()["resumir"](
+        paper_id, nivel=campos.get("nivel", "")
+    )
     return RedirectResponse(
         "/modulo/papers?"
         + urllib.parse.urlencode({"resumen": _resultado_resumen(resultado)}),

@@ -47,38 +47,45 @@
     <h2 class="feed-titulo"><a href="{{ paper.url }}" target="_blank" rel="noopener">{{ paper.titulo }}</a></h2>
     {% if paper.autores %}<p class="feed-autores">{{ paper.autores|join(", ") }}</p>{% endif %}
     {% if paper.abstract %}<p class="feed-abstract">{{ paper.abstract }}</p>{% endif %}
-    {% if paper.resumen %}
-    {#- La síntesis no es el abstract y no puede leerse como si lo fuera: lleva
-        su ceja —con el modelo que la escribió, para que no se confunda con el
-        paper— y se pinta entera, en el tamaño del cuerpo, mientras el abstract
-        va en secundario y recortado a seis líneas. El sistema no tiene una
-        clase para este bloque y este cambio no toca `tokens.css`: la distinción
-        la hacen la ceja y la tipografía, no un contenedor nuevo. -#}
-    <p class="etiqueta">Resumen · {{ paper.resumen_modelo }}</p>
-    <p style="margin: 0">{{ paper.resumen }}</p>
-    {#- S4: la síntesis se integra en el cerebro como una nota más del vault. Es
-        un `<form method="post">` de verdad, como el refresco y el resumen: el id
-        va en un campo oculto —el servidor lee el título y la síntesis de la
+    {#- Las tres lecturas del paper, de fuera a dentro. La tarjeta enseña las
+        que hay y ofrece las que faltan: cada nivel es un `<form method="post">`
+        de verdad, con el id y el nivel en campos ocultos, y la vuelta es un
+        `303`. Sin JavaScript y sin segunda pantalla. El nombre y la línea de
+        para qué sirve cada uno vienen del servicio: la plantilla no inventa
+        etiquetas ni puede discrepar de lo que se guarda. -#}
+    <div class="papers-niveles">
+      {% for nivel in datos.niveles %}
+      {% set lectura = paper.resumenes.get(nivel.clave) %}
+      <section class="papers-nivel">
+        <p class="etiqueta">{{ nivel.nombre }}{% if lectura %} · {{ lectura.modelo }}{% endif %}</p>
+        <p class="papers-nivel-para">{{ nivel.para }}</p>
+        {% if lectura %}
+        <p class="papers-nivel-texto">{{ lectura.texto }}</p>
+        {% else %}
+        <form method="post" action="/modulo/papers/resumir">
+          <input type="hidden" name="paper_id" value="{{ paper.id }}">
+          <input type="hidden" name="nivel" value="{{ nivel.clave }}">
+          <button type="submit" class="btn">Pedir {{ nivel.nombre|lower }}</button>
+        </form>
+        {% endif %}
+      </section>
+      {% endfor %}
+    </div>
+    {#- S4: las lecturas se integran en el cerebro como una nota más del vault,
+        y la nota lleva todas las que existan, cada una con su encabezado. Es un
+        `<form method="post">` de verdad, como el refresco y las lecturas: el id
+        va en un campo oculto —el servidor lee el título y las lecturas de la
         caché— y la vuelta es un `303`. Cuando la nota ya existe, la tarjeta
-        enseña dónde quedó y el botón pasa a actualizarla: regenerar el resumen
+        enseña dónde quedó y el botón pasa a actualizarla: regenerar una lectura
         deja la nota vieja, y sin este segundo uso no habría forma de ponerla al
         día. Sin JavaScript y sin segunda pantalla. -#}
+    {% if paper.resumenes %}
     {% if paper.id in datos.notas %}
     <p class="etiqueta">Guardada en {{ datos.notas[paper.id] }}</p>
     {% endif %}
     <form method="post" action="/modulo/papers/guardar_nota">
       <input type="hidden" name="paper_id" value="{{ paper.id }}">
       <button type="submit" class="btn">{% if paper.id in datos.notas %}Actualizar la nota{% else %}Guardar en el vault{% endif %}</button>
-    </form>
-    {% else %}
-    {#- Sin resumen, la tarjeta ofrece pedirlo. Es un `<form method="post">` de
-        verdad, como el refresco: el id del paper va en un campo oculto —es lo
-        único que el servidor necesita, porque el título y el abstract los lee de
-        la caché— y la vuelta es un `303`. Sin JavaScript y sin segunda pantalla.
-    -#}
-    <form method="post" action="/modulo/papers/resumir">
-      <input type="hidden" name="paper_id" value="{{ paper.id }}">
-      <button type="submit" class="btn">Resumir</button>
     </form>
     {% endif %}
   </article>

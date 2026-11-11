@@ -12,6 +12,12 @@ Lo que este archivo decide:
     puede salir y a quién; acá no se elige proveedor ni se llama a una API. La
     llamada se registra con `conn` porque una salida de datos que no deja rastro
     no se puede auditar después (ADR 002, regla 5).
+  - **Un paper tiene tres lecturas y no una.** `basico` para alguien de fuera,
+    `avanzado` para alguien con base y `experto` para cuando el paper importa de
+    verdad. Son tres pedidos distintos —cada uno con su pregunta— y no un pedido
+    que devuelva tres bloques: eso produce tres paráfrasis del mismo párrafo, que
+    es justo lo que el usuario rechazó. La base guarda una fila por
+    `(paper_id, nivel)` y regenerar un nivel no toca los otros dos.
   - **La nota vive en una carpeta que el módulo posee (T5).** `CARPETA_VAULT`
     es del módulo y no del usuario (regla dura 3): se escribe sólo ahí y sólo en
     archivos que llevan su marca, y el nombre sale del id del paper para que
@@ -82,9 +88,15 @@ NS = {"atom": "http://www.w3.org/2005/Atom"}
 #
 # `UNIQUE (fuente, id_externo)` es la clave natural de un paper, y es lo que
 # hace idempotente el refresco de T2: el mismo paper visto dos veces se
-# actualiza, no se duplica. `UNIQUE (paper_id)` es la misma decisión para el
-# resumen: uno por paper, y `modelo` dice cuál lo escribió. Regenerarlo con otro
-# modelo reemplaza el anterior en vez de dejar dos verdades sobre el mismo paper.
+# actualiza, no se duplica. El resumen sigue la misma idea con dos columnas:
+# `UNIQUE (paper_id, nivel)` deja una fila por lectura, así que regenerar el
+# básico reemplaza el básico y no toca el avanzado ni el experto, que son
+# lecturas distintas y no tres versiones de la misma.
+#
+# Ese índice único no va en esta lista: en una base creada antes de los niveles
+# la columna `nivel` todavía no existe cuando se aplica el DDL, y un índice sobre
+# ella fallaría en el arranque. Lo crea `_asegurar_niveles`, que es la migración
+# en el sitio y corre antes de cada lectura o escritura del resumen.
 TABLAS = [
     """
     CREATE TABLE IF NOT EXISTS papers_paper (
@@ -106,15 +118,100 @@ TABLAS = [
     CREATE TABLE IF NOT EXISTS papers_resumen (
         id       INTEGER PRIMARY KEY AUTOINCREMENT,
         paper_id INTEGER NOT NULL REFERENCES papers_paper (id) ON DELETE CASCADE,
+        nivel    TEXT NOT NULL DEFAULT 'basico', -- básico, avanzado o experto
         texto    TEXT NOT NULL,                  -- la síntesis, no el abstract recortado
         modelo   TEXT NOT NULL,                  -- qué modelo lo escribió
         creado   TEXT NOT NULL                   -- ISO
     );
     """,
-    """
-    CREATE UNIQUE INDEX IF NOT EXISTS papers_resumen_paper ON papers_resumen (paper_id);
-    """,
 ]
+
+
+# Las tres lecturas de un paper, de fuera a dentro. `para` es la línea que la
+# tarjeta enseña bajo el nombre: sin ella, «Básico» y «Experto» son dos etiquetas
+# que no dicen qué cambia entre una y otra, y el usuario tendría que adivinarlo.
+NIVELES = (
+    {
+        "clave": "basico",
+        "nombre": "Básico",
+        "para": "Para alguien de fuera: qué problema ataca, qué propone y por qué importa.",
+    },
+    {
+        "clave": "avanzado",
+        "nombre": "Avanzado",
+        "para": "Para alguien con base: método, datos, resultados y con qué se compara.",
+    },
+    {
+        "clave": "experto",
+        "nombre": "Experto",
+        "para": "Para cuando el paper te apasiona: límites, supuestos y qué no demuestra.",
+    },
+)
+
+# El nivel de una fila escrita antes de que hubiera niveles. La síntesis vieja se
+# escribió con el pedido del básico —«qué problema ataca, qué propone y por qué
+# importa», palabra por palabra—, así que ése es su nivel y no hay que elegir uno
+# al azar ni borrar el texto.
+NIVEL_POR_DEFECTO = "basico"
+
+
+def _nivel(clave: str) -> dict | None:
+    """La definición de un nivel por su clave, o None si no existe."""
+    for nivel in NIVELES:
+        if nivel["clave"] == clave:
+            return nivel
+    return None
+
+
+def normalizar_nivel(nivel) -> str:
+    """La clave de un nivel pedido, en minúsculas y sin espacios.
+
+    No valida: quien pregunta si existe es `_nivel`, y el servicio devuelve el
+    motivo en vez de levantar. Vacío es el nivel por defecto, para que un
+    formulario viejo —el que sólo mandaba el id del paper— siga funcionando.
+    """
+    return str(nivel or "").strip().lower() or NIVEL_POR_DEFECTO
+
+
+def _asegurar_niveles(conn: sqlite3.Connection) -> None:
+    """Lleva una base creada con un solo resumen a la de tres niveles.
+
+    `CREATE TABLE IF NOT EXISTS` no toca una tabla que ya existe, así que la base
+    del usuario —que puede tener ya un resumen guardado— se quedaría sin la
+    columna `nivel` y sin sitio para el segundo y el tercero. Se migra en el
+    sitio, sin herramienta y sin perder nada:
+
+      1. Se añade `nivel` con `basico` por defecto. La fila que ya estaba pasa a
+         ser la lectura básica, que es la que se escribió: el pedido viejo era
+         «qué problema ataca, qué propone y por qué importa», el del básico. No
+         se adivina ni se borra.
+      2. Se cae el índice `papers_resumen_paper`, que permitía un resumen por
+         paper, y se crea `papers_resumen_paper_nivel` sobre `(paper_id, nivel)`.
+         Sin el primero no caben tres lecturas; sin el segundo, regenerar un
+         nivel podría dejar dos filas del mismo.
+
+    Es idempotente y se puede correr dos veces: `ADD COLUMN` sólo si falta y los
+    índices van con `IF EXISTS` / `IF NOT EXISTS`. Se llama al principio de cada
+    operación que lee o escribe el resumen —como `_asegurar_columnas_ohlc` en
+    markets— porque el DDL de los módulos se aplica en el arranque y no puede
+    migrar una tabla que ya existe.
+    """
+    columnas = {
+        fila[1]  # (cid, name, type, notnull, dflt_value, pk)
+        for fila in conn.execute("PRAGMA table_info(papers_resumen)")
+    }
+    if not columnas:
+        return  # la tabla todavía no existe: la crea el DDL, ya con `nivel`
+    if "nivel" not in columnas:
+        conn.execute(
+            "ALTER TABLE papers_resumen "
+            "ADD COLUMN nivel TEXT NOT NULL DEFAULT 'basico'"
+        )
+    conn.execute("DROP INDEX IF EXISTS papers_resumen_paper")
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS papers_resumen_paper_nivel "
+        "ON papers_resumen (paper_id, nivel)"
+    )
 
 
 def sin_red(motivo: str = MOTIVO_VACIO) -> dict:
@@ -286,26 +383,47 @@ def consultar(
 # --- La caché -----------------------------------------------------------------
 
 def leer_feed(conn: sqlite3.Connection) -> list[dict]:
-    """Los papers guardados, el más nuevo primero, cada uno con su resumen.
+    """Los papers guardados, el más nuevo primero, cada uno con sus lecturas.
 
     Vacío es un valor legítimo: significa que todavía no se consultó la fuente,
     no que algo falló. El motivo de ese vacío lo dice `sin_red()`.
 
-    El resumen viaja en la misma consulta (`LEFT JOIN`, y el índice único de
-    `papers_resumen` garantiza como mucho uno por paper) porque la tarjeta
-    enseña una cosa o la otra: cruzar dos listas en la plantilla sería pedirle a
-    Jinja que sepa de ids, y un `LEFT JOIN` no puede devolver dos filas del mismo
-    paper. Sin resumen, las dos columnas llegan en `NULL`.
+    Las lecturas viajan en `resumenes`, un diccionario por nivel, y no en un
+    `LEFT JOIN`: con tres niveles por paper el join devolvería tres filas del
+    mismo paper y la tarjeta saldría tres veces. Se leen las dos tablas y se
+    cruzan acá, en una sola pasada, porque la plantilla no tiene que saber de ids
+    ni de niveles. Un paper sin lecturas lleva el diccionario vacío.
     """
+    _asegurar_niveles(conn)
     filas = conn.execute(
-        "SELECT p.id, p.fuente, p.id_externo, p.titulo, p.abstract, p.autores, "
-        "p.publicado, p.url, p.obtenido_en, r.texto AS resumen, "
-        "r.modelo AS resumen_modelo "
-        "FROM papers_paper p "
-        "LEFT JOIN papers_resumen r ON r.paper_id = p.id "
-        "ORDER BY p.publicado DESC, p.id DESC"
+        "SELECT id, fuente, id_externo, titulo, abstract, autores, publicado, "
+        "url, obtenido_en FROM papers_paper "
+        "ORDER BY publicado DESC, id DESC"
     ).fetchall()
-    return [dict(fila) for fila in filas]
+    lecturas = _resumenes_por_paper(conn)
+    return [
+        {**dict(fila), "resumenes": lecturas.get(fila["id"], {})}
+        for fila in filas
+    ]
+
+
+def _resumenes_por_paper(conn: sqlite3.Connection) -> dict[int, dict[str, dict]]:
+    """Todas las lecturas guardadas, agrupadas por paper y por nivel.
+
+    Una consulta para todo el feed y no una por tarjeta: el feed son decenas de
+    filas y una consulta por paper sería el N+1 que la casa no hace. El nivel
+    desconocido no se filtra acá; quien ordena y elige es `resumenes_de`.
+    """
+    por_paper: dict[int, dict[str, dict]] = {}
+    for fila in conn.execute(
+        "SELECT paper_id, nivel, texto, modelo, creado FROM papers_resumen"
+    ):
+        por_paper.setdefault(fila["paper_id"], {})[fila["nivel"]] = {
+            "texto": fila["texto"],
+            "modelo": fila["modelo"],
+            "creado": fila["creado"],
+        }
+    return por_paper
 
 
 def total(conn: sqlite3.Connection) -> int:
@@ -495,20 +613,45 @@ MAX_TOKENS_RESUMEN = 700
 # no puede dejar la pantalla esperando. Un minuto es de sobra para 700 tokens.
 TIMEOUT_RESUMEN = 60.0
 
-# El pedido pide una síntesis y no un recorte. El abstract ya está en la tarjeta,
-# así que repetirlo o acortarlo no aporta nada: lo que se pide es la lectura que
-# el abstract no da de un vistazo. La regla de ignorancia es la de la casa (regla
-# dura 6): un dato que no está se dice, no se inventa.
-_PREGUNTA_RESUMEN = (
-    "Eres el lector de papers del usuario. Al final van el título y el abstract "
-    "de un paper.\n\n"
-    "Escribe una síntesis propia: qué problema ataca, qué propone y por qué "
-    "importa. El abstract ya está en la tarjeta, así que repetirlo o recortarlo "
-    "no aporta nada: di lo que el abstract no dice de un vistazo.\n\n"
-    "Usa sólo lo que está ahí. Si un dato no aparece, dilo en vez de suponerlo: "
-    "no inventes resultados, cifras ni citas.\n\n"
-    "Responde en español, en prosa, en 120 palabras o menos."
-)
+# Un pedido por nivel y no uno que devuelva los tres. Un solo pedido con tres
+# bloques produce tres paráfrasis del mismo párrafo, que es exactamente lo que el
+# usuario rechazó: lo que cambia entre niveles es qué se pregunta, no cuánto se
+# recorta. Cada pregunta pide una lectura distinta y acota la salida a su tamaño.
+# La regla de ignorancia es la de la casa (regla dura 6): un dato que no está se
+# dice, no se inventa.
+_PREGUNTA_POR_NIVEL = {
+    "basico": (
+        "Eres el lector de papers del usuario. Al final van el título y el abstract "
+        "de un paper.\n\n"
+        "Escribe la lectura básica, para alguien de fuera del campo: qué problema "
+        "ataca, qué propone y por qué importa. Sin jerga: si un término técnico es "
+        "imprescindible, explícalo en la misma frase.\n\n"
+        "Usa sólo lo que está ahí. Si un dato no aparece, dilo en vez de suponerlo: "
+        "no inventes resultados, cifras ni citas.\n\n"
+        "Responde en español, en prosa, en 120 palabras o menos."
+    ),
+    "avanzado": (
+        "Eres el lector de papers del usuario. Al final van el título y el abstract "
+        "de un paper.\n\n"
+        "Escribe la lectura avanzada, para alguien con base en el campo: el método, "
+        "los datos que usa, los resultados que reporta y con qué de lo que había se "
+        "compara. Nombra las técnicas y las métricas tal como aparecen.\n\n"
+        "Usa sólo lo que está ahí. Si un dato no aparece, dilo en vez de suponerlo: "
+        "no inventes resultados, cifras ni citas.\n\n"
+        "Responde en español, en prosa, en 150 palabras o menos."
+    ),
+    "experto": (
+        "Eres el lector de papers del usuario. Al final van el título y el abstract "
+        "de un paper.\n\n"
+        "Escribe la lectura experta, para cuando el paper importa de verdad: sus "
+        "límites, los supuestos que da por buenos, qué no demuestra y por dónde "
+        "seguir leyendo. Distingue lo que el abstract afirma de lo que sólo "
+        "sugiere.\n\n"
+        "Usa sólo lo que está ahí. Si un dato no aparece, dilo en vez de suponerlo: "
+        "no inventes resultados, cifras ni citas.\n\n"
+        "Responde en español, en prosa, en 150 palabras o menos."
+    ),
+}
 
 
 def _router_por_defecto(conn: sqlite3.Connection | None = None):
@@ -577,25 +720,32 @@ def leer_paper(conn: sqlite3.Connection, paper_id: int) -> dict | None:
 
 
 def guardar_resumen(
-    conn: sqlite3.Connection, paper_id: int, *, texto: str, modelo: str
+    conn: sqlite3.Connection,
+    paper_id: int,
+    *,
+    texto: str,
+    modelo: str,
+    nivel: str = NIVEL_POR_DEFECTO,
 ) -> None:
-    """Guarda la síntesis de un paper, una sola por paper.
+    """Guarda la síntesis de un nivel, una sola por `(paper, nivel)`.
 
-    `UNIQUE (paper_id)` es la decisión de T1 y esto la respeta: regenerar
-    reemplaza el texto y el modelo en vez de dejar dos verdades sobre el mismo
-    paper, que obligarían a la tarjeta a elegir cuál enseñar. `creado` se pisa
-    porque es cuándo se escribió **este** resumen, no el primero.
+    `UNIQUE (paper_id, nivel)` es la decisión de los tres niveles: regenerar el
+    básico reemplaza el básico y no toca el avanzado ni el experto, que son
+    lecturas distintas y no tres versiones de la misma. `creado` se pisa porque
+    es cuándo se escribió **esta** lectura, no la primera.
 
     `ON CONFLICT` y no `INSERT OR REPLACE`: el segundo borra la fila y le pone un
     id nuevo, y el id de un resumen no tiene por qué cambiar al regenerarlo.
     """
+    _asegurar_niveles(conn)
     conn.execute(
-        "INSERT INTO papers_resumen (paper_id, texto, modelo, creado) "
-        "VALUES (?, ?, ?, ?) "
-        "ON CONFLICT(paper_id) DO UPDATE SET "
+        "INSERT INTO papers_resumen (paper_id, nivel, texto, modelo, creado) "
+        "VALUES (?, ?, ?, ?, ?) "
+        "ON CONFLICT(paper_id, nivel) DO UPDATE SET "
         "texto=excluded.texto, modelo=excluded.modelo, creado=excluded.creado",
         (
             paper_id,
+            normalizar_nivel(nivel),
             texto,
             modelo,
             datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -603,25 +753,56 @@ def guardar_resumen(
     )
 
 
-def resumen_de(conn: sqlite3.Connection, paper_id: int) -> dict:
-    """El resumen guardado de un paper, o la forma vacía si todavía no tiene.
+def resumenes_de(conn: sqlite3.Connection, paper_id: int) -> dict[str, dict]:
+    """Las lecturas guardadas de un paper, por nivel y en orden de nivel.
 
-    Siempre la misma forma —`texto`, `modelo`, `creado`— para que la plantilla no
-    tenga que preguntar si hay resumen antes de leer el texto: un `texto` vacío
-    es «no hay», y es lo que decide si la tarjeta enseña la síntesis o el botón
-    de pedirla.
+    Sólo los niveles que existen: un nivel sin fila no aparece, y la tarjeta lo
+    ofrece. El orden es el de `NIVELES` —de básico a experto— y no el de las
+    filas, para que la tarjeta y la nota se lean siempre de fuera a dentro.
     """
-    fila = conn.execute(
-        "SELECT texto, modelo, creado FROM papers_resumen WHERE paper_id = ?",
-        (paper_id,),
-    ).fetchone()
-    if fila is None:
-        return {"texto": "", "modelo": "", "creado": ""}
-    return dict(fila)
+    _asegurar_niveles(conn)
+    guardadas = {
+        fila["nivel"]: {
+            "texto": fila["texto"],
+            "modelo": fila["modelo"],
+            "creado": fila["creado"],
+        }
+        for fila in conn.execute(
+            "SELECT nivel, texto, modelo, creado FROM papers_resumen "
+            "WHERE paper_id = ?",
+            (paper_id,),
+        )
+    }
+    return {
+        nivel["clave"]: guardadas[nivel["clave"]]
+        for nivel in NIVELES
+        if nivel["clave"] in guardadas
+    }
 
 
-def resumir(conn: sqlite3.Connection, paper_id: int, *, router=None) -> dict:
-    """La síntesis de un paper guardado, escrita por el router y persistida.
+def resumen_de(
+    conn: sqlite3.Connection, paper_id: int, nivel: str = NIVEL_POR_DEFECTO
+) -> dict:
+    """La lectura guardada de un nivel, o la forma vacía si todavía no tiene.
+
+    Siempre la misma forma —`texto`, `modelo`, `creado`— para que quien la lea no
+    tenga que preguntar si hay resumen antes de leer el texto: un `texto` vacío
+    es «no hay», y es lo que decide si la tarjeta enseña la lectura o el botón de
+    pedirla.
+    """
+    return resumenes_de(conn, paper_id).get(
+        normalizar_nivel(nivel), {"texto": "", "modelo": "", "creado": ""}
+    )
+
+
+def resumir(
+    conn: sqlite3.Connection,
+    paper_id: int,
+    *,
+    nivel: str = NIVEL_POR_DEFECTO,
+    router=None,
+) -> dict:
+    """La lectura de un nivel de un paper, escrita por el router y persistida.
 
     **El pedido se declara `internal`** (ADR 002, regla 1): el título y el
     abstract son texto de trabajo y salen del equipo para que un modelo los
@@ -629,27 +810,43 @@ def resumir(conn: sqlite3.Connection, paper_id: int, *, router=None) -> dict:
     (regla 3), elige proveedor y modelo, y registra la llamada; acá no se llama a
     ninguna API ni se elige a quién.
 
+    **Cada nivel es su propio pedido.** La pregunta sale de
+    `_PREGUNTA_POR_NIVEL`: el básico pide el problema y la propuesta sin jerga, el
+    avanzado el método y los resultados, y el experto los límites y lo que el
+    paper no demuestra. Pedir los tres de una vez devolvería tres paráfrasis del
+    mismo párrafo.
+
     **Acotado por los tres lados**: la entrada (`MAX_ENTRADA`), la salida
     (`MAX_TOKENS_RESUMEN`) y el plazo (`TIMEOUT_RESUMEN`). Un resumen se pide
     desde una tarjeta: no puede costar una llamada sin techo ni dejar la pantalla
     esperando.
 
-    **Nunca levanta.** Un rechazo del router, un proveedor caído, una respuesta
-    vacía o una excepción del transporte vuelven como `motivo` en español, y la
-    ruta sigue respondiendo (S5, ADR 003 regla 1). Sin texto no se escribe nada:
-    la fila de `papers_resumen` sólo existe si hay una síntesis que enseñar.
+    **Nunca levanta.** Un nivel que no existe, un rechazo del router, un
+    proveedor caído, una respuesta vacía o una excepción del transporte vuelven
+    como `motivo` en español, y la ruta sigue respondiendo (S5, ADR 003 regla 1).
+    Sin texto no se escribe nada: la fila de `papers_resumen` sólo existe si hay
+    una lectura que enseñar, y un fallo en un nivel no toca los otros dos.
 
-    Devuelve `{"ok", "paper_id", "texto", "modelo", "motivo"}`. `modelo` es el
-    que contestó de verdad, y la tarjeta lo dice para que un resumen no se lea
-    como si lo hubiera escrito el paper.
+    Devuelve `{"ok", "paper_id", "nivel", "nivel_nombre", "texto", "modelo",
+    "motivo"}`. `modelo` es el que contestó de verdad, y la tarjeta lo dice para
+    que una lectura no se lea como si la hubiera escrito el paper.
     """
+    clave = normalizar_nivel(nivel)
+    definido = _nivel(clave)
     salida = {
         "ok": False,
         "paper_id": paper_id,
+        "nivel": clave,
+        "nivel_nombre": definido["nombre"] if definido else "",
         "texto": "",
         "modelo": "",
         "motivo": "",
     }
+    if definido is None:
+        return {
+            **salida,
+            "motivo": f"No existe el nivel «{clave}»: usá básico, avanzado o experto",
+        }
 
     paper = leer_paper(conn, paper_id)
     if paper is None:
@@ -666,7 +863,7 @@ def resumir(conn: sqlite3.Connection, paper_id: int, *, router=None) -> dict:
             router = _router_por_defecto(conn)
         resultado = router.enviar(
             Peticion(
-                pregunta=_PREGUNTA_RESUMEN,
+                pregunta=_PREGUNTA_POR_NIVEL[clave],
                 clasificacion=CLASIFICACION_RESUMEN,
                 contexto=_contexto_resumen(paper),
                 modelo=MODELO_RESUMEN,
@@ -675,11 +872,19 @@ def resumir(conn: sqlite3.Connection, paper_id: int, *, router=None) -> dict:
             )
         )
     except Exception as exc:  # noqa: BLE001 - nunca lanza: se devuelve el motivo
-        return {**salida, "motivo": f"No se pudo resumir: {type(exc).__name__}: {exc}"}
+        return {
+            **salida,
+            "motivo": f"No se pudo resumir el nivel {definido['nombre'].lower()}: "
+            f"{type(exc).__name__}: {exc}",
+        }
 
     if not getattr(resultado, "ok", False):
         motivo = str(getattr(resultado, "error", "") or "").strip()
-        return {**salida, "motivo": f"No se pudo resumir: {motivo or 'sin motivo'}"}
+        return {
+            **salida,
+            "motivo": f"No se pudo resumir el nivel {definido['nombre'].lower()}: "
+            f"{motivo or 'sin motivo'}",
+        }
 
     texto = str(getattr(resultado, "respuesta", "") or "").strip()
     if not texto:
@@ -697,14 +902,17 @@ def resumir(conn: sqlite3.Connection, paper_id: int, *, router=None) -> dict:
         )
         return {
             **salida,
-            "motivo": f"No se pudo resumir: el proveedor devolvió una respuesta vacía{aviso}",
+            "motivo": "No se pudo resumir el nivel "
+            f"{definido['nombre'].lower()}: el proveedor devolvió una respuesta vacía{aviso}",
         }
 
     modelo = str(getattr(resultado, "modelo", "") or "").strip() or MODELO_RESUMEN
-    guardar_resumen(conn, paper_id, texto=texto, modelo=modelo)
+    guardar_resumen(conn, paper_id, texto=texto, modelo=modelo, nivel=clave)
     return {
         "ok": True,
         "paper_id": paper_id,
+        "nivel": clave,
+        "nivel_nombre": definido["nombre"],
         "texto": texto,
         "modelo": modelo,
         "motivo": "",
@@ -808,8 +1016,8 @@ def _es_del_modulo(ruta: Path) -> bool:
     return f"tipo: {TIPO_NOTA}" in cabecera and f"fuente: {FUENTE_NOTA}" in cabecera
 
 
-def nota_markdown(paper: dict, resumen: dict, cuando: date | None = None) -> str:
-    """La nota de un paper: su frontmatter y su síntesis, listos para Obsidian.
+def nota_markdown(paper: dict, resumenes: dict, cuando: date | None = None) -> str:
+    """La nota de un paper: su frontmatter y sus lecturas, listas para Obsidian.
 
     El frontmatter es el de la casa —`tipo`, `clasificacion`, `fuente`, `fecha`,
     como la nota de Captura y el brief del Designer— y no un segundo convenio:
@@ -817,13 +1025,33 @@ def nota_markdown(paper: dict, resumen: dict, cuando: date | None = None) -> str
     del paper van ahí también, porque son lo que se filtra desde una consulta, y
     se repiten en el cuerpo porque es lo que se lee.
 
-    El modelo que escribió la síntesis va en el frontmatter y en la ceja del
-    cuerpo: un resumen no puede leerse como si lo hubiera escrito el paper.
+    **Con tres niveles la nota no elige uno.** Escribe los que existen, cada uno
+    con su encabezado, y el frontmatter dice cuáles son (`niveles`) y qué modelos
+    los escribieron (`modelo`): elegir uno en silencio sería perder los otros dos
+    en el único sitio donde se leen juntos. Los modelos van también en el
+    frontmatter para que una lectura no se lea como si la hubiera escrito el
+    paper.
     """
     cuando = cuando or date.today()
     autores = autores_de(paper)
     publicado = _fecha(paper.get("publicado"))
-    modelo = str(resumen.get("modelo") or "").strip()
+
+    presentes = [
+        nivel
+        for nivel in NIVELES
+        if str((resumenes.get(nivel["clave"]) or {}).get("texto") or "").strip()
+    ]
+    modelos: list[str] = []
+    for nivel in presentes:
+        modelo = str((resumenes.get(nivel["clave"]) or {}).get("modelo") or "").strip()
+        if modelo and modelo not in modelos:
+            modelos.append(modelo)
+
+    cuerpo = "\n\n".join(
+        f"## {nivel['nombre']}\n\n"
+        f"{str(resumenes[nivel['clave']]['texto']).strip()}"
+        for nivel in presentes
+    )
 
     return (
         "---\n"
@@ -833,7 +1061,8 @@ def nota_markdown(paper: dict, resumen: dict, cuando: date | None = None) -> str
         f"paper: {paper.get('id_externo') or ''}\n"
         f"publicado: {publicado}\n"
         f"url: {paper.get('url') or ''}\n"
-        f"modelo: {modelo}\n"
+        f"niveles: [{', '.join(nivel['clave'] for nivel in presentes)}]\n"
+        f"modelo: {', '.join(modelos)}\n"
         f"fecha: {cuando.isoformat()}\n"
         "---\n\n"
         f"# {paper.get('titulo') or ''}\n\n"
@@ -842,8 +1071,7 @@ def nota_markdown(paper: dict, resumen: dict, cuando: date | None = None) -> str
         f"- **Autores:** {', '.join(autores) if autores else 'sin datos'}\n"
         f"- **Publicado:** {publicado or 'sin datos'}\n"
         f"- **Fuente:** {paper.get('url') or 'sin datos'}\n\n"
-        "## Resumen\n\n"
-        f"{str(resumen.get('texto') or '').strip()}\n"
+        f"{cuerpo}\n"
     )
 
 
@@ -883,8 +1111,8 @@ def guardar_nota(
     if paper is None:
         return {**salida, "motivo": f"No hay ningún paper guardado con el id {paper_id}"}
 
-    resumen = resumen_de(conn, paper_id)
-    if not resumen["texto"].strip():
+    resumenes = resumenes_de(conn, paper_id)
+    if not resumenes:
         return {
             **salida,
             "motivo": "Ese paper todavía no tiene resumen: no hay nada que guardar",
@@ -906,7 +1134,7 @@ def guardar_nota(
     try:
         carpeta.mkdir(parents=True, exist_ok=True)
         destino.write_text(
-            nota_markdown(paper, resumen, cuando), encoding="utf-8", newline="\n"
+            nota_markdown(paper, resumenes, cuando), encoding="utf-8", newline="\n"
         )
     except OSError as exc:  # noqa: BLE001 - un disco lleno es un motivo, no un 500
         return {**salida, "motivo": f"No se pudo escribir la nota: {exc}"}
