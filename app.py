@@ -1494,30 +1494,40 @@ def audio_lector(documento: str = "", parrafo: str = ""):
 
 # --- Papers -------------------------------------------------------------------
 #
-# T1 dejó el contrato y el esqueleto; T3 trae el feed y T4 el resumen. La
-# pantalla lee las queries del módulo —las tarjetas, que ya traen su resumen, y
-# el estado— y no calcula nada: el orden, el recorte de la fecha, los autores y
-# qué paper tiene síntesis ya vienen resueltos. Los dos botones son POST de
-# verdad, sin JavaScript, y redirigen para que un refresco del navegador no
-# vuelva a pedirle la lista a arXiv ni a mandar el abstract al proveedor. La
-# ruta trata el módulo ausente igual que las demás (ADR 003, regla 1): si falta,
-# el dashboard sigue.
+# T1 dejó el contrato y el esqueleto; T3 trae el feed, T4 el resumen y T5 la
+# nota. La pantalla lee las queries del módulo —las tarjetas, que ya traen su
+# resumen, el estado y qué papers tienen ya su nota— y no calcula nada: el orden,
+# el recorte de la fecha, los autores y qué paper tiene síntesis ya vienen
+# resueltos. Los tres botones son POST de verdad, sin JavaScript, y redirigen
+# para que un refresco del navegador no vuelva a pedirle la lista a arXiv, a
+# mandar el abstract al proveedor ni a escribir la nota otra vez. La ruta trata
+# el módulo ausente igual que las demás (ADR 003, regla 1): si falta, el
+# dashboard sigue.
 
 
-def _datos_papers(papers, refresco: str = "", resumen: str = "") -> dict:
+def _datos_papers(
+    papers, refresco: str = "", resumen: str = "", nota: str = ""
+) -> dict:
     """Lo que pinta la pantalla: las tarjetas, el estado y el último resultado.
 
-    `refresco` y `resumen` llegan de la URL y no de la base: el resultado de cada
-    POST no se guarda en ninguna parte, igual que el `?informe=` del Análisis,
-    así que dos pestañas no se pisan. Un fallo de red o un rechazo del router se
-    leen en la pantalla siguiente en vez de perderse (S5).
+    `refresco`, `resumen` y `nota` llegan de la URL y no de la base: el resultado
+    de cada POST no se guarda en ninguna parte, igual que el `?informe=` del
+    Análisis, así que dos pestañas no se pisan. Un fallo de red, un rechazo del
+    router o un vault que no está se leen en la pantalla siguiente en vez de
+    perderse (S5).
+
+    `notas` es qué papers ya tienen su nota en el vault (T5), con la ruta que la
+    tarjeta enseña. Se resuelve por consulta y no en la plantilla: la pantalla no
+    sabe de archivos.
     """
     consultas = papers.queries()
     return {
         "papers": consultas["tarjetas"](),
         "motivo": consultas["estado"](),
+        "notas": consultas["notas"](),
         "refresco": refresco.strip(),
         "resumen": resumen.strip(),
+        "nota": nota.strip(),
     }
 
 
@@ -1533,6 +1543,19 @@ def _resultado_resumen(resultado: dict) -> str:
         return resultado.get("motivo") or "No se pudo resumir el paper"
     modelo = resultado.get("modelo") or "el modelo"
     return f"escrito por {modelo}"
+
+
+def _resultado_nota(resultado: dict) -> str:
+    """El resultado de guardar la nota en una frase, para leerla a la vuelta.
+
+    El comando devuelve la ruta de la nota dentro del vault, o el motivo por el
+    que no se pudo. Se enseña la ruta relativa —`Papers/<id>.md`— y no la del
+    equipo: lo que el usuario necesita es encontrarla en Obsidian, y una ruta
+    absoluta en la URL no le dice nada a nadie más.
+    """
+    if not resultado.get("ok"):
+        return resultado.get("motivo") or "No se pudo guardar la nota"
+    return f"guardada en {resultado.get('relativa') or 'el vault'}"
 
 
 def _resumen_refresco(resultado: dict) -> str:
@@ -1553,11 +1576,14 @@ def _resumen_refresco(resultado: dict) -> str:
 
 
 @app.get("/modulo/papers", response_class=HTMLResponse)
-def vista_papers(request: Request, refresco: str = "", resumen: str = ""):
+def vista_papers(
+    request: Request, refresco: str = "", resumen: str = "", nota: str = ""
+):
     """El feed de papers, de uno en uno (S2).
 
-    `?refresco=` y `?resumen=` son el resultado del último POST de cada botón: la
-    pantalla los enseña y no los guarda, así que abrir dos pestañas no se pisa.
+    `?refresco=`, `?resumen=` y `?nota=` son el resultado del último POST de cada
+    botón: la pantalla los enseña y no los guarda, así que abrir dos pestañas no
+    se pisa.
     """
     papers = _modulo("papers")
     if papers is None:
@@ -1571,7 +1597,7 @@ def vista_papers(request: Request, refresco: str = "", resumen: str = ""):
         _contexto(
             request,
             activo="papers",
-            datos=_datos_papers(papers, refresco, resumen),
+            datos=_datos_papers(papers, refresco, resumen, nota),
         ),
     )
 
@@ -1636,6 +1662,44 @@ async def resumir_paper(request: Request):
     return RedirectResponse(
         "/modulo/papers?"
         + urllib.parse.urlencode({"resumen": _resultado_resumen(resultado)}),
+        status_code=303,
+    )
+
+
+@app.post("/modulo/papers/guardar_nota")
+async def guardar_nota_paper(request: Request):
+    """Guarda la síntesis de un paper como nota en el vault, y vuelve con 303.
+
+    Redirige como el refresco y el resumen, y por el mismo motivo: un refresco
+    del navegador sobre el POST volvería a escribir la nota. El resultado —dónde
+    quedó o por qué no se pudo— viaja en la URL y se lee en la pantalla
+    siguiente. La nota se escribe en la carpeta que el módulo posee, nunca en las
+    del usuario (regla dura 3).
+
+    El id llega en un campo oculto del formulario y se lee con `_formulario`,
+    como los demás POST de la app. Sin vault configurado, con el vault ausente o
+    con un disco que no deja escribir el comando devuelve el motivo: no es un
+    500 (S5, ADR 003 regla 1).
+    """
+    papers = _modulo("papers")
+    if papers is None:
+        # Sin módulo no hay nada que guardar: la vuelta cae en el estado vacío
+        # del shell, igual que el GET (ADR 003, regla 1).
+        return RedirectResponse("/modulo/papers", status_code=303)
+
+    campos = _formulario(await request.body())
+    try:
+        paper_id = _entero(campos.get("paper_id", ""), "paper")
+    except lectura.ErrorLector as error:
+        return RedirectResponse(
+            "/modulo/papers?" + urllib.parse.urlencode({"nota": str(error)}),
+            status_code=303,
+        )
+
+    resultado = papers.commands()["guardar_nota"](paper_id)
+    return RedirectResponse(
+        "/modulo/papers?"
+        + urllib.parse.urlencode({"nota": _resultado_nota(resultado)}),
         status_code=303,
     )
 

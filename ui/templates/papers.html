@@ -27,7 +27,8 @@
 <p class="meta papers-estado">
   {% if datos.papers %}{{ datos.motivo }}{% endif %}{% if datos.refresco %}
   {% if datos.papers %}·{% endif %} último refresco: {{ datos.refresco }}{% endif %}{% if datos.resumen %}
-  {% if datos.papers or datos.refresco %}·{% endif %} último resumen: {{ datos.resumen }}{% endif %}
+  {% if datos.papers or datos.refresco %}·{% endif %} último resumen: {{ datos.resumen }}{% endif %}{% if datos.nota %}
+  {% if datos.papers or datos.refresco or datos.resumen %}·{% endif %} última nota: {{ datos.nota }}{% endif %}
 </p>
 
 {% if datos.papers %}
@@ -55,6 +56,20 @@
         la hacen la ceja y la tipografía, no un contenedor nuevo. -#}
     <p class="etiqueta">Resumen · {{ paper.resumen_modelo }}</p>
     <p style="margin: 0">{{ paper.resumen }}</p>
+    {#- S4: la síntesis se integra en el cerebro como una nota más del vault. Es
+        un `<form method="post">` de verdad, como el refresco y el resumen: el id
+        va en un campo oculto —el servidor lee el título y la síntesis de la
+        caché— y la vuelta es un `303`. Cuando la nota ya existe, la tarjeta
+        enseña dónde quedó y el botón pasa a actualizarla: regenerar el resumen
+        deja la nota vieja, y sin este segundo uso no habría forma de ponerla al
+        día. Sin JavaScript y sin segunda pantalla. -#}
+    {% if paper.id in datos.notas %}
+    <p class="etiqueta">Guardada en {{ datos.notas[paper.id] }}</p>
+    {% endif %}
+    <form method="post" action="/modulo/papers/guardar_nota">
+      <input type="hidden" name="paper_id" value="{{ paper.id }}">
+      <button type="submit" class="btn">{% if paper.id in datos.notas %}Actualizar la nota{% else %}Guardar en el vault{% endif %}</button>
+    </form>
     {% else %}
     {#- Sin resumen, la tarjeta ofrece pedirlo. Es un `<form method="post">` de
         verdad, como el refresco: el id del paper va en un campo oculto —es lo

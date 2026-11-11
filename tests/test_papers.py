@@ -14,13 +14,18 @@ Lo que se fija acá son las reglas del ADR 003 y de las specs:
   - **El resumen es una síntesis guardada** (S3): una fila por paper, regenerar
     reemplaza, y la llamada deja su fila en `router_tool_call_log` con la
     clasificación `internal` del módulo (ADR 002, regla 5).
+  - **La nota vive en la carpeta del módulo** (S4): el resumen se guarda como
+    una nota más del vault, dentro de `Papers/`, con el nombre derivado del id
+    del paper, y nada más del vault se toca (regla dura 3).
 
 Ningún test toca la red ni un LLM: la fuente se prueba con el transporte
 inyectado, el resumen con un router doble o con el router de verdad y un
 transporte de mentira, y el único refresco que se prueba desde la pantalla es el
 que falla.
 La base es de mentira: `VICTORIA_DATA_DIR` apunta a un directorio temporal antes
-de importar `app`, así que `data/victoria.db` no se toca nunca.
+de importar `app`, así que `data/victoria.db` no se toca nunca. El vault también:
+la nota (T5) se prueba contra un directorio temporal, nunca contra el vault del
+usuario.
 """
 
 import json
@@ -741,3 +746,276 @@ def test_la_pantalla_no_lleva_script(cliente):
 
     assert "<script" not in respuesta.text.lower()
 
+
+
+# --- La nota en el vault (T5) ------------------------------------------------
+#
+# Ningún test de esta sección escribe en el vault de verdad: el vault es un
+# directorio temporal, igual que la base. El módulo recibe sus vaults por el
+# constructor —como Captura y el Designer—, así que el test sustituye la lista de
+# módulos del shell en vez de tocar `vaults.yaml`.
+
+
+class _Vault:
+    """Un vault con la forma que el módulo lee: nombre, ruta y si está presente."""
+
+    def __init__(self, ruta, nombre: str = "general") -> None:
+        self.nombre = nombre
+        self.ruta = ruta
+        self.presente = ruta.is_dir()
+
+
+@pytest.fixture
+def vault(tmp_path):
+    """La raíz de un vault temporal vacío, no la carpeta del módulo."""
+    raiz = tmp_path / "vault"
+    raiz.mkdir()
+    return raiz
+
+
+def _shell_con_vault(monkeypatch, vaults) -> None:
+    """Sustituye el módulo papers del shell por uno con estos vaults.
+
+    Se reemplaza la lista de módulos —como en el test de borrado— porque es el
+    registro quien le pasa los vaults al constructor: así el test recorre el
+    mismo camino que la app sin tocar `vaults.yaml` ni el vault del usuario.
+    """
+    monkeypatch.setattr(
+        shell,
+        "modulos",
+        [
+            Papers(shell.conexion, vaults) if m.nombre == "papers" else m
+            for m in shell.modulos
+        ],
+    )
+
+
+def _guardar_nota(cliente, paper_id: int):
+    """El POST del botón «Guardar en el vault», sin seguir el redirect."""
+    return cliente.post(
+        "/modulo/papers/guardar_nota",
+        data={"paper_id": paper_id},
+        follow_redirects=False,
+    )
+
+
+def _resumir_el_primero(cliente, monkeypatch, texto: str) -> dict:
+    """Resume el paper más nuevo con un router doble y devuelve su fila."""
+    monkeypatch.setattr(
+        service,
+        "_router_por_defecto",
+        lambda conn=None: RouterFalso([sintesis(texto)]),
+    )
+    primero = _papers_guardados()[0]
+    _resumir(cliente, primero["id"])
+    return primero
+
+
+def test_guardar_la_nota_escribe_una_nota_en_la_carpeta_del_modulo(
+    cliente, monkeypatch, vault
+):
+    """S4: la síntesis queda como una nota más del vault, en la carpeta del módulo.
+
+    La nota lleva lo que la hace útil dentro de Obsidian —el título, la URL, la
+    síntesis y el modelo que la escribió— y vive en `Papers/`, que es del módulo
+    y no del usuario (regla dura 3). La vuelta es un `303` y la tarjeta pasa a
+    decir dónde quedó: el resultado se lee en la pantalla siguiente.
+    """
+    _sembrar_cache()
+    _shell_con_vault(monkeypatch, (_Vault(vault),))
+    texto = "El paper propone un feed de un paper por vez y mide su efecto."
+    primero = _resumir_el_primero(cliente, monkeypatch, texto)
+
+    respuesta = _guardar_nota(cliente, primero["id"])
+
+    assert respuesta.status_code == 303
+    carpeta = vault / service.CARPETA_VAULT
+    notas = sorted(carpeta.glob("*.md"))
+    assert len(notas) == 1, "una síntesis, una nota"
+    nota = notas[0]
+    assert nota.parent == carpeta, "la nota vive en la carpeta del módulo"
+    contenido = nota.read_text(encoding="utf-8")
+    assert primero["titulo"] in contenido
+    assert primero["url"] in contenido
+    assert texto in contenido
+    assert "mistral-large-latest" in contenido, "dice quién escribió la síntesis"
+
+    pantalla = cliente.get(respuesta.headers["location"])
+    assert pantalla.status_code == 200
+    assert f"{service.CARPETA_VAULT}/{nota.name}" in pantalla.text, (
+        "la tarjeta dice dónde quedó la nota"
+    )
+
+
+def test_guardar_dos_veces_deja_una_nota_con_el_ultimo_resumen(
+    cliente, monkeypatch, vault
+):
+    """El nombre sale del id: guardar dos veces actualiza la misma nota.
+
+    Regenerar el resumen y volver a guardar tiene que dejar la nota al día y no
+    una segunda: dos archivos del mismo paper serían dos verdades en el vault.
+    """
+    _sembrar_cache()
+    _shell_con_vault(monkeypatch, (_Vault(vault),))
+    router = RouterFalso(
+        [
+            sintesis("La primera lectura del paper."),
+            sintesis("La segunda lectura, corregida."),
+        ]
+    )
+    monkeypatch.setattr(service, "_router_por_defecto", lambda conn=None: router)
+    primero = _papers_guardados()[0]
+
+    _resumir(cliente, primero["id"])
+    _guardar_nota(cliente, primero["id"])
+    _resumir(cliente, primero["id"])
+    respuesta = _guardar_nota(cliente, primero["id"])
+
+    assert respuesta.status_code == 303
+    notas = sorted((vault / service.CARPETA_VAULT).glob("*.md"))
+    assert len(notas) == 1, "guardar dos veces deja una nota, no dos"
+    contenido = notas[0].read_text(encoding="utf-8")
+    assert "La segunda lectura, corregida." in contenido
+    assert "La primera lectura del paper." not in contenido, "la vieja se fue"
+
+
+def test_un_titulo_con_barras_y_comillas_no_escapa_de_la_carpeta(
+    cliente, monkeypatch, vault
+):
+    """El nombre de la nota sale del id, no del título.
+
+    Un título lo escribe arXiv y puede traer barras, dos puntos o comillas: si el
+    nombre saliera de ahí, `../../evil` escribiría fuera del vault. El id es único
+    y ya viene normalizado, así que el nombre es el mismo siempre y el título sólo
+    se lee dentro del archivo.
+    """
+    hostil = '../../evil: "nota" / de otro'
+    with shell.conexion() as conn:
+        service.guardar(
+            conn,
+            [
+                {
+                    "fuente": "arxiv",
+                    "id_externo": "arXiv:2404.00001",
+                    "titulo": hostil,
+                    "abstract": "Un abstract cualquiera.",
+                    "autores": json.dumps(["Ada Lovelace"]),
+                    "publicado": "2024-04-01T00:00:00Z",
+                    "url": "http://arxiv.org/abs/2404.00001",
+                }
+            ],
+        )
+    _shell_con_vault(monkeypatch, (_Vault(vault),))
+    monkeypatch.setattr(
+        service,
+        "_router_por_defecto",
+        lambda conn=None: RouterFalso([sintesis("Una síntesis.")]),
+    )
+    paper = next(p for p in _papers_guardados() if p["id_externo"] == "arXiv:2404.00001")
+    _resumir(cliente, paper["id"])
+
+    respuesta = _guardar_nota(cliente, paper["id"])
+
+    assert respuesta.status_code == 303
+    carpeta = vault / service.CARPETA_VAULT
+    notas = sorted(carpeta.glob("*.md"))
+    assert len(notas) == 1
+    nombre = notas[0].name
+    assert nombre == "arXiv-2404.00001.md", "el nombre sale del id, saneado"
+    for prohibido in ("/", "\\", ":", '"'):
+        assert prohibido not in nombre
+    assert sorted(p.name for p in vault.iterdir()) == [service.CARPETA_VAULT], (
+        "nada fuera de la carpeta del módulo"
+    )
+    assert hostil in notas[0].read_text(encoding="utf-8"), (
+        "el título se lee dentro del archivo, no en el nombre"
+    )
+
+
+def test_sin_vault_la_nota_devuelve_el_motivo_y_no_escribe(
+    cliente, monkeypatch, tmp_path
+):
+    """S5: sin vault configurado no hay 500, no hay nota y sí un motivo.
+
+    El comando devuelve el motivo y la ruta sigue respondiendo: el botón se puede
+    pulsar en un equipo sin vault y lo que se lee es por qué no se guardó, no un
+    traceback. Y no se escribe nada en ninguna parte.
+    """
+    _sembrar_cache()
+    _shell_con_vault(monkeypatch, ())
+    primero = _resumir_el_primero(
+        cliente, monkeypatch, "Una síntesis que no llegará al vault."
+    )
+
+    resultado = shell._modulo("papers").commands()["guardar_nota"](primero["id"])
+
+    assert resultado["ok"] is False
+    assert "vaults" in resultado["motivo"]
+    assert resultado["ruta"] is None
+
+    respuesta = _guardar_nota(cliente, primero["id"])
+    assert respuesta.status_code == 303, "sin vault no es un 500"
+    pantalla = cliente.get(respuesta.headers["location"])
+    assert pantalla.status_code == 200
+    assert "no hay vaults configurados" in pantalla.text
+    assert list(tmp_path.rglob("*.md")) == [], "sin vault no se escribe nada"
+
+
+def test_nada_se_escribe_fuera_de_la_carpeta_del_modulo(cliente, monkeypatch, vault):
+    """Regla dura 3: el vault del usuario no se toca.
+
+    La nota va a `Papers/` y a ningún otro sitio: la nota que el usuario tiene en
+    la raíz del vault sigue igual, y lo único nuevo es la carpeta del módulo con
+    su archivo dentro.
+    """
+    del_usuario = vault / "Libros.md"
+    del_usuario.write_text("# Mis libros\n\n- Dune\n", encoding="utf-8")
+    antes = sorted(p.relative_to(vault).as_posix() for p in vault.rglob("*"))
+    _sembrar_cache()
+    _shell_con_vault(monkeypatch, (_Vault(vault),))
+    primero = _resumir_el_primero(cliente, monkeypatch, "Una síntesis que sí llega.")
+
+    respuesta = _guardar_nota(cliente, primero["id"])
+
+    assert respuesta.status_code == 303
+    despues = sorted(p.relative_to(vault).as_posix() for p in vault.rglob("*"))
+    nuevos = [ruta for ruta in despues if ruta not in antes]
+    assert nuevos == [
+        service.CARPETA_VAULT,
+        f"{service.CARPETA_VAULT}/{service.nombre_nota(primero['id_externo'])}",
+    ], "el único archivo nuevo es el de la carpeta del módulo"
+    assert del_usuario.read_text(encoding="utf-8") == "# Mis libros\n\n- Dune\n"
+  
+
+
+def test_el_registro_le_pasa_los_vaults_al_modulo():
+    """El cableado de producción, que ningún test de arriba veía.
+
+    Los tests construyen `Papers` con los vaults a mano, así que un registro que
+    se los olvide pasa la suite entera y falla sólo en la app de verdad: el botón
+    de guardar contestaría «no hay vaults configurados» para siempre. Se comprueba
+    sobre el registro, que es el único sitio donde se cablea.
+    """
+    import modules.registry as registry
+    from pathlib import Path
+
+    from core.config import Vault
+
+    general = Vault(
+        nombre="general",
+        ruta=Path("/tmp/vault-de-prueba"),
+        clasificacion="private",
+        perfil="general",
+        bandeja="Bandeja",
+        incluir=(),
+        excluir=(),
+    )
+
+    class Config:
+        vaults = (general,)
+
+    papers = next(m for m in registry.construir(lambda: None, Config()) if m.nombre == "papers")
+    assert papers._vault() is general, (
+        "el registro no le pasa los vaults a papers: en producción el módulo se "
+        "queda sin vault y no puede guardar notas"
+    )
