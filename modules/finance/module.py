@@ -11,6 +11,7 @@ probar.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from typing import Callable
 
 from core.module import ModuloBase
@@ -59,3 +60,29 @@ class Finance(ModuloBase):
             return telegram.manejar_debe(self._conn_provider(), texto, update_id=update_id)
 
         return {"gasto": gasto, "debe": debe}
+
+    def comandos_telegram(self):
+        """Los comandos que Finance le declara al bot compartido.
+
+        El bucle del bot vive en `core/telegram.py` y no conoce a Finance: pide
+        los comandos a los módulos activos y los junta. Si esta línea de
+        `registry.py` se comenta, `/gasto` y `/debe` desaparecen con el módulo y
+        el bot sigue arrancando (ADR 003, regla 1).
+        """
+        return telegram.comandos(self._conexion)
+
+    @contextmanager
+    def _conexion(self):
+        """Una conexión de verdad, venga directa o por gestor de contexto.
+
+        El shell le pasa el gestor `conexion()` —abre y cierra— y los tests le
+        pasan `lambda: conn` —una conexión ya abierta—. Los comandos de Telegram
+        necesitan la conexión, no el gestor: se aceptan las dos formas y se
+        cierra sólo lo que abrimos nosotros.
+        """
+        dado = self._conn_provider()
+        if hasattr(dado, "__enter__"):
+            with dado as conn:
+                yield conn
+        else:
+            yield dado

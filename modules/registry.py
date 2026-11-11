@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Callable
 
 from core.module import Modulo, validar
+from core.telegram import Registro, registro_de
 
 from .capture.module import Captura
 from .designer.module import Designer
@@ -58,3 +59,16 @@ def tablas_de(modulos: list[Modulo]) -> list[str]:
     for modulo in modulos:
         salida.extend(modulo.tablas)
     return salida
+
+
+def comandos_telegram(modulos: list[Modulo]) -> Registro:
+    """Los comandos de Telegram que declaran los módulos activos.
+
+    Es el mismo reparto que el de la barra lateral: el bot recorre el registro y
+    no conoce a nadie por su nombre. Un módulo comentado en `construir` se lleva
+    sus comandos y el bot sigue arrancando (ADR 003, regla 1).
+
+    Un módulo que no declara `comandos_telegram` no aporta ninguno, y eso no es
+    un error: es el caso de los que sólo tienen pantalla.
+    """
+    return registro_de(modulos)
