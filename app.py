@@ -1645,10 +1645,15 @@ def _datos_consejo() -> dict:
 
     `redes` lo deriva el módulo con la regla del análisis: la pantalla no decide
     qué clase pide lectura de redes, sólo la muestra.
+
+    `posiciones` es la lista de «lo que tengo» (S2) y `hoy` el aviso de la
+    corrida del día (S4). Los dos se derivan acá porque los dos necesitan la
+    fecha o la cartera de hoy, y la plantilla no sabe de ninguna de las dos.
     """
     datos = {
         "modo": "consejo", "corrida": None, "redes": {}, "error": "",
         "composicion": [], "bloques": [], "sin_analizar": [],
+        "posiciones": [], "hoy": {"es_de_hoy": False, "hora": ""},
     }
     modulo = _modulo_trading()
     if modulo is None:
@@ -1663,7 +1668,52 @@ def _datos_consejo() -> dict:
         datos["bloques"], datos["sin_analizar"] = _agrupar_consejo(
             corrida.get("posiciones") or []
         )
+        datos["posiciones"] = _posiciones_en_cartera(
+            corrida.get("posiciones") or [], leido.get("en_cartera")
+        )
+        datos["hoy"] = _corrida_de_hoy(corrida.get("creado"))
     return datos
+
+
+def _posiciones_en_cartera(posiciones: list, en_cartera: object) -> list:
+    """Las posiciones de la corrida que el usuario todavía tiene (S2).
+
+    La corrida es una foto del día que se corrió, y es de donde sale el
+    veredicto; la cartera de hoy la lee el módulo para la composición. La lista
+    de «lo que tengo» es lo que está en las dos: una posición vendida después de
+    la corrida no se sigue mostrando como propia, y una comprada después no
+    entra con un veredicto que no tiene. No se inventa ninguna fila.
+
+    Si la cartera no se pudo leer, el módulo devuelve `None` y no se recorta
+    nada: la corrida es lo único que consta, y esconderla entera por una lectura
+    que falló sería perder lo que sí se sabe.
+    """
+    if en_cartera is None:
+        return list(posiciones)
+    vivas = {str(nombre) for nombre in en_cartera}
+    return [
+        p for p in posiciones if str(p.get("instrumento") or "") in vivas
+    ]
+
+
+def _corrida_de_hoy(creado: object) -> dict:
+    """Si la última corrida es de hoy, y a qué hora, en hora del equipo (S4).
+
+    El `creado` se guarda en UTC con su zona. Compararlo con la fecha del equipo
+    sin convertir diría «ayer» de una corrida de las 00:30 y «hoy» de una de las
+    23:30 del día anterior. La conversión se hace acá y no en la plantilla: Jinja
+    no sabe de zonas horarias. Un `creado` que no se puede leer no es de hoy.
+    """
+    try:
+        instante = datetime.fromisoformat(str(creado or "").replace("Z", "+00:00"))
+    except ValueError:
+        return {"es_de_hoy": False, "hora": ""}
+    if instante.tzinfo is not None:
+        instante = instante.astimezone()
+    return {
+        "es_de_hoy": instante.date() == date.today(),
+        "hora": instante.strftime("%H:%M"),
+    }
 
 
 # El orden de los bloques es el de la decisión: primero lo que se vende, después

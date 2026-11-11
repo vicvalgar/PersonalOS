@@ -2245,6 +2245,26 @@ html[data-theme="dark"] .muestra {
    y el título de la sección dice la palabra, así que el color no es la única
    señal. Ningún valor literal: todo son tokens del sistema. */
 
+/* La cabecera: el botón que corre el consejo, arriba y con su aviso de coste
+   antes de pulsarlo. El aviso de la corrida de hoy va al lado, con su hora, y no
+   cambia el botón: una corrida es siempre una corrida nueva. */
+.consejo-cabecera {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  margin-top: var(--space-6);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--separator);
+}
+.consejo-cabecera .consejo-nota { margin: 0 0 var(--space-2); max-width: 46ch; }
+.consejo-hoy {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  max-width: 46ch;
+}
+
 .consejo-meta {
   margin: var(--space-3) 0 0;
   font-family: var(--font-mono);
@@ -2272,6 +2292,40 @@ html[data-theme="dark"] .muestra {
 .consejo-respuesta-q { font-size: var(--text-sm); color: var(--text-secondary); }
 .consejo-respuesta-sin .consejo-respuesta-n { color: var(--text-tertiary); font-weight: 400; }
 .consejo-respuesta-sin .consejo-respuesta-q { color: var(--text-tertiary); }
+
+/* Lo que tienes, en una lista seguida: una fila por posición con su nombre, su
+   ticker, su clase y su veredicto. Es la lectura que las secciones por veredicto
+   no dan —«qué tengo» de un tirón—, así que va antes que ellas. El veredicto se
+   escribe con --text-primary: los semánticos no pasan AA como texto en claro. */
+.consejo-lista-seccion { margin-top: var(--space-8); }
+.consejo-lista { margin: 0; padding: 0; list-style: none; }
+.consejo-lista-fila {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--separator);
+}
+.consejo-lista-fila:last-child { border-bottom: 0; }
+.consejo-lista-nombre {
+  font-size: var(--text-base);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.consejo-lista-ticker,
+.consejo-lista-clase {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
+}
+.consejo-lista-veredicto {
+  margin-left: auto;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-primary);
+}
 
 .consejo-seccion { margin-top: var(--space-12); }
 .consejo-seccion-cabecera {
@@ -2409,21 +2463,12 @@ html[data-theme="dark"] .muestra {
   max-width: 62ch;
 }
 
-/* La acción al final del documento, sin tarjeta: es un botón con su advertencia
-   al lado, no un bloque que compite con lo que se acaba de leer. */
-.consejo-acciones { margin-top: var(--space-12); }
-.consejo-acciones-fila {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  flex-wrap: wrap;
-}
-.consejo-acciones .consejo-nota { margin: 0; max-width: 46ch; }
-
 /* Estrecho: la fila de la posición se apila. El nombre manda y la clase baja
    debajo en su línea, en vez de empujarse contra el borde derecho. La clase sigue
-   en la fila: es lo que dice qué es la posición. */
+   en la fila: es lo que dice qué es la posición. En la lista de lo que tienes, el
+   veredicto baja con la fila en vez de quedar solo contra el borde. */
 @media (max-width: 599px) {
   .consejo-posicion-cabecera { display: grid; gap: var(--space-1); }
   .consejo-posicion-clase { margin-left: 0; }
+  .consejo-lista-veredicto { margin-left: 0; }
 }

@@ -16,6 +16,11 @@ Lo que se prueba es lo que puede romperse en silencio:
   - Un veredicto que la auditoría no sostuvo se marca distinto de uno que sí, y
     lo dice con la palabra, no sólo con el color.
   - La sección de redes se pinta siempre y, sin datos, dice **por qué** (S3).
+  - Análisis va justo debajo de Cartera en las dos barras de navegación (S1).
+  - Lo que tienes se lee en una lista seguida, antes de las secciones por
+    veredicto, y sólo con lo que sigue en la cartera (S2).
+  - El botón que corre el consejo está en la cabecera, con su aviso de coste, y
+    la cabecera dice si la última corrida es de hoy y a qué hora (S3, S4).
   - Un GET no corre nada: ni una llamada al modelo, ni una corrida guardada.
   - El POST corre el consejo, lo guarda y redirige con **303**.
   - Una base vacía dice que todavía no hay nada, sin reventar.
@@ -27,7 +32,7 @@ import re
 import shutil
 import tempfile
 from collections import namedtuple
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -598,3 +603,208 @@ def test_lo_que_no_se_pudo_analizar_se_agrupa_por_motivo(cliente, monkeypatch):
     assert '<span class="consejo-grupo-cuenta">2</span>' in grupos[0]
     assert "IE00BYX5MX67" in grupos[0]
     assert "ES0173311103" in grupos[0]
+
+
+# --- S1: Análisis, justo debajo de Cartera -----------------------------------
+
+
+def _barras(html: str) -> list[list[str]]:
+    """Los enlaces de cada barra de navegación, en el orden en que se pintan.
+
+    La macro `navegacion()` se pinta dos veces —el `<details>` de móvil y la
+    barra de escritorio—, así que el orden se afirma en las dos: arreglarlo en
+    una sola dejaría la otra mintiendo.
+    """
+    barras = re.findall(r"<nav[^>]*>(.*?)</nav>", html, re.S)
+    assert len(barras) == 2, f"esperaba dos barras de navegación, hay {len(barras)}"
+    return [re.findall(r'href="([^"]+)"', barra) for barra in barras]
+
+
+def test_analisis_va_justo_despues_de_cartera_en_las_dos_barras(cliente):
+    """S1: «el análisis debe estar como módulo debajo de la cartera».
+
+    El orden vive en el registro de módulos, no en la macro: la macro recorre el
+    registro y se pinta dos veces desde el mismo sitio.
+    """
+    html = _pantalla(cliente)
+
+    for enlaces in _barras(html):
+        assert "/modulo/cartera" in enlaces, "la barra no tiene Cartera"
+        posicion = enlaces.index("/modulo/cartera")
+        assert enlaces[posicion + 1] == "/modulo/trading", (
+            f"Análisis no va justo después de Cartera: {enlaces}"
+        )
+
+
+# --- S2: lo que tienes, en una lista seguida ---------------------------------
+
+_LISTA = re.compile(r'<ul class="consejo-lista">(.*?)</ul>', re.S)
+
+
+def _lista(html: str) -> str:
+    """El trozo de HTML de la lista de posiciones."""
+    encontrado = _LISTA.search(html)
+    assert encontrado, "la pantalla del consejo no tiene la lista de posiciones"
+    return encontrado.group(1)
+
+
+def _filas_lista(html: str) -> list[str]:
+    """Una entrada por posición de la lista, en el orden en que se leen."""
+    return re.findall(
+        r'<li class="consejo-lista-fila">(.*?)</li>', _lista(html), re.S
+    )
+
+
+def test_lo_que_tienes_se_lee_en_una_lista_seguida_antes_de_los_veredictos(
+    cliente, monkeypatch
+):
+    """S2: instrumento, ticker, clase y veredicto, de un tirón.
+
+    Las secciones por veredicto contestan «qué hacer»; la lista contesta «qué
+    tengo», que era la pregunta que no se leía en ningún sitio.
+    """
+    sembrar("NVDA", "accion", "NVDA")
+    sembrar(FONDO, "fondo", cierres=1)
+
+    html, _, _ = _corrida(cliente, monkeypatch, guion=debate(
+        "NVDA: mantener — el cierre no cambió de tendencia."
+    ))
+
+    filas = _filas_lista(html)
+    assert len(filas) == 2, f"esperaba una fila por posición, hay {len(filas)}"
+    # La lista va antes de las secciones por veredicto.
+    assert html.index('class="consejo-lista"') < html.index('class="consejo-seccion"')
+
+    nvda = next(fila for fila in filas if "NVDA" in fila)
+    assert '<span class="consejo-lista-ticker">NVDA</span>' in nvda
+    assert '<span class="consejo-lista-clase">accion</span>' in nvda
+    assert '<span class="consejo-lista-veredicto">mantener</span>' in nvda
+
+    fondo = next(fila for fila in filas if FONDO in fila)
+    assert '<span class="consejo-lista-clase">fondo</span>' in fondo
+    # Sin veredicto no se rellena con una de las tres palabras: se dice.
+    assert '<span class="consejo-lista-veredicto">sin veredicto</span>' in fondo
+
+
+def test_la_lista_no_incluye_una_posicion_que_ya_no_esta_en_la_cartera(
+    cliente, monkeypatch
+):
+    """S2: «una posición que no está en la cartera no entra en esa lista».
+
+    La corrida es una foto. Si la posición salió de la cartera después, la lista
+    de lo que tienes no la sigue mostrando como propia —aunque su veredicto siga
+    en la corrida, que es el registro de lo que se analizó ese día—.
+    """
+    sembrar("NVDA", "accion", "NVDA")
+    sembrar("MSFT", "accion", "MSFT")
+
+    html, _, _ = _corrida(cliente, monkeypatch, guion=debate(
+        "NVDA: mantener — el cierre no cambió de tendencia.\n"
+        "MSFT: comprar — el cierre sostiene la tendencia."
+    ))
+    assert "MSFT" in _lista(html)
+
+    # MSFT sale de la cartera después de la corrida.
+    with shell.conexion() as conn:
+        conn.execute(
+            "DELETE FROM markets_operacion WHERE instrumento = ?", ("MSFT",)
+        )
+
+    html = _pantalla(cliente)
+
+    assert "NVDA" in _lista(html)
+    assert "MSFT" not in _lista(html)
+    # La corrida no se toca: el veredicto de MSFT sigue en su sección.
+    assert _bloque_de(html, "MSFT") == "comprar"
+
+
+def test_la_lista_no_le_pone_veredicto_a_lo_que_entro_despues_de_la_corrida(
+    cliente, monkeypatch
+):
+    """S2: una posición comprada después no tiene veredicto, y no se inventa."""
+    sembrar("NVDA", "accion", "NVDA")
+
+    _corrida(cliente, monkeypatch, guion=debate(
+        "NVDA: mantener — el cierre no cambió de tendencia."
+    ))
+    sembrar("MSFT", "accion", "MSFT")
+
+    html = _pantalla(cliente)
+
+    assert "NVDA" in _lista(html)
+    assert "MSFT" not in _lista(html)
+
+
+# --- S3 y S4: el botón en la cabecera y el aviso de la corrida de hoy --------
+
+
+def _creado() -> str:
+    """El `creado` de la última corrida guardada, tal como se guardó."""
+    with shell.conexion() as conn:
+        return s.consejo_guardado(conn)["creado"]
+
+
+def _hora_local(creado: str) -> str:
+    """La hora del equipo a la que se guardó la corrida, como la lee el usuario."""
+    instante = datetime.fromisoformat(creado.replace("Z", "+00:00"))
+    return instante.astimezone().strftime("%H:%M")
+
+
+def test_el_boton_que_corre_el_consejo_va_en_la_cabecera_con_su_aviso(
+    cliente, monkeypatch
+):
+    """S3: el botón arriba, y el coste antes de pulsarlo."""
+    sembrar("NVDA", "accion", "NVDA")
+
+    html, _, _ = _corrida(cliente, monkeypatch, guion=debate(
+        "NVDA: mantener — el cierre no cambió de tendencia."
+    ))
+
+    assert html.index('action="/modulo/trading/consejo"') < html.index(
+        'class="consejo-seccion"'
+    ), "el botón sigue al final del documento"
+    # El aviso de lo que cuesta, antes de pulsar.
+    assert html.index("cuesta dinero") < html.index('type="submit"')
+    assert "0,21 USD" in html
+
+
+def test_la_cabecera_avisa_si_la_ultima_corrida_es_de_hoy_y_con_su_hora(
+    cliente, monkeypatch
+):
+    """S4: «con un aviso si ya se ha hecho en el día», y el botón es una nueva."""
+    sembrar("NVDA", "accion", "NVDA")
+
+    html, _, _ = _corrida(cliente, monkeypatch, guion=debate(
+        "NVDA: mantener — el cierre no cambió de tendencia."
+    ))
+
+    hora = _hora_local(_creado())
+    assert f"La última corrida es de hoy, a las {hora}" in html
+    # El aviso va en la cabecera, no al pie.
+    assert html.index("La última corrida es de hoy") < html.index(
+        'class="consejo-seccion"'
+    )
+    # El botón se lee como una corrida nueva, no como la primera.
+    assert ">Volver a correr el consejo<" in html
+    assert ">Correr el consejo<" not in html
+
+
+def test_la_cabecera_no_avisa_de_hoy_si_la_corrida_es_de_ayer(cliente, monkeypatch):
+    """S4: el aviso es de hoy, no de «hay una corrida»."""
+    sembrar("NVDA", "accion", "NVDA")
+
+    _corrida(cliente, monkeypatch, guion=debate(
+        "NVDA: mantener — el cierre no cambió de tendencia."
+    ))
+    ayer = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(
+        timespec="seconds"
+    )
+    with shell.conexion() as conn:
+        conn.execute("UPDATE trading_consejo SET creado = ?", (ayer,))
+
+    html = _pantalla(cliente)
+
+    assert "La última corrida es de hoy" not in html
+    # La corrida sigue estando, y el botón sigue siendo una corrida nueva.
+    assert "Corrida 1" in html
+    assert ">Volver a correr el consejo<" in html
