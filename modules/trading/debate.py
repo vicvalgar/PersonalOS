@@ -44,6 +44,15 @@ poder ver.
 proveedor, el informe lo muestra en vez de atribuirlo al que se pidió. Se guarda
 el del último pedido que contestó bien; si ninguno lo hizo, los dos son `""`.
 
+**El lote (T4, S4).** `debate_lote()` corre el mismo debate sobre N instrumentos
+en una llamada por etapa, y cierra con un veredicto por ticker. Cada instrumento
+va en **su** bloque rotulado, con sus cuatro informes adentro, y el formato de la
+respuesta es fijo y se parsea en Python: una línea por ticker con `comprar`,
+`mantener` o `vender` y el motivo. Un ticker sin línea queda en `faltantes` y no
+se inventa: ni `mantener` por defecto, ni un veredicto vacío que parezca
+presente. El debate de un solo instrumento no cambia: el lote es un camino
+aparte, no una opción del mismo.
+
 Sin dependencias nuevas y sin imports cruzados entre módulos (ADR 003): sólo
 `core`, la biblioteca estándar y el router.
 """
@@ -56,7 +65,7 @@ from typing import Any
 
 from core.router import Peticion, Router
 
-__all__ = ["ANALISTAS", "RATINGS", "debate"]
+__all__ = ["ANALISTAS", "RATINGS", "VEREDICTOS", "debate", "debate_lote"]
 
 # Los cuatro informes, en el orden en que se leen. Las claves son las del
 # contrato de `debate()`.
@@ -72,6 +81,12 @@ TITULOS = {
 # Los cinco valores admitidos de `rating`. Ni uno más: cualquier otra cosa es
 # `""`, porque un rating inventado es una recomendación inventada.
 RATINGS = ("Compra", "Sobreponderar", "Mantener", "Infraponderar", "Venta")
+
+# Los tres veredictos del lote, que son las palabras de S1 («vender NVDA, comprar
+# Apple, mantener Palantir»). Ni un nivel más, y no se traducen desde `RATINGS`:
+# la escala de cinco es del debate de un instrumento y traducirla inventaría un
+# matiz —«Sobreponderar»— que el usuario no pidió.
+VEREDICTOS = ("comprar", "mantener", "vender")
 
 # S1: lo único que sale es dato público. No hay ninguna posición, cantidad ni
 # importe en estos prompts, y la clasificación lo declara en el punto de origen.
@@ -91,6 +106,21 @@ _ETIQUETA_RATING = re.compile(
     r"^[\s>*_#\-]*(?:rating|calificaci[oó]n|recomendaci[oó]n)"
     r"[\s*_]*[:\-–][\s*_]*(.+?)[\s*_]*$",
     re.IGNORECASE | re.MULTILINE,
+)
+
+# La línea del veredicto del lote: el ticker, el separador, una de las tres
+# palabras y el motivo. El ticker no se valida acá sino contra los que se
+# pidieron, así que el patrón puede ser generoso con el adorno: `**NVDA**:
+# vender — …` es la misma línea que `NVDA: vender — …`. El `\b` final impide que
+# `comprando` pase por `comprar`: no se corrige por parecido, igual que el rating.
+_LINEA_VEREDICTO = re.compile(
+    r"^[\s>*_#\-•]*"
+    r"(?P<ticker>[A-Za-z0-9.^=_]+(?:-[A-Za-z0-9.^=_]+)*)"
+    r"[\s*_`]*[:\-–—][\s*_`]*"
+    r"(?P<veredicto>comprar|mantener|vender)\b"
+    r"[\s*_`]*(?:[—–\-:]\s*)?"
+    r"(?P<motivo>.*)$",
+    re.IGNORECASE,
 )
 
 
@@ -232,6 +262,19 @@ def _bloque_argumentos(argumentos: list[tuple[str, list[str]]]) -> str:
     return "\n".join(["DEBATE HASTA AHORA", ""] + lineas).rstrip()
 
 
+def _contexto_con(argumentos: list[tuple[str, list[str]]],
+                  informes: str) -> str:
+    """Los argumentos primero y los informes —ya renderizados— al final.
+
+    Existe separado de `_contexto()` para que el lote pueda poner su propio
+    bloque rotulado sin un segundo lugar donde se decida el orden: el orden es
+    el mismo para un instrumento y para N, y está escrito una sola vez.
+    """
+    partes = [parte for parte in (_bloque_argumentos(argumentos),
+                                  informes) if parte]
+    return "\n\n".join(partes)
+
+
 def _contexto(argumentos: list[tuple[str, list[str]]],
               bloques: Mapping[str, str]) -> str:
     """Los argumentos primero y los informes al final.
@@ -240,9 +283,25 @@ def _contexto(argumentos: list[tuple[str, list[str]]],
     último que lee es lo que menos se inventa. «Los informes de abajo» del
     prompt apunta a donde están de verdad.
     """
-    partes = [parte for parte in (_bloque_argumentos(argumentos),
-                                  _bloque_informes(bloques)) if parte]
-    return "\n\n".join(partes)
+    return _contexto_con(argumentos, _bloque_informes(bloques))
+
+
+def _bloque_lote(lotes: Mapping[str, Mapping[str, str]]) -> str:
+    """Un bloque rotulado por instrumento, con los cuatro informes adentro.
+
+    El rótulo va **afuera** de `_bloque_informes()` y no adentro: así el formato
+    de los cuatro informes es uno solo —el mismo del debate de un instrumento— y
+    no hay un segundo formateador que se pueda desincronizar. Lo que el rótulo
+    garantiza es que un número de un ticker no pueda leerse como si fuera del
+    vecino, que es el cruce que T5 audita después.
+    """
+    partes: list[str] = []
+    for ticker, bloques in lotes.items():
+        partes.append(f"=== INSTRUMENTO {ticker} ===")
+        partes.append("")
+        partes.append(_bloque_informes(bloques))
+        partes.append("")
+    return "\n".join(partes).rstrip()
 
 
 # --- Los prompts -------------------------------------------------------------
@@ -304,6 +363,29 @@ def _pregunta_gestor() -> str:
         f"{_ESPANOL} Termina con una única línea con este formato:\n\n"
         "Rating: Mantener\n\n"
         f"donde el valor es exactamente una de estas cinco palabras: {valores}."
+    )
+
+
+def _pregunta_gestor_lote(tickers: list[str]) -> str:
+    """El cierre del lote: una línea por instrumento, con el formato fijo.
+
+    El ejemplo usa el primer ticker del lote y no uno inventado: un ejemplo con
+    un ticker que no está en los bloques invita a que el modelo conteste por ese,
+    y el lote devolvería un veredicto que nadie pidió.
+    """
+    ejemplo = f"{tickers[0]}: mantener — el motivo, en una frase"
+    return (
+        "Eres el gestor que cierra el debate sobre varios instrumentos a la vez.\n\n"
+        "Cada instrumento tiene su bloque rotulado, con los informes de sus cuatro "
+        "analistas. Decide la postura de cada instrumento por separado, sin cruzar "
+        f"los datos de un bloque con el veredicto de otro. {_PRINCIPIO}\n\n"
+        f"Los instrumentos son: {', '.join(tickers)}.\n\n"
+        f"{_ESPANOL} Termina con una única línea por instrumento, con este formato "
+        "exacto:\n\n"
+        f"{ejemplo}\n\n"
+        "donde el ticker es el del rótulo de su bloque, el veredicto es exactamente "
+        "una de estas tres palabras: comprar, mantener o vender, y después del "
+        "guion va el motivo en una frase. Una línea por instrumento, ni una más."
     )
 
 
@@ -399,6 +481,76 @@ def _llamar(router: Any, salida: dict, *, pregunta: str, contexto: str,
         )
         return "", f"el proveedor devolvió una respuesta vacía{aviso}"
     return texto, ""
+
+
+def _vacio_lote() -> dict:
+    """La forma que devuelve `debate_lote()`, siempre la misma. Nunca lanza."""
+    return {
+        "veredictos": {},
+        "faltantes": [],
+        "toro": "",
+        "oso": "",
+        "riesgo": "",
+        "decision": "",
+        "proveedor": "",
+        "modelo": "",
+        "uso": {"entrada": 0, "salida": 0, "llamadas": 0},
+        "error": "",
+    }
+
+
+def _validar_lote(lotes: Mapping) -> tuple[dict[str, Mapping], str]:
+    """Los tickers normalizados con sus informes, o el motivo del rechazo.
+
+    Un ticker se normaliza a mayúsculas porque `nvda` y `NVDA` son el mismo
+    instrumento: si las dos claves entraran, los informes de una pisarían los de
+    la otra y el lote devolvería un veredicto con los datos equivocados. Por eso
+    la colisión se rechaza en vez de resolverse por orden de llegada.
+    """
+    pedidos: dict[str, Mapping] = {}
+    for ticker, informes in lotes.items():
+        limpio = ticker.strip().upper() if isinstance(ticker, str) else ""
+        if not limpio:
+            return {}, (
+                f"un instrumento del lote no tiene ticker: llegó {ticker!r}, y sin "
+                "ticker no hay a quién atribuirle el veredicto"
+            )
+        if limpio in pedidos:
+            return {}, (
+                f"el ticker {limpio} aparece dos veces en el lote: los informes de "
+                "uno pisarían los del otro"
+            )
+        if not isinstance(informes, Mapping):
+            return {}, (
+                f"los informes de {limpio} tienen que ser un diccionario, y "
+                f"llegaron {type(informes).__name__}: no se hace ninguna llamada"
+            )
+        pedidos[limpio] = informes
+    return pedidos, ""
+
+
+def _leer_veredictos(texto: str, pedidos: list[str]) -> dict[str, dict]:
+    """Los veredictos declarados, por ticker pedido. Lo que no está, no está.
+
+    Se toma la **última** línea de cada ticker, que es la conclusión, igual que
+    `_rating()`. Una línea de un ticker que no se pidió se descarta: el lote no
+    lo preguntó, y aceptarla sería dejar que el modelo agregue instrumentos a la
+    cartera del usuario.
+    """
+    conocidos = {ticker.upper(): ticker for ticker in pedidos}
+    leidos: dict[str, dict] = {}
+    for linea in (texto or "").splitlines():
+        encontrado = _LINEA_VEREDICTO.match(linea)
+        if not encontrado:
+            continue
+        ticker = conocidos.get(encontrado.group("ticker").strip().upper())
+        if ticker is None:
+            continue
+        leidos[ticker] = {
+            "veredicto": encontrado.group("veredicto").lower(),
+            "motivo": _limpiar(encontrado.group("motivo")),
+        }
+    return leidos
 
 
 def _router_por_defecto() -> Router:
@@ -532,3 +684,200 @@ def debate(informes: dict, *, router: Any = None, rondas: int = 1,
         return _fallo(salida, "; ".join(errores))
     except Exception as exc:  # noqa: BLE001 - el contrato es no lanzar nunca
         return _fallo(salida, f"el debate falló: {type(exc).__name__}: {exc}")
+
+
+def debate_lote(lotes: Mapping[str, Mapping], *, router: Any = None,
+                rondas: int = 1, max_tokens: int = 1200) -> dict:
+    """El mismo debate, sobre N instrumentos, con un veredicto por ticker.
+
+    `lotes` es `{ticker: informes}`, y `informes` es exactamente lo que consume
+    `debate()` para un instrumento: `{"tecnico", "fundamentales", "noticias",
+    "sentimiento"}`, cada valor `str` (se usa tal cual) o `dict` (se renderiza
+    legible). Los tickers se normalizan a mayúsculas y el lote se debate en el
+    orden en que llegó.
+
+    **Una llamada por etapa, no una por instrumento.** Ese es el ahorro de S4:
+    `2 * rondas + 2` pedidos para el lote entero, igual que para uno solo. Por
+    eso el cierre pide una línea por ticker en vez de una postura.
+
+    **El contrato de la respuesta del gestor es fijo**, una línea por
+    instrumento:
+
+        NVDA: vender — el margen se comprime y el precio ya lo descuenta
+
+    El ticker es el del rótulo de su bloque, después una de las tres palabras de
+    `VEREDICTOS` (`comprar`, `mantener`, `vender`) y después el motivo. Se acepta
+    `:` o un guion como separador, y el adorno de markdown. Se parsea en Python y
+    no se corrige por parecido: `comprando` no es `comprar`. Un veredicto que
+    llegue sin motivo se conserva —el veredicto es lo que se pidió— y el `error`
+    dice de cuál falta el porqué.
+
+    **Un ticker sin línea va a `faltantes` y no se inventa.** No se le pone
+    `mantener` por defecto ni un veredicto vacío que parezca presente: la
+    ausencia de un veredicto es información, y rellenarla sería la invención de
+    L7 con otro nombre. Un instrumento cuyos cuatro informes llegaron vacíos
+    tampoco se manda al modelo —no hay qué debatir— y también queda en
+    `faltantes`, con el motivo escrito en `error`.
+
+    Nunca lanza. Devuelve `veredictos` (`{ticker: {"veredicto", "motivo"}}`),
+    `faltantes` (los tickers sin veredicto, en el orden en que se pidieron),
+    `toro`, `oso`, `riesgo`, `decision`, `proveedor`, `modelo`, `uso` (medido,
+    sumado por pedido) y `error` (`""` en éxito). Si falla cualquiera de las tres
+    primeras etapas, el cierre no se pide y `veredictos` queda vacío.
+    """
+    salida = _vacio_lote()
+    errores: list[str] = []
+    # `avisos` no frena las etapas: que un instrumento se quede afuera del lote
+    # no es un fallo del debate de los demás. `errores`, en cambio, sí las frena.
+    avisos: list[str] = []
+
+    try:
+        if not isinstance(lotes, Mapping):
+            return _fallo(
+                salida,
+                f"'lotes' tiene que ser un diccionario de ticker a informes, y "
+                f"llegó {type(lotes).__name__}: no se hace ninguna llamada",
+            )
+
+        motivo = _validar_rondas(rondas)
+        if motivo:
+            return _fallo(salida, motivo)
+
+        pedidos, invalido = _validar_lote(lotes)
+        if invalido:
+            return _fallo(salida, invalido)
+        if not pedidos:
+            return _fallo(
+                salida,
+                "no se pidió ningún instrumento: un lote vacío no es un debate",
+            )
+
+        renderizados = {
+            ticker: {clave: _render(informes.get(clave)) for clave in ANALISTAS}
+            for ticker, informes in pedidos.items()
+        }
+        # Un instrumento sin un solo dato no entra al prompt: los cuatro
+        # «sin datos» de su bloque sólo le darían al modelo la oportunidad de
+        # rellenarlos. Se queda afuera, y el error dice por qué.
+        con_informes = {
+            ticker: bloques
+            for ticker, bloques in renderizados.items()
+            if any(bloques.values())
+        }
+        sin_informes = [ticker for ticker in pedidos if ticker not in con_informes]
+        salida["faltantes"] = list(pedidos)
+
+        if not con_informes:
+            return _fallo(
+                salida,
+                "no hay ningún informe que debatir: los cuatro analistas "
+                "llegaron vacíos en todos los instrumentos del lote, y un debate "
+                "sin datos es una invención",
+            )
+        if sin_informes:
+            avisos.append(
+                "no se debatió " + ", ".join(sin_informes) + ": sus cuatro "
+                "informes llegaron vacíos"
+            )
+
+        if router is None:
+            router = _router_por_defecto()
+
+        tickers = list(con_informes)
+        informes_texto = _bloque_lote(con_informes)
+
+        toro: list[str] = []
+        oso: list[str] = []
+
+        for ronda in range(1, rondas + 1):
+            texto, error = _llamar(
+                router, salida,
+                pregunta=_pregunta_toro(ronda),
+                contexto=_contexto_con([("Argumento alcista", toro),
+                                        ("Argumento bajista", oso)],
+                                       informes_texto),
+                max_tokens=max_tokens,
+            )
+            if error:
+                errores.append(f"el argumento alcista (ronda {ronda}): {error}")
+                break
+            toro.append(texto)
+
+            texto, error = _llamar(
+                router, salida,
+                pregunta=_pregunta_oso(ronda),
+                contexto=_contexto_con([("Argumento alcista", toro),
+                                        ("Argumento bajista", oso)],
+                                       informes_texto),
+                max_tokens=max_tokens,
+            )
+            if error:
+                errores.append(f"el argumento bajista (ronda {ronda}): {error}")
+                break
+            oso.append(texto)
+
+        salida["toro"] = "\n\n".join(toro)
+        salida["oso"] = "\n\n".join(oso)
+
+        # Igual que en el debate de un instrumento: sin las tres etapas no se
+        # pide el cierre, porque un veredicto sobre un debate incompleto es peor
+        # que ningún veredicto.
+        if not errores:
+            texto, error = _llamar(
+                router, salida,
+                pregunta=_pregunta_riesgo(),
+                contexto=_contexto_con([("Argumento alcista", toro),
+                                        ("Argumento bajista", oso)],
+                                       informes_texto),
+                max_tokens=max_tokens,
+            )
+            if error:
+                errores.append(f"la discusión de riesgo: {error}")
+            else:
+                salida["riesgo"] = texto
+
+        if not errores:
+            texto, error = _llamar(
+                router, salida,
+                pregunta=_pregunta_gestor_lote(tickers),
+                contexto=_contexto_con([("Argumento alcista", toro),
+                                        ("Argumento bajista", oso),
+                                        ("Discusión de riesgo",
+                                         [salida["riesgo"]])],
+                                       informes_texto),
+                max_tokens=max_tokens,
+            )
+            if error:
+                errores.append(f"la decisión del gestor: {error}")
+            else:
+                salida["decision"] = texto
+                salida["veredictos"] = _leer_veredictos(texto, tickers)
+                if not salida["veredictos"]:
+                    errores.append(
+                        "la respuesta del gestor no trajo ningún veredicto: se "
+                        "esperaba una línea por instrumento con el formato "
+                        f"«{tickers[0]}: mantener — el motivo»"
+                    )
+
+        salida["faltantes"] = [
+            ticker for ticker in pedidos if ticker not in salida["veredictos"]
+        ]
+        # Un veredicto sin motivo se conserva —el veredicto es lo que se pidió—
+        # pero el hueco se dice: S1 pide el consejo «en base a lo que la gente
+        # diga», y sin el porqué no se puede auditar contra sus informes (T5).
+        sin_motivo = [
+            ticker for ticker, leido in salida["veredictos"].items()
+            if not leido["motivo"]
+        ]
+        if sin_motivo:
+            errores.append(
+                "el veredicto de " + ", ".join(sin_motivo) + " llegó sin motivo: "
+                "se conserva el veredicto y se dice que falta el porqué"
+            )
+
+        return _fallo(salida, "; ".join(avisos + errores))
+    except Exception as exc:  # noqa: BLE001 - el contrato es no lanzar nunca
+        return _fallo(
+            salida, f"el debate por lotes falló: {type(exc).__name__}: {exc}"
+        )
+
