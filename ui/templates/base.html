@@ -1,5 +1,10 @@
 <!DOCTYPE html>
-<html lang="es">
+{#- El tema y el acento los pone el servidor, no el navegador: la elección es
+    una preferencia guardada y tiene que salir ya puesta en el primer pintado.
+    Con «sistema» no se pone `data-theme` a propósito, para que mande
+    `prefers-color-scheme`; el acento no tiene modo automático, así que siempre
+    se declara. #}
+<html lang="es"{% if apariencia.tema != "sistema" %} data-theme="{{ apariencia.tema }}"{% endif %} data-acento="{{ apariencia.acento }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,6 +24,8 @@
     <a href="/modulo/{{ m.nombre }}"
        {% if m.nombre == activo %}aria-current="page"{% endif %}>{{ m.titulo }}</a>
   {% endfor %}
+  {# Opciones no es un módulo: es una pantalla del shell, como la portada. #}
+  <a href="/opciones" {% if activo == "opciones" %}aria-current="page"{% endif %}>Opciones</a>
 </nav>
 {% endmacro %}
 
