@@ -25,7 +25,7 @@ Hoy el módulo `trading` analiza **un** ticker y el consejo es un texto. Esto es
 - **T3 · S2, S6 · inline · commit — HECHA.** Evidencia por clase: fundamentales sólo para acciones, noticias para acciones e índices, sentimiento sólo para acciones, técnicos para las tres con serie. Un fondo no pide SEC ni StockTwits. `evidencia_para()` (pura) y `analizar(clase=...)`. Ver L10.
 - **T4 · S4 · worker · `b11251d` — HECHA.** Debate por lotes: N instrumentos en un debate, un veredicto por ticker, cada instrumento en su bloque rotulado. El camino de un solo instrumento queda intacto (los 1018 tests de la base pasan sin tocarse). Ver L11.
 - **T5 · S3, S4 · worker · `df4dd09` — HECHA.** Auditoría por instrumento: las cifras y las citas de cada veredicto se contrastan contra **sus** informes, no contra el lote entero. Es lo que impide que un lote cruce números de un ticker con el veredicto de otro. Ver L12.
-- **T6 · S1, S5 · inline · commit —** Consejo por posición y resumen de cartera: acción (comprar / mantener / vender), motivo, clase de evidencia, y arriba concentración, moneda y lo que los lotes dijeron en conjunto. El escalado a Mistral sigue registrado en `router_tool_call_log`.
+- **T6 · S1, S5 · worker · `cae47d1` — HECHA.** Consejo por posición y resumen de cartera: acción (comprar / mantener / vender), motivo, clase de evidencia, y arriba concentración, moneda y lo que los lotes dijeron en conjunto. El escalado a Mistral sigue registrado en `router_tool_call_log`. Ver L13.
 - **T7 · S1 · inline · commit —** Persistencia de los veredictos por posición, para que la pantalla los muestre sin volver a correr el análisis.
 - **T8 · S1, S3 · inline · commit —** Pantalla: cada posición con su veredicto y su insignia de clase, y la sección de redes visible aunque diga «sin datos, y este es el motivo».
 - **T9 · S1 · inline · commit —** Corrida real sobre las 32 posiciones: llamadas, tokens, y el informe honesto de qué no pudo decir cada clase.
@@ -57,6 +57,20 @@ Hoy el módulo `trading` analiza **un** ticker y el consejo es un texto. Esto es
 3. **El ticker no es requisito, y lo dijo un test.** El primer diseño pedía ticker y el test del fondo sin mapear lo desmintió: un fondo **sí** tiene serie, bajo su ISIN, escrita por T1. Lo que decide es la cantidad de cierres guardados; el ticker sólo hace falta para **traer** datos nuevos. Con el diseño viejo, los 13 fondos habrían dicho «no tiene ticker mapeado» en vez de «serie insuficiente: 1 de 20 cierres», que es la verdad y la que le sirve al usuario.
 
 **`sin_serie` no es una identidad.** Es el estado de una posición que no se puede analizar. La insignia de T8 muestra lo que la posición **es** (`fondo`) y el motivo dice por qué no hay veredicto. Un badge «sin_serie» sobre un fondo no le dice nada a nadie.
+
+**L13 — T6: la cartera entera, y las tres cosas que el código obligó a corregir.**
+
+**1. La clave con la que se lee no es la clave con la que se pide (otra vez).** `_etapa_tecnico()` resolvía el instrumento por el ticker en `markets_instrumento`. Un fondo tiene el NAV bajo el ISIN y **no está mapeado** (L9), así que el técnico habría dicho «no está mapeado» sobre una serie que existe. Ahora acepta `instrumento=""`: cuando el llamador ya sabe con qué nombre está guardada la serie, se salta la búsqueda. `analizar()` no lo pasa, así que su comportamiento no cambia — probado con un diferencial de 10 casos contra la copia del commit base (dict del informe, informe guardado y listado idénticos, 38.621 bytes en cada lado). **Es la segunda vez que aparece el mismo error de fondo**: ya pasó en T2 con el fondo sin ticker. La regla, escrita para que no vuelva a pasar: *el dato guardado se lee por la clave con la que se guardó, no por la clave con la que se pide afuera*.
+
+**2. El bucle de etapas era una copia esperando a divergir.** Vivía inline en `analizar()`; T6 necesitaba el mismo bucle. Se extrajo a `_correr_etapas()`, que es **la única definición de qué etapas se corren y en qué orden**. Si estuviera dos veces, el día que cambie `evidencia_para()` uno de los dos caminos seguiría pidiendo la evidencia vieja y el consejo de la cartera diría otra cosa que el informe.
+
+**3. `debate_lote()` no tiene el guard de L10.** No se tocó (es el contrato de T4): T6 aplica la misma regla por posición. Una posición cuyas etapas fallaron todas vuelve sin veredicto y con su motivo, en vez de mandarle cuatro «sin datos» al modelo para que rellene el hueco.
+
+**El resumen es aritmética, no otra llamada al modelo.** Concentración, moneda, cuántas por palabra, cuántas sin analizar, cuántas sin respaldo. Los números ya se conocen; un segundo resumen sería un segundo lugar donde inventar. **Y no hay total entre monedas**: sin tipo de cambio ese total es plausible y falso, así que el resumen no lo tiene.
+
+**La clave de un fondo en el lote es su ISIN**, porque `debate_lote()` y `auditar_lote()` rechazan un ticker vacío. Se usa `ticker or instrumento`, y si dos posiciones cayeran en la misma clave la segunda se informa con su motivo en vez de tumbar el debate de las otras 30.
+
+**Frontera del slice**: T6 son 498 líneas en `service.py`, por encima de las ~400. La partición natural es (a) `_correr_etapas()` + `_etapa_tecnico(instrumento=)` y (b) T6. No se reescribió la historia: queda anotado para cuando la rama se encha en slices de entrega.
 
 **L12 — T5: la auditoría del lote es la misma del camino de uno, y el test trae su propio control.** `auditar_lote(lotes, resultado)` recorre el lote y llama a la auditoría que `analizar()` ya usaba —no hay un segundo auditor—, así que el lote y el informe de un instrumento dicen las mismas palabras. `_una_auditoria()` y `_auditar()` se generalizaron para servir a los dos caminos; es la única línea compartida que T5 tocaba, y se verificó con un **diferencial contra el commit base**: 4 casos —incluida la cita interna y la cifra sin respaldo— con salida idéntica.
 
