@@ -66,3 +66,10 @@ o cosas e intregralas en el cerebro.»
 
 **L2** — «propio» — el módulo de papers va como módulo propio y no como pestaña
 del Lector. Cierra la decisión que quedó abierta al final de la sesión anterior.
+
+**L3** — «lo reviso manual» — el usuario se lleva a revisión manual los dos
+candidatos que la revisión nativa no pudo capturar, porque el proveedor de las
+lentes está sin cuota: `review-f1df8e4a17288bae` (commit `e896bcc`) y
+`review-b7a97e10ef91bade` (esta rama). Los dos linajes quedan abiertos y sin
+quemar; no se abandonan sin una orden explícita, porque abandonar suelta el
+candidato congelado y no hay nada que ganar dejándolos cerrados.
