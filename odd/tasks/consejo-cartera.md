@@ -26,7 +26,7 @@ Hoy el módulo `trading` analiza **un** ticker y el consejo es un texto. Esto es
 - **T4 · S4 · worker · `b11251d` — HECHA.** Debate por lotes: N instrumentos en un debate, un veredicto por ticker, cada instrumento en su bloque rotulado. El camino de un solo instrumento queda intacto (los 1018 tests de la base pasan sin tocarse). Ver L11.
 - **T5 · S3, S4 · worker · `df4dd09` — HECHA.** Auditoría por instrumento: las cifras y las citas de cada veredicto se contrastan contra **sus** informes, no contra el lote entero. Es lo que impide que un lote cruce números de un ticker con el veredicto de otro. Ver L12.
 - **T6 · S1, S5 · worker · `cae47d1` — HECHA.** Consejo por posición y resumen de cartera: acción (comprar / mantener / vender), motivo, clase de evidencia, y arriba concentración, moneda y lo que los lotes dijeron en conjunto. El escalado a Mistral sigue registrado en `router_tool_call_log`. Ver L13.
-- **T7 · S1 · inline · commit —** Persistencia de los veredictos por posición, para que la pantalla los muestre sin volver a correr el análisis.
+- **T7 · S1 · worker · `e3e3a0a` — HECHA.** Persistencia de los veredictos por posición, para que la pantalla los muestre sin volver a correr el análisis. `guardar_consejo()` y `consejo_guardado()`, cuatro tablas. Ver L14.
 - **T8 · S1, S3 · inline · commit —** Pantalla: cada posición con su veredicto y su insignia de clase, y la sección de redes visible aunque diga «sin datos, y este es el motivo».
 - **T9 · S1 · inline · commit —** Corrida real sobre las 32 posiciones: llamadas, tokens, y el informe honesto de qué no pudo decir cada clase.
 
@@ -57,6 +57,16 @@ Hoy el módulo `trading` analiza **un** ticker y el consejo es un texto. Esto es
 3. **El ticker no es requisito, y lo dijo un test.** El primer diseño pedía ticker y el test del fondo sin mapear lo desmintió: un fondo **sí** tiene serie, bajo su ISIN, escrita por T1. Lo que decide es la cantidad de cierres guardados; el ticker sólo hace falta para **traer** datos nuevos. Con el diseño viejo, los 13 fondos habrían dicho «no tiene ticker mapeado» en vez de «serie insuficiente: 1 de 20 cierres», que es la verdad y la que le sirve al usuario.
 
 **`sin_serie` no es una identidad.** Es el estado de una posición que no se puede analizar. La insignia de T8 muestra lo que la posición **es** (`fondo`) y el motivo dice por qué no hay veredicto. Un badge «sin_serie» sobre un fondo no le dice nada a nadie.
+
+**L14 — T7: la persistencia, y un choque de nombres que sólo ve la suite entera.** Cuatro tablas: la corrida con su resumen, sus veredictos, el recuento por palabra y la exposición por moneda. **Una corrida es una corrida** —dos corridas son dos corridas, igual que dos análisis son dos informes— y leer devuelve la última entera: un veredicto viejo junto a un resumen nuevo describiría una cartera que nunca existió. Los recuentos por palabra son filas y no tres columnas fijas: una palabra nueva en el vocabulario no obliga a migrar el esquema ni se pierde en silencio.
+
+**El primer borrador llamó `_fallo_consejo` a un ayudante nuevo, y el módulo ya tenía `_fallo_consejo`** —el de `consejo_cartera()`. Python se queda con la última definición, así que rompió 3 tests existentes con `TypeError`. **Lo cazó la suite completa, no los tests nuevos**: un choque de nombres no lo ve el archivo que estás escribiendo. Es el argumento para correr todo después de cada cambio, no sólo el archivo tocado.
+
+**Lo que no se guarda, y por qué.** No se guardan `cantidad`, `coste_medio`, `valor`, `moneda`, `peso` ni los textos de auditoría. Los importes son las reglas del dinero de Cartera y una copia guardada envejece con el mercado; los textos de auditoría no están entre los nueve campos que T7 enumera. **Consecuencia para T8**: si la pantalla tiene que explicar *por qué* un veredicto quedó «sin respaldo», falta una columna. Es un agregado, no un cambio de forma, y quedó anotado en vez de inventado.
+
+**`consejo_posiciones()` no devuelve `creado`**, así que la corrida se fecha al guardarse. Inventar la fecha aguas arriba sería un segundo reloj que después no cierra con el orden de guardado.
+
+**Nadie guarda todavía.** `consejo_posiciones()` no escribe por diseño —hay un test que lo fija— así que T8 tiene que llamar a `guardar_consejo()` explícitamente. Guardar es un acto aparte, no un efecto secundario de mirar.
 
 **L13 — T6: la cartera entera, y las tres cosas que el código obligó a corregir.**
 

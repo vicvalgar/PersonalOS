@@ -59,6 +59,14 @@ Compone lo que ya existe —`posiciones()`, `evidencia_para()`, las etapas de
 de cada pieza: si tuviera una, el consejo de la cartera empezaría a decir otra
 cosa que el informe de un instrumento.
 
+**Los veredictos por posición se guardan** (T7, S1), para que la pantalla los
+muestre sin volver a correr el análisis. Una corrida del consejo es una corrida,
+igual que un análisis es un informe: la segunda no pisa a la primera y leer
+devuelve **la última entera**, con sus veredictos y su resumen, nunca un veredicto
+viejo al lado de un resumen nuevo. Guardar es un acto aparte —`guardar_consejo()`,
+no un efecto de `consejo_posiciones()`— porque correr el consejo y decidir que se
+queda son dos decisiones distintas.
+
 **Nunca lanza.** Ni una etapa, ni el debate, ni el consejo, ni el guardado:
 cualquier fallo inesperado se convierte en un error en español dentro del
 resultado.
@@ -81,14 +89,17 @@ from . import verificacion
 
 __all__ = [
     "COLUMNAS",
+    "COLUMNAS_CONSEJO",
     "ErrorTrading",
     "SECCIONES",
     "TABLAS",
     "analizar",
     "auditar_lote",
     "consejo_cartera",
+    "consejo_guardado",
     "consejo_posiciones",
     "guardar",
+    "guardar_consejo",
     "informe",
     "informes",
     "posicion",
@@ -165,6 +176,79 @@ TABLAS = [
         seccion    TEXT NOT NULL,
         texto      TEXT NOT NULL,
         PRIMARY KEY (informe_id, seccion)
+    );
+    """,
+    # --- T7: una corrida del consejo y lo que trae ---------------------------
+    #
+    # Cuatro tablas y no una: la corrida es una —con su resumen, que es la
+    # aritmética de esa corrida— y los veredictos, las palabras y las monedas son
+    # listas. Es la misma forma que `trading_informe` con sus secciones: una fila
+    # por lista, no un JSON que haya que parsear para leer una palabra.
+    #
+    # El dinero va en columnas TEXT, como en todo el repositorio: un `Decimal`
+    # guardado como `REAL` habría pasado por coma flotante, y el peso de una
+    # cartera no se guarda en binario.
+    """
+    CREATE TABLE IF NOT EXISTS trading_consejo (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        creado         TEXT NOT NULL,      -- cuándo se guardó, con hora y zona
+        proveedor      TEXT NOT NULL DEFAULT '',
+        modelo         TEXT NOT NULL DEFAULT '',
+        tokens_entrada INTEGER NOT NULL DEFAULT 0,
+        tokens_salida  INTEGER NOT NULL DEFAULT 0,
+        llamadas       INTEGER NOT NULL DEFAULT 0,
+        llamadas_red   INTEGER NOT NULL DEFAULT 0,
+        -- El resumen de esa corrida, aplanado: se guarda, no se recalcula.
+        total          INTEGER NOT NULL DEFAULT 0,
+        analizables    INTEGER NOT NULL DEFAULT 0,
+        sin_analizar   INTEGER NOT NULL DEFAULT 0,
+        con_veredicto  INTEGER NOT NULL DEFAULT 0,
+        sin_veredicto  INTEGER NOT NULL DEFAULT 0,
+        respaldados    INTEGER NOT NULL DEFAULT 0,
+        sin_respaldo   INTEGER NOT NULL DEFAULT 0,
+        sin_auditar    INTEGER NOT NULL DEFAULT 0,
+        concentracion_instrumento TEXT NOT NULL DEFAULT '',
+        concentracion_ticker      TEXT NOT NULL DEFAULT '',
+        concentracion_peso        TEXT,    -- Decimal como texto; nulo sin pesos
+        error          TEXT NOT NULL DEFAULT ''
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS trading_consejo_veredicto (
+        consejo_id     INTEGER NOT NULL,
+        posicion       INTEGER NOT NULL,   -- el orden de la cartera en esa corrida
+        instrumento    TEXT NOT NULL,
+        ticker         TEXT NOT NULL DEFAULT '',  -- vacío en un fondo (L9)
+        clase          TEXT NOT NULL DEFAULT '',  -- lo que la posición es
+        clase_analisis TEXT NOT NULL DEFAULT '',  -- o `sin_serie` si no se pudo
+        veredicto      TEXT NOT NULL DEFAULT '',  -- comprar | mantener | vender
+        motivo         TEXT NOT NULL DEFAULT '',
+        auditado       INTEGER NOT NULL DEFAULT 0,
+        respaldado     INTEGER NOT NULL DEFAULT 0,
+        error          TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (consejo_id, posicion)
+    );
+    """,
+    # Una fila por palabra y no tres columnas: las palabras son las de
+    # `debate.VEREDICTOS`, y una columna por palabra obligaría a migrar el
+    # esquema el día que la escala cambie, además de perder en silencio una
+    # palabra que no estuviera prevista.
+    """
+    CREATE TABLE IF NOT EXISTS trading_consejo_palabra (
+        consejo_id INTEGER NOT NULL,
+        palabra    TEXT NOT NULL,
+        cuantas    INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (consejo_id, palabra)
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS trading_consejo_moneda (
+        consejo_id INTEGER NOT NULL,
+        moneda     TEXT NOT NULL,
+        posiciones INTEGER NOT NULL DEFAULT 0,
+        valor      TEXT,   -- Decimal como texto; nulo si alguna no se pudo valuar
+        peso       TEXT,   -- Decimal como texto; nulo si no hay tipo de cambio
+        PRIMARY KEY (consejo_id, moneda)
     );
     """,
 ]
@@ -2375,5 +2459,463 @@ def consejo_posiciones(conn: sqlite3.Connection, *, router=None,
             + [f"el consejo de la cartera falló: {type(exc).__name__}: {exc}"]
         )
         return salida
+
+
+# --- Los veredictos guardados ------------------------------------------------
+
+
+# Las columnas de una corrida, en el orden en que se guardan y se leen. Son las
+# del resumen y las del uso, aplanadas: un contador no es un documento, y
+# guardarlo como JSON obligaría a parsearlo para leer un número.
+COLUMNAS_CONSEJO = (
+    "id",
+    "creado",
+    "proveedor",
+    "modelo",
+    "tokens_entrada",
+    "tokens_salida",
+    "llamadas",
+    "llamadas_red",
+    "total",
+    "analizables",
+    "sin_analizar",
+    "con_veredicto",
+    "sin_veredicto",
+    "respaldados",
+    "sin_respaldo",
+    "sin_auditar",
+    "concentracion_instrumento",
+    "concentracion_ticker",
+    "concentracion_peso",
+    "error",
+)
+
+
+# Lo que se guarda de cada veredicto, en el orden en que se escribe y se lee. Es
+# lo que la pantalla necesita para mostrar el consejo de una posición. **No está
+# el dinero de la posición** —cantidad, coste, valor, peso—: esas son las reglas
+# de Cartera y una copia guardada sería una segunda versión que envejece con el
+# mercado. La pantalla las lee de `posiciones()`, que es de donde salieron.
+COLUMNAS_VEREDICTO = (
+    "instrumento",
+    "ticker",
+    "clase",
+    "clase_analisis",
+    "veredicto",
+    "motivo",
+    "auditado",
+    "respaldado",
+    "error",
+)
+
+
+def _consejo_guardado_vacio() -> dict:
+    """La forma de una corrida guardada, siempre la misma.
+
+    Es la de `consejo_posiciones()` más `id` y `creado`: una corrida guardada
+    tiene identidad y fecha, y la pantalla las muestra. Todo lo demás es lo que
+    devolvió el consejo, para que T8 pinte una corrida guardada con el mismo
+    código que una recién corrida.
+    """
+    salida = _consejo_posiciones_vacio()
+    salida["id"] = None
+    salida["creado"] = ""
+    return salida
+
+
+def _fallo_consejo_guardado(error: str, *, consejo_id: int | None = None,
+                            creado: str = "") -> dict:
+    """La forma vacía con el error puesto: el único camino de salida sin datos.
+
+    Un fallo no devuelve media corrida. Lo que no se guardó o no se pudo leer
+    vuelve como la forma vacía, para que la pantalla no muestre un veredicto
+    suelto como si fuera una corrida.
+    """
+    salida = _consejo_guardado_vacio()
+    salida["id"] = consejo_id
+    salida["creado"] = creado
+    salida["error"] = error
+    return salida
+
+
+def _mapa(valor: Any, nombre: str) -> tuple[Mapping, str]:
+    """Un valor que tiene que ser un diccionario, o el motivo en español."""
+    if isinstance(valor, Mapping):
+        return valor, ""
+    return {}, (
+        f"'{nombre}' tiene que ser un diccionario, y llegó {type(valor).__name__}"
+    )
+
+
+def _lista_de_mapas(valor: Any, nombre: str) -> tuple[list[Mapping], str]:
+    """Una lista de diccionarios, o el motivo en español."""
+    if isinstance(valor, list) and all(isinstance(fila, Mapping) for fila in valor):
+        return valor, ""
+    return [], (
+        f"'{nombre}' tiene que ser una lista de diccionarios, y llegó "
+        f"{type(valor).__name__}"
+    )
+
+
+def _texto_decimal(valor: Any) -> str | None:
+    """Un `Decimal` como texto, que es como se guarda el dinero en el repositorio.
+
+    Un `float` no entra ni de paso: `str(Decimal("0.1"))` es `"0.1"` y
+    `0.1` en binario no lo es. Si llega un número que no es `Decimal` se convierte
+    por su texto, nunca por su coma flotante.
+    """
+    if valor is None:
+        return None
+    if isinstance(valor, Decimal):
+        return str(valor)
+    return str(Decimal(str(valor)))
+
+
+def _decimal(texto: Any) -> Decimal | None:
+    """El `Decimal` que se guardó como texto, o `None` si no se guardó.
+
+    `None` no es cero: un peso que no se pudo calcular no pesa 0 %.
+    """
+    return None if texto is None else Decimal(str(texto))
+
+
+def _insertar_corrida(conn: sqlite3.Connection, fila: tuple, veredictos: list,
+                      palabras: list, monedas: list) -> int:
+    """Escribe la corrida, sus veredictos y sus listas, o no escribe nada.
+
+    SAVEPOINT y no BEGIN, por lo mismo que en `guardar()`: vale igual si la
+    conexión ya está en una transacción (los tests comparten una en memoria) o si
+    va en autocommit (la app), y un fallo a medio escribir no deja una corrida sin
+    veredictos —que se leería como una cartera sin posiciones—.
+    """
+    conn.execute("SAVEPOINT trading_guardar_consejo")
+    try:
+        cursor = conn.execute(
+            "INSERT INTO trading_consejo "
+            "(creado, proveedor, modelo, tokens_entrada, tokens_salida, "
+            " llamadas, llamadas_red, total, analizables, sin_analizar, "
+            " con_veredicto, sin_veredicto, respaldados, sin_respaldo, "
+            " sin_auditar, concentracion_instrumento, concentracion_ticker, "
+            " concentracion_peso, error) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            fila,
+        )
+        consejo_id = int(cursor.lastrowid)
+        conn.executemany(
+            "INSERT INTO trading_consejo_veredicto "
+            "(consejo_id, posicion, instrumento, ticker, clase, clase_analisis, "
+            " veredicto, motivo, auditado, respaldado, error) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            [
+                (consejo_id, posicion, *datos)
+                for posicion, datos in enumerate(veredictos)
+            ],
+        )
+        conn.executemany(
+            "INSERT INTO trading_consejo_palabra (consejo_id, palabra, cuantas) "
+            "VALUES (?,?,?)",
+            [(consejo_id, palabra, cuantas) for palabra, cuantas in palabras],
+        )
+        conn.executemany(
+            "INSERT INTO trading_consejo_moneda "
+            "(consejo_id, moneda, posiciones, valor, peso) VALUES (?,?,?,?,?)",
+            [(consejo_id, *datos) for datos in monedas],
+        )
+    except Exception:
+        try:
+            conn.execute("ROLLBACK TO trading_guardar_consejo")
+            conn.execute("RELEASE trading_guardar_consejo")
+        except Exception:  # noqa: BLE001 - el error que importa es el de arriba
+            pass
+        raise
+    conn.execute("RELEASE trading_guardar_consejo")
+    return consejo_id
+
+
+def _veredictos_guardados(conn: sqlite3.Connection, consejo_id: int) -> list[dict]:
+    """Los veredictos de una corrida, en el orden de la cartera.
+
+    El orden se guardó con la corrida y se lee por él: dos corridas sobre la misma
+    cartera tienen que mostrar las posiciones en el mismo orden que la pantalla de
+    Cartera.
+    """
+    return [
+        {
+            "instrumento": str(fila[0]),
+            "ticker": str(fila[1]),
+            "clase": str(fila[2]),
+            "clase_analisis": str(fila[3]),
+            "veredicto": str(fila[4]),
+            "motivo": str(fila[5]),
+            "auditado": bool(fila[6]),
+            "respaldado": bool(fila[7]),
+            "error": str(fila[8]),
+        }
+        for fila in conn.execute(
+            f"SELECT {', '.join(COLUMNAS_VEREDICTO)} "
+            "FROM trading_consejo_veredicto WHERE consejo_id = ? "
+            "ORDER BY posicion",
+            (consejo_id,),
+        )
+    ]
+
+
+def _palabras_guardadas(conn: sqlite3.Connection, consejo_id: int) -> dict[str, int]:
+    """Cuántas posiciones cayeron en cada palabra, tal como se guardó."""
+    return {
+        str(fila[0]): int(fila[1])
+        for fila in conn.execute(
+            "SELECT palabra, cuantas FROM trading_consejo_palabra "
+            "WHERE consejo_id = ? ORDER BY palabra",
+            (consejo_id,),
+        )
+    }
+
+
+def _monedas_guardadas(conn: sqlite3.Connection, consejo_id: int) -> list[dict]:
+    """Cuánto hay en cada moneda, sin sumar monedas distintas.
+
+    Se guarda por moneda y no como un total porque el total entre monedas no
+    existe sin tipo de cambio: sumarlas daría un número plausible y falso.
+    """
+    return [
+        {
+            "moneda": str(fila[0]),
+            "posiciones": int(fila[1]),
+            "valor": _decimal(fila[2]),
+            "peso": _decimal(fila[3]),
+        }
+        for fila in conn.execute(
+            "SELECT moneda, posiciones, valor, peso FROM trading_consejo_moneda "
+            "WHERE consejo_id = ? ORDER BY moneda",
+            (consejo_id,),
+        )
+    ]
+
+
+def _leer_consejo(conn: sqlite3.Connection, consejo_id: int) -> dict:
+    """Una corrida entera por su id. Nunca lanza.
+
+    La corrida y sus tres listas se leen **por el mismo `consejo_id`**: un
+    veredicto de otra corrida no puede colarse al lado de este resumen porque la
+    consulta no lo pide. Es lo que hace que leer la última devuelva la última
+    entera y no una mezcla.
+    """
+    try:
+        filas = conn.execute(
+            f"SELECT {', '.join(COLUMNAS_CONSEJO)} FROM trading_consejo "
+            "WHERE id = ?",
+            (consejo_id,),
+        ).fetchall()
+        if not filas:
+            return _fallo_consejo_guardado(
+                f"no hay ninguna corrida del consejo con id {consejo_id}",
+                consejo_id=consejo_id,
+            )
+        datos = dict(zip(COLUMNAS_CONSEJO, filas[0]))
+        resumen = _resumen_vacio()
+        resumen.update({
+            "total": int(datos["total"]),
+            "analizables": int(datos["analizables"]),
+            "sin_analizar": int(datos["sin_analizar"]),
+            "con_veredicto": int(datos["con_veredicto"]),
+            "sin_veredicto": int(datos["sin_veredicto"]),
+            "por_veredicto": _palabras_guardadas(conn, consejo_id),
+            "respaldados": int(datos["respaldados"]),
+            "sin_respaldo": int(datos["sin_respaldo"]),
+            "sin_auditar": int(datos["sin_auditar"]),
+            "concentracion": {
+                "instrumento": str(datos["concentracion_instrumento"]),
+                "ticker": str(datos["concentracion_ticker"]),
+                "peso": _decimal(datos["concentracion_peso"]),
+            },
+            "monedas": _monedas_guardadas(conn, consejo_id),
+        })
+        return {
+            "id": int(datos["id"]),
+            "creado": str(datos["creado"]),
+            "posiciones": _veredictos_guardados(conn, consejo_id),
+            "resumen": resumen,
+            "proveedor": str(datos["proveedor"]),
+            "modelo": str(datos["modelo"]),
+            "uso": {
+                "entrada": int(datos["tokens_entrada"]),
+                "salida": int(datos["tokens_salida"]),
+                "llamadas": int(datos["llamadas"]),
+            },
+            "llamadas_red": int(datos["llamadas_red"]),
+            "error": str(datos["error"]),
+        }
+    except Exception as exc:  # noqa: BLE001 - nunca lanza
+        return _fallo_consejo_guardado(
+            f"no se pudo leer la corrida {consejo_id}: "
+            f"{type(exc).__name__}: {exc}",
+            consejo_id=consejo_id,
+        )
+
+
+def guardar_consejo(conn: sqlite3.Connection, datos: Mapping) -> dict:
+    """Guarda una corrida del consejo y devuelve la corrida tal como quedó.
+
+    `datos` es lo que devuelve `consejo_posiciones()`: las posiciones con su
+    veredicto, el resumen, el proveedor, el modelo, el uso y el error.
+
+    **Una corrida es una corrida.** Dos corridas del consejo son dos corridas,
+    igual que dos análisis son dos informes (`guardar()`): la spec no define una
+    clave natural y no se inventa una. La segunda no pisa a la primera, y leer
+    devuelve **la última entera** —sus veredictos y su resumen—, nunca un
+    veredicto de una corrida vieja al lado del resumen de una nueva.
+
+    **Por qué devuelve la corrida y no un id.** Lo que se guardó es lo que se
+    puede mostrar. Devolver sólo el id obligaría a la pantalla a pedir la corrida
+    otra vez para saber qué quedó escrito; se lee de la base después de escribir,
+    así lo que vuelve es lo que hay y no lo que se creía estar guardando.
+
+    **Qué guarda de cada posición.** Instrumento, ticker (vacío en un fondo, L9),
+    clase, clase de análisis, la palabra del veredicto, el motivo, si se auditó,
+    si se respaldó y su error. No guarda cantidad, coste, valor ni peso: son las
+    reglas del dinero del módulo Cartera, y una copia guardada sería una segunda
+    versión que envejece con el mercado.
+
+    **No valida la palabra del veredicto.** Una palabra que no esté en
+    `debate.VEREDICTOS` se guarda tal cual: tirar la corrida entera —32
+    posiciones— por una palabra sería perder el consejo que sí se produjo, y lo
+    que hay que mostrar es lo que el modelo dijo. `RATINGS` y `VEREDICTOS` son
+    escalas distintas y acá no se mapea ninguna (L11).
+
+    **Nunca lanza.** Un `datos` que no tiene la forma, una base que no se puede
+    escribir o una tabla que falta vuelven con la forma vacía y el `error` en
+    español. Lo que no se guardó no se inventa: `id` queda en `None`.
+    """
+    if not isinstance(datos, Mapping):
+        return _fallo_consejo_guardado(
+            "un consejo tiene que ser un diccionario, y llegó "
+            f"{type(datos).__name__}"
+        )
+
+    posiciones, motivo = _lista_de_mapas(
+        datos.get("posiciones") or [], "posiciones"
+    )
+    if motivo:
+        return _fallo_consejo_guardado(motivo)
+    resumen, motivo = _mapa(datos.get("resumen") or {}, "resumen")
+    if motivo:
+        return _fallo_consejo_guardado(motivo)
+    uso, motivo = _mapa(datos.get("uso") or {}, "uso")
+    if motivo:
+        return _fallo_consejo_guardado(motivo)
+    palabras, motivo = _mapa(
+        resumen.get("por_veredicto") or {}, "resumen.por_veredicto"
+    )
+    if motivo:
+        return _fallo_consejo_guardado(motivo)
+    concentracion, motivo = _mapa(
+        resumen.get("concentracion") or {}, "resumen.concentracion"
+    )
+    if motivo:
+        return _fallo_consejo_guardado(motivo)
+    monedas, motivo = _lista_de_mapas(
+        resumen.get("monedas") or [], "resumen.monedas"
+    )
+    if motivo:
+        return _fallo_consejo_guardado(motivo)
+
+    # El `creado` es el de la corrida guardada: `consejo_posiciones()` no devuelve
+    # fecha, y ponerle una de origen sería un segundo reloj que después no cierra
+    # con el orden en que se guardaron las corridas.
+    creado = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    fila = (
+        creado,
+        str(datos.get("proveedor") or ""),
+        str(datos.get("modelo") or ""),
+        int(uso.get("entrada") or 0),
+        int(uso.get("salida") or 0),
+        int(uso.get("llamadas") or 0),
+        int(datos.get("llamadas_red") or 0),
+        int(resumen.get("total") or 0),
+        int(resumen.get("analizables") or 0),
+        int(resumen.get("sin_analizar") or 0),
+        int(resumen.get("con_veredicto") or 0),
+        int(resumen.get("sin_veredicto") or 0),
+        int(resumen.get("respaldados") or 0),
+        int(resumen.get("sin_respaldo") or 0),
+        int(resumen.get("sin_auditar") or 0),
+        str(concentracion.get("instrumento") or ""),
+        str(concentracion.get("ticker") or ""),
+        _texto_decimal(concentracion.get("peso")),
+        str(datos.get("error") or ""),
+    )
+    veredictos = [
+        (
+            str(posicion.get("instrumento") or ""),
+            str(posicion.get("ticker") or ""),
+            str(posicion.get("clase") or ""),
+            str(posicion.get("clase_analisis") or ""),
+            str(posicion.get("veredicto") or ""),
+            str(posicion.get("motivo") or ""),
+            1 if posicion.get("auditado") else 0,
+            1 if posicion.get("respaldado") else 0,
+            str(posicion.get("error") or ""),
+        )
+        for posicion in posiciones
+    ]
+    lista_palabras = [
+        (str(palabra), int(cuantas or 0)) for palabra, cuantas in palabras.items()
+    ]
+    lista_monedas = [
+        (
+            str(moneda.get("moneda") or ""),
+            int(moneda.get("posiciones") or 0),
+            _texto_decimal(moneda.get("valor")),
+            _texto_decimal(moneda.get("peso")),
+        )
+        for moneda in monedas
+    ]
+
+    try:
+        consejo_id = _insertar_corrida(
+            conn, fila, veredictos, lista_palabras, lista_monedas
+        )
+    except Exception as exc:  # noqa: BLE001 - nunca lanza
+        return _fallo_consejo_guardado(
+            f"no se pudo guardar el consejo: {type(exc).__name__}: {exc}",
+            creado=creado,
+        )
+
+    return _leer_consejo(conn, consejo_id)
+
+
+def consejo_guardado(conn: sqlite3.Connection,
+                     consejo_id: int | None = None) -> dict:
+    """La última corrida guardada, entera. Sin corridas, la forma vacía.
+
+    **La última es la última que se guardó, no la de fecha más alta.** El orden es
+    el `id`, que es el orden de las corridas: dos corridas en el mismo segundo son
+    dos corridas, y un reloj que se atrasa no puede reordenar la historia.
+
+    **Con `consejo_id` se lee ésa.** La pantalla no lo pasa —quiere la última—,
+    pero una corrida vieja sigue existiendo y negarlo sería mentir sobre lo que
+    hay guardado.
+
+    **Sin corridas no es un error.** Una base con el esquema al día y ninguna
+    corrida devuelve la forma vacía con `error` en `""`: no hay nada que mostrar,
+    y eso no es un problema. Una base **sin la tabla** sí lo dice, porque ahí
+    falta el esquema y callarlo taparía un problema real con una cartera vacía.
+
+    **Nunca lanza.**
+    """
+    if consejo_id is not None:
+        return _leer_consejo(conn, consejo_id)
+    try:
+        fila = conn.execute("SELECT MAX(id) FROM trading_consejo").fetchone()
+    except Exception as exc:  # noqa: BLE001 - nunca lanza
+        return _fallo_consejo_guardado(
+            "no se pudo leer la última corrida del consejo: "
+            f"{type(exc).__name__}: {exc}"
+        )
+    ultimo = fila[0] if fila else None
+    if ultimo is None:
+        return _consejo_guardado_vacio()
+    return _leer_consejo(conn, int(ultimo))
 
 
