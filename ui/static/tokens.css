@@ -269,7 +269,7 @@ html[data-theme="dark"][data-acento="grafito"] {
 }
 
 @media (forced-colors: active) {
-  .card, .fila, .aviso { border: 1px solid CanvasText; }
+  .card, .fila, .aviso, .cabecera { border: 1px solid CanvasText; }
 }
 
 * { box-sizing: border-box; }
@@ -434,6 +434,33 @@ h1 {
   margin: 0 0 var(--space-2);
 }
 .sub { color: var(--text-secondary); margin: 0 0 var(--space-8); font-size: var(--text-base); }
+
+/* La cabecera de la portada es una banda: al correr la página el título se
+   queda y el contenido pasa por debajo, así que el scroll tiene una referencia.
+   Los márgenes negativos la llevan a los bordes de `main` sin tocar su relleno,
+   que comparten trece plantillas.
+
+   Pegajosa solo de 900 para arriba: por debajo, la barra superior ya es
+   `sticky` con `z-index: 5` y las dos bandas se pelearían por el mismo borde.
+
+   La banda lleva SOLO el título. Con la ceja dentro medía 111 px de alto y se
+   comía el 12 % de una ventana de 900 para siempre; con el título solo son 70.
+   La ceja se queda debajo, dentro del relleno de `main`, y corre con el texto. */
+.cabecera { margin-bottom: var(--space-2); }
+.cabecera h1 { margin-bottom: 0; }
+@media (min-width: 900px) {
+  .cabecera {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: calc(-1 * var(--space-12)) calc(-1 * var(--space-8)) var(--space-2);
+    padding: var(--space-4) var(--space-8) var(--space-3);
+    background: color-mix(in srgb, var(--bg-base) 85%, transparent);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--separator);
+  }
+}
 
 /* El encabezado de sección sube a `--text-xl` y a peso 700. Estaba en 22 px y
    peso 600, casi el mismo peso visual que el cuerpo: en una pantalla con seis
