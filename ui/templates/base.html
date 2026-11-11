@@ -1,3 +1,4 @@
+{% from "_iconos.html" import icono %}
 <!DOCTYPE html>
 {#- El tema y el acento los pone el servidor, no el navegador: la elección es
     una preferencia guardada y tiene que salir ya puesta en el primer pintado.
@@ -21,15 +22,33 @@
   {# La portada es la raíz: sin esta entrada no hay vuelta desde un módulo. #}
   <a href="/" {% if activo == "portada" %}aria-current="page"{% endif %}>Portada</a>
   {% for m in modulos %}
-    <a href="/modulo/{{ m.nombre }}"
-       {% if m.nombre == activo %}aria-current="page"{% endif %}>{{ m.titulo }}</a>
+    {#- `data-tono` pinta el icono del menú y, cuando estás dentro, el velo del
+        fondo de la página. El mapa de colores está en tokens.css, en un solo
+        sitio, para que el icono y el velo no se desincronicen. El título va en
+        un `<span>` para que la entrada sea dos piezas —dibujo y palabra— y el
+        `gap` del CSS las separe sin depender de un espacio en blanco. -#}
+    <a href="/modulo/{{ m.nombre }}" data-tono="{{ m.nombre }}"
+       {% if m.nombre == activo %}aria-current="page"{% endif %}>{{ icono(m.nombre) }}<span>{{ m.titulo }}</span></a>
   {% endfor %}
   {# Opciones no es un módulo: es una pantalla del shell, como la portada. #}
   <a href="/opciones" {% if activo == "opciones" %}aria-current="page"{% endif %}>Opciones</a>
 </nav>
 {% endmacro %}
 
-<body>
+{#- El tono va en el `body` porque el velo del módulo se pinta en la página y no
+    en las tarjetas: `body[data-tono]` cambia `--bg-pantalla`. `activo` vale el
+    nombre del módulo, y en la portada, «opciones» o una pantalla vacía vale lo
+    suyo o nada; esos valores no están en el mapa de colores, así que la página
+    se queda en `--bg-base`. -#}
+{#- El cielo es decoración, no información: la descripción, la probabilidad y
+    las temperaturas ya las dice el bloque del clima, y el fondo sólo repite su
+    color. Por eso viaja en un atributo y no en texto, y por eso `cielo` sólo
+    existe en la portada: en las demás pantallas está indefinido, el `if` no se
+    cumple y no se pinta el atributo, así que ningún módulo hereda el
+    degradado. Sin previsión `cielo` llega vacío y la portada se queda en su
+    fondo normal, en vez de inventar un cielo despejado. `data-noche` va aparte
+    porque la noche no es un quinto cielo: es el mismo con otra luz. -#}
+<body data-tono="{{ activo }}"{% if cielo %} data-cielo="{{ cielo.estado }}"{% if cielo.noche %} data-noche="si"{% endif %}{% endif %}>
 <div class="shell">
   <aside>
     <div class="marca">VictorIA</div>

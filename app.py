@@ -187,6 +187,51 @@ def _portada_clima() -> dict:
     }
 
 
+# El cielo de la portada: cuatro estados y la noche aparte. El fondo sólo sabe
+# distinguir cuatro cielos, así que la descripción del día se resume a uno. El
+# orden importa: «aguanieve» lleva «nieve» y «lluvia helada» lleva «lluvia».
+_CIELOS = (
+    ("nieve", ("nieve", "aguanieve", "granos")),
+    ("lluvia", ("lluvia", "chubasco", "tormenta", "llovizna")),
+    ("sol", ("despejado", "soleado")),
+)
+
+
+def _es_de_noche(hoy, momento: datetime | None = None) -> bool:
+    """Si a esta hora ya es de noche, con el amanecer y el atardecer del día.
+
+    Los dos vienen de Open-Meteo como `2026-11-06T07:52`, en hora local y con el
+    mismo formato, así que la comparación es de texto y no hay que interpretar
+    fechas. Sin ellos se cae a la hora: antes de las 7 o después de las 21.
+    """
+    momento = momento or datetime.now()
+    ahora = momento.strftime("%Y-%m-%dT%H:%M")
+    amanecer = getattr(hoy, "amanecer", None)
+    atardecer = getattr(hoy, "atardecer", None)
+    if amanecer and atardecer:
+        return not (amanecer <= ahora <= atardecer)
+    return momento.hour < 7 or momento.hour >= 21
+
+
+def _cielo_portada(hoy, momento: datetime | None = None) -> dict:
+    """El estado del cielo para pintar el fondo de la portada.
+
+    Es decoración, no información: la descripción real, la probabilidad y las
+    temperaturas las da el bloque del clima. Sin previsión devuelve un
+    diccionario vacío y la portada se queda en su fondo normal, porque inventar
+    un cielo despejado cuando no hay dato es afirmar algo que no se sabe.
+    """
+    if hoy is None:
+        return {}
+    descripcion = (getattr(hoy, "descripcion", "") or "").lower()
+    estado = "nubes"
+    for nombre, pistas in _CIELOS:
+        if any(pista in descripcion for pista in pistas):
+            estado = nombre
+            break
+    return {"estado": estado, "noche": _es_de_noche(hoy, momento)}
+
+
 def _cambio_del_dia(serie: list[dict]) -> dict | None:
     """La variación entre las dos últimas valoraciones guardadas.
 
@@ -319,9 +364,15 @@ def inicio(request: Request):
         return plantillas.TemplateResponse(
             request, "vacio.html", _contexto(request, activo="")
         )
+    datos = _datos_portada()
     return plantillas.TemplateResponse(
         request, "portada.html",
-        _contexto(request, activo="portada", datos=_datos_portada()),
+        _contexto(
+            request, activo="portada", datos=datos,
+            # El fondo de la portada sigue al cielo del día (decoración: el
+            # dato está en el bloque del clima).
+            cielo=_cielo_portada(datos["clima"]["hoy"]),
+        ),
     )
 
 

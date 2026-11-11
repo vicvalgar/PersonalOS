@@ -62,6 +62,21 @@
   --tinte-notas: color-mix(in srgb, var(--accent) 10%, var(--bg-base));
   --tinte-dias: color-mix(in srgb, var(--cielo-sol) 10%, var(--bg-base));
 
+  /* Cuánto se tiñe el fondo de un módulo. Es un velo, no un tinte de tarjeta:
+     va sobre --bg-base y lo único que hace es que un módulo no se vea igual que
+     la portada. Se repite en los dos bloques oscuros porque en oscuro mezcla
+     sobre negro y al 6 % no se vería. */
+  --velo-modulo: 6%;
+
+  /* Y cuánto se tiñe el cielo de la portada. Más alto que el del módulo porque
+     el cielo sólo se ve en el aire entre tarjetas —las tarjetas son opacas— y
+     ahí el velo es todo el color que hay. Medido: el sol deja el alto de la
+     página en #FCF2DF, y --text-primary encima sigue en 15,16:1. */
+  --velo-cielo: 14%;
+  /* Sobre qué se mezcla el cielo. En claro, el fondo de la página; en oscuro
+     cambia a `--bg-raised` (ver el bloque del cielo, más abajo). */
+  --cielo-base: var(--bg-base);
+
   /* Un color por persona en los gastos compartidos. Los cuatro pasan AA sobre
      los dos fondos claros, con contrastes de 5,56, 5,43, 7,03 y 6,29. */
   --persona-1: #B4432A;
@@ -174,6 +189,19 @@ html[data-theme="dark"] {
   --tinte-notas: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
   --tinte-dias: color-mix(in srgb, var(--cielo-sol) 30%, var(--bg-raised));
 
+  /* El velo del módulo, con más mezcla que en claro: sobre negro el 6 % no se
+     ve. Al 12 % el fondo deja de ser #000000 sin llegar a competir con la
+     tarjeta, que sigue en --bg-raised. */
+  --velo-modulo: 12%;
+
+  /* El del cielo, por el mismo motivo: sin esto se quedaría en el 14 % del
+     claro, que sobre negro se pierde. Medido con el sol: #4A3A14, y
+     --text-primary encima en 9,60:1. */
+  --velo-cielo: 22%;
+  /* Y se mezcla sobre `--bg-raised`, no sobre negro: sobre negro el cielo
+     restaba luz y la portada se veía más oscura que sus tarjetas. */
+  --cielo-base: var(--bg-raised);
+
   /* Los mismos cuatro matices, aclarados hasta pasar AA sobre negro. */
   --persona-1: #D46147;
   --persona-2: #AB7B00;
@@ -248,6 +276,15 @@ html[data-theme="dark"][data-acento="grafito"] {
     --tinte-notas: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
     --tinte-dias: color-mix(in srgb, var(--cielo-sol) 30%, var(--bg-raised));
 
+    /* Y el velo del módulo, por el mismo motivo que los tintes: sin esto, con
+       «tema: sistema» el velo se quedaría en el 6 % del tema claro, que sobre
+       negro no se ve. */
+    --velo-modulo: 12%;
+
+    /* Y el del cielo, que se quedaría en el 14 % del claro. */
+    --velo-cielo: 22%;
+    --cielo-base: var(--bg-raised);
+
     /* Los mismos cuatro matices, aclarados hasta pasar AA sobre negro. */
     --persona-1: #D46147;
     --persona-2: #AB7B00;
@@ -309,7 +346,10 @@ html[data-theme="dark"][data-acento="grafito"] {
 
 body {
   margin: 0;
-  background: var(--bg-base);
+  /* `--bg-pantalla` lo pone cada módulo (ver «El velo de un módulo» más abajo).
+     La portada, las pantallas del shell y cualquier página sin módulo se
+     quedan en --bg-base, que es el valor por defecto. */
+  background: var(--bg-pantalla, var(--bg-base));
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: var(--text-base);
@@ -418,7 +458,12 @@ aside {
 }
 
 nav a {
-  display: block;
+  /* Fila de dos piezas: el icono del módulo y su palabra. El `gap` las separa
+     y el `padding` es el mismo por los cuatro lados, así que Portada y Opciones
+     —que no llevan icono— arrancan en la misma vertical que los módulos. */
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   min-height: 44px;
   padding: var(--space-3);
   border-radius: var(--radius-control);
@@ -427,6 +472,23 @@ nav a {
   transition: background var(--dur-fast) var(--ease-spring);
 }
 nav a:hover { color: var(--text-primary); }
+
+/* El icono es un SVG en línea de 16 px: no es una fuente ni una imagen que se
+   descargue aparte, y hereda el color de la letra, así que aquí sólo hay que
+   fijar el tamaño. `flex: none` evita que la palabra larga lo aplaste cuando la
+   barra se estrecha a 180 px. */
+.icono {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* Cada módulo lleva en el menú el icono de su color: el mismo que tiñe el fondo
+   cuando estás dentro. El dibujo es decoración redundante —la palabra ya dice
+   qué módulo es— así que no necesita AA de texto; aun así los siete tonos se
+   ven sobre los dos fondos de la barra. Portada y Opciones no lo llevan porque
+   no son módulos. */
+nav a[data-tono] .icono { color: var(--tono); }
 
 /* El activo se marca con una barra y un lavado del propio texto, no con un
    relleno de acento: era el único bloque saturado del marco y pesaba más que
@@ -440,6 +502,15 @@ nav a[aria-current="page"] {
   color: var(--text-primary);
   font-weight: 600;
   box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Un módulo se marca con SU color. La barra era la del acento en todas, así que
+   en Cartera se veía una barra azul al lado de un punto verde y las dos señales
+   se contradecían. El selector pide `[data-tono]` y no `var(--tono)` a secas:
+   Portada y Opciones heredan el tono del `body` y se pintarían del color del
+   módulo en el que estás. */
+nav a[data-tono][aria-current="page"] {
+  box-shadow: inset 3px 0 0 var(--tono);
 }
 
 /* El tope de 880 dejaba una banda muerta a la derecha en cuanto la ventana
@@ -1443,14 +1514,77 @@ html[data-theme="dark"] .muestra {
 .widget.tinte-notas { background: var(--tinte-notas); }
 .widget.tinte-dias { background: var(--tinte-dias); }
 
-/* Las tarjetas de datos y las de acción no son lo mismo. Las primeras llevan el
-   tono del módulo; las segundas, el de la marca. Antes iban todas peladas en
-   --bg-raised y la pantalla se leía como una sola superficie: medido, siete de
-   siete tarjetas de la cartera eran el mismo color. */
-.card.composicion, .card.tabla-posiciones, .card.grafico {
-  background: var(--tinte-cartera);
+/* --- El velo de un módulo ------------------------------------------------
+   Dentro de un módulo el color se va a la página, no a las cajas. Todas las
+   tarjetas vuelven a --bg-raised —una sola superficie— y lo que distingue el
+   módulo es un velo bajo sobre --bg-base. Siete tarjetas con siete tonos se
+   leen como un carnaval, y un color que lo lleva todo deja de significar algo.
+
+   La portada va al revés a propósito: es una pantalla de resumen donde cada
+   bloque es un módulo distinto, así que ahí el tono sí distingue y vive en
+   `.widget.tinte-*`, que sólo usan sus plantillas.
+
+   El velo es bajo y se mide: el texto que no va dentro de una tarjeta —`h1`,
+   `h2`, un `.meta` suelto— se apoya en este fondo y tiene que seguir en AA. Lo
+   comprueba `tests/test_tokens_contraste.py`.
+
+   El tono de cada módulo se declara UNA vez, en `[data-tono]`, y lo usan dos
+   cosas: el velo de la página y el punto del menú lateral. Así no pueden
+   desincronizarse —si un módulo cambia de color, cambia en los dos sitios— y
+   el menú se lee como la leyenda del velo. */
+[data-tono="cartera"] { --tono: var(--color-success); }
+[data-tono="clima"] { --tono: var(--cielo-sol); }
+[data-tono="lector"] { --tono: var(--cielo-lluvia); }
+[data-tono="finance"] { --tono: var(--persona-1); }
+[data-tono="captura"] { --tono: var(--persona-4); }
+[data-tono="designer"] { --tono: var(--persona-3); }
+[data-tono="trading"] { --tono: var(--accent); }
+
+/* La portada lleva `data-tono="portada"`, que no está en el mapa: `--tono` se
+   queda sin definir, `--bg-pantalla` sale inválido y entra el valor por defecto
+   de `body`. Es a propósito: en la portada el color vive en las tarjetas. */
+body[data-tono] {
+  --bg-pantalla: color-mix(in srgb, var(--tono) var(--velo-modulo), var(--bg-base));
 }
-.card.formulario { background: var(--tinte-acento); }
+
+/* El cielo de la portada. Es decoración y no dato: la descripción, la
+   probabilidad y las temperaturas las dice el bloque del clima, y esto sólo
+   repite su color en el fondo. Cuatro estados y la noche, que no es un quinto
+   cielo sino el mismo con otra luz; por eso `body[data-noche]` va DESPUÉS de
+   los cuatro: la especificidad es la misma —un elemento y un atributo—, así
+   que lo único que decide es el orden, y una nevada a las once de la noche
+   tiene que salir de noche.
+
+   El degradado se apaga al 58 % del alto porque las tarjetas son opacas: lo
+   que se ve del cielo es el aire entre ellas, no su contenido, y más abajo la
+   página ya es una pila de cajas donde el tinte sólo ensuciaría los huecos. Es
+   un cielo en la parte de arriba, no un fondo teñido entero.
+
+   Sin previsión no hay `data-cielo` y la portada se queda en su fondo normal:
+   un despejado inventado afirmaría un tiempo que no consta. */
+body[data-cielo="sol"]    { --cielo-fondo: var(--cielo-sol); }
+body[data-cielo="nubes"]  { --cielo-fondo: var(--text-secondary); }
+body[data-cielo="lluvia"] { --cielo-fondo: var(--cielo-lluvia); }
+body[data-cielo="nieve"]  { --cielo-fondo: var(--cielo-nieve); }
+body[data-noche]          { --cielo-fondo: var(--cielo-lluvia); }
+
+/* El cielo se mezcla sobre `--cielo-base`, que en oscuro es `--bg-raised` y no
+   `--bg-base`. Sobre negro el cielo **restaba** luz: la portada se veía más
+   oscura que sus propias tarjetas y el título quedaba sobre una banda negra.
+   Sobre `--bg-raised` el cielo suma y se lee como un resplandor arriba. Es el
+   mismo error que ya se pagó con los tintes de módulo. */
+body[data-cielo] {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--cielo-fondo) var(--velo-cielo), var(--cielo-base)) 0%,
+    var(--bg-base) 45%
+  );
+}
+
+/* Y los bloques respiran: dos tarjetas seguidas no se tocan. Los márgenes
+   colapsan con el `h2` que las separa —los dos son bloques del mismo flujo—,
+   así que esto no suma: se queda con el mayor de los dos. */
+main > .card + .card { margin-top: var(--space-6); }
 
 /* Dentro de una caja teñida el terciario no llega a AA. Medido sobre los tintes
    al 15 %: cartera 4,02:1, notas 3,94:1, días 3,92:1, cuando sobre la tarjeta
@@ -1474,8 +1608,27 @@ html[data-theme="dark"] .muestra {
   letter-spacing: -0.01em;
   color: var(--text-primary);
 }
-.widget > h2 a { color: inherit; text-decoration: none; }
-.widget > h2 a:hover { text-decoration: underline; }
+/* El título lleva el icono del módulo delante. La fila se alinea por el centro
+   y no por la línea base: el SVG mide 16 px y la letra 17, así que apoyado en
+   la base se veía un píxel bajo. El `gap` es de 8 px, la mitad que el del menú,
+   porque aquí el título y el dibujo son una sola pieza y no dos renglones. */
+.widget > h2 a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: inherit;
+  text-decoration: none;
+}
+/* El subrayado del `hover` va en el `<span>` y no en el enlace: con
+   `inline-flex` el texto es un ítem de la fila y la decoración del contenedor no
+   baja hasta él —medido en Chrome, el span daba `text-decoration-line: none`—,
+   así que el título se quedaba sin la señal de que es un enlace. */
+.widget > h2 a:hover span { text-decoration: underline; }
+
+/* El tono lo pone el bloque, que es quien lleva `data-tono`: el mismo mapa de
+   colores del menú y del velo, así que el icono de la tarjeta y el de la barra
+   no pueden discrepar. */
+.widget[data-tono] > h2 .icono { color: var(--tono); }
 
 /* ---------- Ahora ---------- */
 .ahora-fecha {
