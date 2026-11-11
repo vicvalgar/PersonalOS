@@ -159,20 +159,20 @@ def test_elegir_oscuro_guarda_redirige_y_pinta_el_atributo(cliente):
     assert r.headers["location"] == "/opciones"
 
     assert _marcado(_html(cliente, "/opciones"), "tema", "oscuro")
-    assert 'data-theme="oscuro"' in _apertura(_html(cliente))
+    assert 'data-theme="dark"' in _apertura(_html(cliente))
 
 
 def test_el_tema_elegido_se_lee_en_otra_pantalla(cliente):
     """La elección es una preferencia de servidor: viaja entre pantallas."""
     cliente.post("/opciones/apariencia", data={"tema": "claro"})
     for ruta in ("/", "/modulo/lector"):
-        assert 'data-theme="claro"' in _apertura(_html(cliente, ruta)), ruta
+        assert 'data-theme="light"' in _apertura(_html(cliente, ruta)), ruta
 
 
 def test_elegir_sistema_quita_el_atributo(cliente):
     """Con «sistema» no se pone atributo: manda `prefers-color-scheme`."""
     cliente.post("/opciones/apariencia", data={"tema": "oscuro"})
-    assert 'data-theme="oscuro"' in _apertura(_html(cliente))
+    assert 'data-theme="dark"' in _apertura(_html(cliente))
 
     cliente.post("/opciones/apariencia", data={"tema": "sistema"})
     assert "data-theme" not in _apertura(_html(cliente))
@@ -185,7 +185,7 @@ def test_un_tema_que_no_existe_no_se_guarda(cliente):
     assert r.status_code == 200
     assert "«morado»" in r.text
     assert "claro, oscuro o sistema" in r.text
-    assert 'data-theme="oscuro"' in _apertura(_html(cliente))
+    assert 'data-theme="dark"' in _apertura(_html(cliente))
 
 
 # --- El acento (S3) -----------------------------------------------------------
@@ -269,3 +269,25 @@ def test_la_muestra_ensena_el_color_y_el_texto_que_va_encima(cliente):
             f'--texto-muestra-claro: {preset["texto_claro"]}; '
             f'--texto-muestra-oscuro: {preset["texto_oscuro"]}'
         ) in html, f"la muestra del preset «{preset['clave']}» no lleva su par"
+
+
+def test_el_tema_elegido_llega_a_la_hoja_con_el_nombre_que_entiende(cliente):
+    """Elegir tema en Opciones tiene que cambiar algo, y durante un tiempo no lo hizo.
+
+    La preferencia se guarda en castellano («claro», «oscuro») y la hoja de
+    estilos pregunta por `light` y `dark`. El `<html>` salía con
+    `data-theme="claro"`, ninguna regla lo reconocía y mandaba siempre el tema
+    del sistema: en un Windows en oscuro, elegir «claro» no hacía nada.
+    """
+    for guardado, en_la_hoja in (("claro", "light"), ("oscuro", "dark")):
+        cliente.post("/opciones/apariencia", data={"tema": guardado})
+        html = cliente.get("/").text
+        assert f'data-theme="{en_la_hoja}"' in html, (
+            f"con el tema «{guardado}» el <html> no lleva data-theme=\"{en_la_hoja}\": "
+            "la hoja de estilos no lo reconoce y manda el del sistema"
+        )
+
+    cliente.post("/opciones/apariencia", data={"tema": "sistema"})
+    assert "data-theme" not in cliente.get("/").text, (
+        "con «sistema» no se pone data-theme a propósito: ahí decide el navegador"
+    )

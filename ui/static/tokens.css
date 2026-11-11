@@ -1086,6 +1086,18 @@ html[data-theme="dark"] .muestra {
   color: var(--text-secondary);
 }
 
+/* El resumen de la semana: una frase, no un titular. Va encima de los días y en
+   un escalón de texto —--text-md, la misma que el título de un bloque—, no en
+   el de la temperatura grande: la cifra manda y esto es un comentario. La
+   línea se corta a 62ch, como el texto del lector, para que una frase no se
+   lea como un párrafo. */
+.resumen {
+  margin: 0 0 var(--space-6);
+  max-width: 62ch;
+  font-size: var(--text-md);
+  color: var(--text-primary);
+}
+
 .rejilla-dias {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1669,6 +1681,14 @@ html[data-theme="dark"] .muestra {
 body[data-tono] {
   --bg-pantalla: color-mix(in srgb, var(--tono) var(--velo-modulo), var(--bg-base));
 }
+
+/* El clima es la excepción: su fondo es el cielo del día —`data-cielo`, unas
+   líneas más abajo— y no un velo de módulo. El ámbar era un color que no
+   significaba nada y era justo lo que hacía fea la pantalla. Sin previsión no
+   hay cielo y la página se queda en el fondo pelado, en vez de volver al
+   ámbar. `--tono` se queda donde está: el punto del menú y el icono del bloque
+   siguen siendo los del clima. */
+body[data-tono="clima"] { --bg-pantalla: var(--bg-base); }
 
 /* El cielo de la portada. Es decoración y no dato: la descripción, la
    probabilidad y las temperaturas las dice el bloque del clima, y esto sólo

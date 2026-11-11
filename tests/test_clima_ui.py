@@ -453,6 +453,126 @@ def test_la_pagina_sigue_diciendo_de_donde_sale_el_dato(cliente):
     assert "Open-Meteo" in html
 
 
+# --- El resumen de la semana y el cielo del fondo ----------------------------
+#
+# Los umbrales los aprobó el usuario: 50 % de lluvia y 40 km/h de viento. Se
+# prueban por la pantalla, que es donde se leen, con semanas de mentira para que
+# el día que nombra cada frase sea el que toca.
+
+
+def _semana(prob_lluvia: list, viento_kmh: list, codigo: int = 0) -> dict:
+    """Un payload de siete días, del viernes 6 al jueves 12, con la probabilidad
+    de lluvia y el viento que pida el test y el mismo código WMO en todos."""
+    return {
+        "daily": {
+            "time": [f"2026-11-{dia:02d}" for dia in range(6, 13)],
+            "weather_code": [codigo] * 7,
+            "temperature_2m_max": [20.0] * 7,
+            "temperature_2m_min": [10.0] * 7,
+            "precipitation_sum": [0.0] * 7,
+            "precipitation_probability_max": prob_lluvia,
+            "wind_speed_10m_max": viento_kmh,
+        }
+    }
+
+
+def _sembrar_semana(prob_lluvia: list, viento_kmh: list, codigo: int = 0) -> None:
+    """Deja en la caché una semana hecha a medida, por el camino real."""
+    with shell.conexion() as conn:
+        clima.guardar_cache(
+            conn, clima.celda(), _semana(prob_lluvia, viento_kmh, codigo)
+        )
+
+
+def _resumen(html: str) -> str:
+    """La frase que la pantalla pone encima de los días, o «» si no hay ninguna."""
+    encontrado = re.search(r'<p class="resumen">(.*?)</p>', html, re.S)
+    return encontrado.group(1).strip() if encontrado else ""
+
+
+def test_la_lluvia_del_50_por_ciento_nombra_su_dia_y_el_49_no_dice_nada(cliente):
+    _sembrar_semana([0, 0, 0, 0, 0, 50, 0], [0] * 7)
+
+    assert _resumen(_pagina(cliente)) == "Coge paraguas el miércoles.", (
+        "al 50 % el día se nombra, y se nombra el día del dato"
+    )
+
+    _sembrar_semana([0, 0, 0, 0, 0, 49, 0], [0] * 7)
+
+    assert _resumen(_pagina(cliente)) == "", "al 49 % no hay nada que avisar"
+
+
+def test_el_viento_de_40_kmh_nombra_su_dia_y_el_de_39_no_dice_nada(cliente):
+    _sembrar_semana([0] * 7, [40, 0, 0, 0, 0, 0, 0])
+
+    assert _resumen(_pagina(cliente)) == "Ojo con el viento el viernes."
+
+    _sembrar_semana([0] * 7, [39, 0, 0, 0, 0, 0, 0])
+
+    assert _resumen(_pagina(cliente)) == "", "a 39 km/h no hay nada que avisar"
+
+
+def test_dos_dias_de_lluvia_van_en_una_sola_frase_bien_enlazada(cliente):
+    _sembrar_semana([0, 0, 0, 0, 0, 60, 70], [0] * 7)
+
+    assert _resumen(_pagina(cliente)) == "Coge paraguas el miércoles y el jueves.", (
+        "dos días son una frase, con «y» y no con una coma suelta"
+    )
+
+
+def test_lluvia_y_viento_en_dias_distintos_son_dos_frases_y_la_lluvia_va_primero(cliente):
+    _sembrar_semana([0, 0, 80, 0, 0, 0, 0], [0, 0, 0, 0, 45, 0, 0])
+
+    frase = _resumen(_pagina(cliente))
+
+    assert frase == "Coge paraguas el domingo. Ojo con el viento el martes."
+    assert frase.index("Coge paraguas") < frase.index("Ojo con el viento"), (
+        "la lluvia va antes que el viento"
+    )
+
+
+def test_un_dia_sin_probabilidad_no_cuenta_como_un_dia_sin_lluvia(cliente):
+    _sembrar_semana([None] * 7, [0] * 7)
+
+    assert _resumen(_pagina(cliente)) == "", (
+        "sin dato no consta que llueva: no es lo mismo que un cero"
+    )
+
+    _sembrar_semana([None, None, 80, None, None, None, None], [0] * 7)
+
+    assert _resumen(_pagina(cliente)) == "Coge paraguas el domingo.", (
+        "el día sin dato no se nombra; el que sí lo trae, sí"
+    )
+
+
+def test_una_semana_sin_nada_que_contar_no_inventa_una_frase(cliente):
+    _sembrar_semana([10] * 7, [5] * 7)
+
+    html = _pagina(cliente)
+
+    assert _resumen(html) == "", "sin nada que avisar no hay frase, ni un «todo bien»"
+    assert 'class="resumen"' not in html, "tampoco un párrafo vacío"
+    assert len(_tarjetas(_rejilla(html))) == 6, "la pantalla sigue enseñando los días"
+
+
+def test_la_pantalla_del_clima_lleva_el_cielo_de_su_propia_condición(cliente):
+    _sembrar()
+
+    html = _pagina(cliente)
+
+    assert re.search(r'<body[^>]*data-cielo="sol"', html), (
+        "hoy está despejado: el fondo se pinta con el cielo de hoy"
+    )
+
+    _sembrar_semana([90] * 7, [0] * 7, codigo=61)
+
+    html = _pagina(cliente)
+
+    assert re.search(r'<body[^>]*data-cielo="lluvia"', html), (
+        "con lluvia el fondo cambia: es el cielo de su condición, no un color fijo"
+    )
+
+
 # --- La caché y la red: la portada no espera ---------------------------------
 
 def _nunca(*_args, **_kwargs):
