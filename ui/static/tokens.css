@@ -1433,6 +1433,114 @@ html[data-theme="dark"] .muestra {
    eso es esconder un dato que decide. La regla vive en el bloque de densidad de
    600 px, junto a las otras tres pantallas densas. */
 
+/* --- Cartera: el peso por clase, el peso por acción y la variación -----------
+   El usuario pidió dos cortes más del reparto —por clase y, dentro de las
+   acciones, cuánto pesa cada una— y saber si cada posición va arriba o abajo de
+   su coste. Reutiliza `.card`, `.composicion-fila`, `.composicion-carril` y
+   `.composicion-pie`; lo propio es la barra apilada, su leyenda y la variación
+   de la tabla de posiciones.
+
+   El sistema tiene **un solo acento y ninguna paleta categórica**: la identidad
+   la lleva la etiqueta, no el color. Por eso la rampa de series es un
+   `color-mix` del acento con `--text-primary` —no un color nuevo, y por eso no
+   entra en `:root`— y sólo separa porciones contiguas. Se mezcla con el color
+   del texto y no con `--bg-base` porque así la rampa se aleja del fondo en los
+   dos temas: en claro oscurece y en oscuro aclara, y ninguna porción se hunde en
+   la tarjeta. Cada trozo tiene su nombre y su porcentaje escritos al lado, así
+   que quitar el color no quita el dato.
+
+   La serie se numera por la clase, no por el orden en pantalla: esconder el
+   efectivo no puede recolorear el resto, o el mismo dato saldría con otro color
+   según lo que hubiera escondido antes. */
+
+.reparto { padding: var(--space-4); display: grid; gap: var(--space-3); }
+
+.reparto-barra {
+  display: flex;
+  height: 16px;
+  border-radius: var(--radius-control);
+  background: var(--separator);
+  overflow: hidden;
+}
+/* `min-width` para que una porción pequeña siga viéndose; las porciones encogen
+   para caber, así que la barra nunca se sale de la tarjeta. */
+.reparto-trozo { display: block; height: 100%; min-width: 2px; }
+
+.reparto .serie-1 { background: var(--accent); }
+.reparto .serie-2 { background: color-mix(in srgb, var(--accent) 72%, var(--text-primary)); }
+.reparto .serie-3 { background: color-mix(in srgb, var(--accent) 48%, var(--text-primary)); }
+.reparto .serie-4 { background: color-mix(in srgb, var(--accent) 30%, var(--text-primary)); }
+.reparto .serie-5 { background: color-mix(in srgb, var(--accent) 16%, var(--text-primary)); }
+.reparto .serie-6 { background: color-mix(in srgb, var(--accent) 6%, var(--text-primary)); }
+
+.reparto-leyenda { list-style: none; margin: 0; padding: 0; }
+.reparto-fila {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto auto;
+  grid-template-areas: "muestra nombre cifras quitar";
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+.reparto-fila + .reparto-fila { border-top: 1px solid var(--separator); }
+.reparto-muestra { grid-area: muestra; width: 12px; height: 12px; border-radius: 3px; }
+.reparto-nombre { grid-area: nombre; font-weight: 500; }
+.reparto-cifras {
+  grid-area: cifras;
+  display: flex;
+  gap: var(--space-3);
+  justify-content: flex-end;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.reparto-pct { min-width: 52px; text-align: right; color: var(--text-secondary); }
+.reparto-valor { text-align: right; }
+
+/* El enlace es el control: 44 px de alto para el dedo, y el foco de teclado ya
+   lo pinta la regla de `:focus-visible` de arriba. */
+.reparto-quitar {
+  grid-area: quitar;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--text-sm);
+  color: var(--accent);
+  text-decoration: none;
+}
+.reparto-quitar:hover { text-decoration: underline; }
+
+.reparto-vacio { margin: 0; color: var(--text-secondary); }
+.reparto-pie {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--separator);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+.reparto-pie a { color: var(--accent); }
+
+/* La variación de una posición. El color va en la flecha, que es una marca y no
+   letra: los semánticos no pasan AA como texto en tema claro (ver
+   design/system.md), así que la palabra —«arriba», «abajo»— es la que dice el
+   signo y la flecha sólo lo refuerza (WCAG 1.4.1). */
+.posicion-variacion {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.posicion-flecha { margin-right: var(--space-1); }
+.posicion-variacion.sube .posicion-flecha { color: var(--color-success); }
+.posicion-variacion.baja .posicion-flecha { color: var(--color-danger); }
+.posicion-variacion.igual .posicion-flecha { color: var(--text-tertiary); }
+
 /* --- Designer: el diagrama del brief -----------------------------------------
    El brief guarda el Mermaid y la pantalla dibuja la misma cadena lineal en SVG:
    una caja por pieza, en orden, y una flecha por hueco. Trazo fino como las
@@ -2073,6 +2181,19 @@ main > .card + .card { margin-top: var(--space-6); }
   .composicion-fila.composicion-encabezado { display: none; }
   .composicion-pct,
   .composicion-valor { text-align: left; }
+
+  /* Cartera: el peso por clase. A 360 px no caben cuatro columnas con el enlace
+     al lado, así que las cifras bajan a su línea y se alinean con el nombre. La
+     barra se queda: es una sola y mide el ancho de la tarjeta. */
+  .reparto-fila {
+    grid-template-columns: 12px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "muestra nombre quitar"
+      ". cifras cifras";
+    row-gap: var(--space-1);
+  }
+  .reparto-cifras { justify-content: flex-start; }
+  .reparto-pct { min-width: 0; text-align: left; }
 
   /* Gastos: el gasto compartido. El punto es decorativo —el color de la persona
      sigue en el borde izquierdo de la tarjeta— y el importe baja a su línea. */
