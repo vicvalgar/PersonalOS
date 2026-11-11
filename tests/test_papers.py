@@ -11,9 +11,14 @@ Lo que se fija acá son las reglas del ADR 003 y de las specs:
     de un módulo roto.
   - **El feed se recorre de uno en uno** (S2): una tarjeta por paper, el título
     es la puerta al paper y el abstract se pinta una sola vez.
+  - **El resumen es una síntesis guardada** (S3): una fila por paper, regenerar
+    reemplaza, y la llamada deja su fila en `router_tool_call_log` con la
+    clasificación `internal` del módulo (ADR 002, regla 5).
 
 Ningún test toca la red ni un LLM: la fuente se prueba con el transporte
-inyectado y el único refresco que se prueba desde la pantalla es el que falla.
+inyectado, el resumen con un router doble o con el router de verdad y un
+transporte de mentira, y el único refresco que se prueba desde la pantalla es el
+que falla.
 La base es de mentira: `VICTORIA_DATA_DIR` apunta a un directorio temporal antes
 de importar `app`, así que `data/victoria.db` no se toca nunca.
 """
@@ -416,6 +421,310 @@ def test_el_refresco_sin_red_redirige_y_no_toca_la_cache(cliente, monkeypatch):
     siguiente = cliente.get(respuesta.headers["location"])
     assert siguiente.status_code == 200
     assert "No se pudo consultar arXiv" in siguiente.text
+
+
+# --- El resumen (T4) ---------------------------------------------------------
+#
+# Ningún test de esta sección llama a un proveedor. Cuando lo que se prueba es el
+# comportamiento del módulo, el router se sustituye por un doble con guion. Cuando
+# lo que se prueba es el registro (ADR 002, regla 5), se usa el router de verdad
+# con un transporte de mentira: así lo que se afirma es que papers declara
+# `internal` y que la llamada deja su fila, no que un doble se acuerde de haber
+# sido llamado.
+
+# La configuración del router para los tests: la misma forma que `providers.yaml`
+# y una clave literal. Ningún test lee `.env` ni usa una clave real, que es la
+# condición de la suite de fuga del ADR 002.
+_ENTORNO = {"MISTRAL_API_KEY": "clave-de-mentira"}
+
+
+def _configuracion() -> rt.ConfiguracionRouter:
+    """Los dos locales y Mistral, con la forma de `providers.yaml`.
+
+    Los locales no declaran `region_procesador`, así que `internal` no puede ir a
+    ellos (ADR 002, regla 3): el único destino posible es Mistral. Eso es
+    justamente lo que afirma el test del registro.
+    """
+    return rt.cargar_configuracion(
+        {
+            "preferencia_local": ["local-pc"],
+            "proveedores": [
+                {
+                    "nombre": "local-pc",
+                    "tipo": "llama_server",
+                    "procesador": "local_pc",
+                    "endpoint": "http://victoria-pc.local:8080",
+                    "admite": ["private", "internal", "public"],
+                    "modelos": {"grande": "/models/grande.gguf"},
+                },
+                {
+                    "nombre": "mistral",
+                    "tipo": "api_externa",
+                    "procesador": "mistral_ai",
+                    "region_procesador": "ue",
+                    "endpoint": "eu",
+                    "clave_env": "MISTRAL_API_KEY",
+                    "admite": ["internal", "public"],
+                    "modelos": ["mistral-large-latest"],
+                },
+            ],
+        }
+    )
+
+
+class _TransporteFalso:
+    """El transporte del router: contesta lo que se le dio y no abre un socket."""
+
+    def __init__(self, texto: str = "Una síntesis del paper.", error=None) -> None:
+        self.texto = texto
+        self.error = error
+        self.peticiones: list = []
+
+    def salud(self, url: str, timeout: float, clave) -> bool:
+        return False  # ningún local: `internal` no va a uno
+
+    def completar(self, solicitud):
+        self.peticiones.append(solicitud)
+        if self.error is not None:
+            raise self.error
+        return {
+            "choices": [{"message": {"content": self.texto}}],
+            "usage": {"prompt_tokens": 120, "completion_tokens": 40},
+        }
+
+
+def _router_real(conn, *, transporte=None, configuracion=None):
+    """El router de verdad, con el registro en `conn` y un transporte de mentira."""
+    return rt.Router(
+        configuracion if configuracion is not None else _configuracion(),
+        conn=conn,
+        transporte=transporte if transporte is not None else _TransporteFalso(),
+        entorno=_ENTORNO,
+    )
+
+
+class RouterFalso:
+    """Un router con guion: devuelve lo que se le dio, en orden, y se acuerda.
+
+    Si el guion se acaba, revienta: una llamada de más es un fallo de la pantalla,
+    no algo que el doble deba tapar. `peticiones` es lo que permite afirmar qué se
+    declaró y qué se mandó.
+    """
+
+    def __init__(self, guion: list):
+        self.guion = list(guion)
+        self.peticiones: list = []
+
+    def enviar(self, peticion, *, escalado=None):
+        self.peticiones.append(peticion)
+        if not self.guion:
+            raise AssertionError(f"llamada de más al router: van {len(self.peticiones)}")
+        return self.guion.pop(0)
+
+
+def sintesis(texto: str, modelo: str = "mistral-large-latest") -> rt.Resultado:
+    """Un resultado bueno del router, con el modelo que escribió la síntesis."""
+    return rt.Resultado(
+        ok=True,
+        respuesta=texto,
+        uso=rt.Uso(prompt_tokens=120, completion_tokens=40),
+        proveedor="mistral",
+        modelo=modelo,
+        clasificacion=service.CLASIFICACION_RESUMEN,
+    )
+
+
+def _papers_guardados() -> list[dict]:
+    """Los papers de la caché de la app, con su id: es lo que el POST manda."""
+    with shell.conexion() as conn:
+        return service.leer_feed(conn)
+
+
+def _filas_resumen() -> list[sqlite3.Row]:
+    """Las filas de `papers_resumen` de la base de la app."""
+    with shell.conexion() as conn:
+        return conn.execute("SELECT * FROM papers_resumen ORDER BY id").fetchall()
+
+
+def _resumir(cliente, paper_id: int):
+    """El POST del botón «Resumir», sin seguir el redirect para poder mirarlo."""
+    return cliente.post(
+        "/modulo/papers/resumir",
+        data={"paper_id": paper_id},
+        follow_redirects=False,
+    )
+
+
+# Una tarjeta del feed. Las tarjetas no llevan `article` adentro, así que el corte
+# es seguro y no hace falta un parser de HTML en el test.
+_TARJETA = re.compile(r'(<article class="card feed-tarjeta">.*?</article>)', re.S)
+
+
+def _tarjeta_de(html: str, titulo: str) -> str:
+    """La tarjeta de un paper, para afirmar sobre ella y no sobre la página."""
+    for tarjeta in _TARJETA.findall(html):
+        if titulo in tarjeta:
+            return tarjeta
+    raise AssertionError(f"no hay ninguna tarjeta para «{titulo}»")
+
+
+def test_resumir_guarda_una_fila_y_la_tarjeta_lo_muestra(cliente, monkeypatch):
+    """S3: el resumen se guarda con su modelo y la tarjeta lo enseña.
+
+    El POST redirige con 303 —como el refresco— y la síntesis se lee en la
+    tarjeta, que es donde vive: la URL sólo lleva quién la escribió, no el
+    párrafo. La tarjeta que ya tiene resumen deja de ofrecer el botón; la otra lo
+    conserva.
+    """
+    _sembrar_cache()
+    primero = _papers_guardados()[0]
+    texto = "El paper propone un feed de un paper por vez y mide su efecto."
+    monkeypatch.setattr(
+        service, "_router_por_defecto", lambda conn=None: RouterFalso([sintesis(texto)])
+    )
+
+    respuesta = _resumir(cliente, primero["id"])
+
+    assert respuesta.status_code == 303
+    filas = _filas_resumen()
+    assert len(filas) == 1, "un resumen es una fila"
+    assert filas[0]["paper_id"] == primero["id"]
+    assert filas[0]["texto"] == texto
+    assert filas[0]["modelo"] == "mistral-large-latest"
+
+    pantalla = cliente.get(respuesta.headers["location"])
+    assert pantalla.status_code == 200
+    tarjeta = _tarjeta_de(pantalla.text, primero["titulo"])
+    assert texto in tarjeta, "la síntesis se lee en su tarjeta"
+    assert primero["abstract"] in tarjeta, "y el abstract sigue ahí, no lo reemplaza"
+    assert "Resumen" in tarjeta, "la síntesis lleva su ceja: no es el abstract"
+    assert 'action="/modulo/papers/resumir"' not in tarjeta, "ya no ofrece el botón"
+
+    otra = _papers_guardados()[1]
+    assert 'action="/modulo/papers/resumir"' in _tarjeta_de(pantalla.text, otra["titulo"])
+
+
+def test_resumir_dos_veces_deja_una_fila_y_gana_el_segundo(cliente, monkeypatch):
+    """`UNIQUE (paper_id)`: regenerar reemplaza, no acumula dos verdades.
+
+    Dos síntesis del mismo paper son dos lecturas del mismo texto, y guardar las
+    dos dejaría a la tarjeta eligiendo cuál enseñar. La segunda pisa a la primera
+    y `modelo` dice quién escribió la que se lee.
+    """
+    _sembrar_cache()
+    primero = _papers_guardados()[0]
+    router = RouterFalso(
+        [
+            sintesis("La primera lectura del paper."),
+            sintesis("La segunda lectura, con otro modelo.", modelo="zai-glm-5-3-flash"),
+        ]
+    )
+    monkeypatch.setattr(service, "_router_por_defecto", lambda conn=None: router)
+
+    _resumir(cliente, primero["id"])
+    respuesta = _resumir(cliente, primero["id"])
+
+    filas = _filas_resumen()
+    assert len(filas) == 1, "resumir dos veces no duplica la fila"
+    assert filas[0]["texto"] == "La segunda lectura, con otro modelo."
+    assert filas[0]["modelo"] == "zai-glm-5-3-flash"
+
+    pantalla = cliente.get(respuesta.headers["location"])
+    assert "La segunda lectura, con otro modelo." in pantalla.text
+    assert "La primera lectura del paper." not in pantalla.text, "la vieja se fue"
+
+
+def test_un_fallo_del_proveedor_devuelve_el_motivo_y_no_escribe(cliente, monkeypatch):
+    """Un proveedor caído no es un 500 ni un resumen inventado.
+
+    Se usa el router de verdad con un transporte que levanta, que es lo que pasa
+    cuando la API no contesta: el router devuelve el motivo, el módulo lo cuenta
+    y `papers_resumen` se queda sin fila. La tarjeta vuelve a ofrecer el botón,
+    así que el fallo no deja el paper a medias.
+    """
+    _sembrar_cache()
+    primero = _papers_guardados()[0]
+    transporte = _TransporteFalso(error=TimeoutError("la API no contesta"))
+    monkeypatch.setattr(
+        service,
+        "_router_por_defecto",
+        lambda conn=None: _router_real(conn, transporte=transporte),
+    )
+
+    respuesta = _resumir(cliente, primero["id"])
+
+    assert respuesta.status_code == 303, "un fallo del proveedor no es un 500"
+    assert _filas_resumen() == [], "sin síntesis no hay fila que enseñar"
+
+    pantalla = cliente.get(respuesta.headers["location"])
+    assert pantalla.status_code == 200
+    assert "No se pudo resumir" in pantalla.text
+    assert "TimeoutError" in pantalla.text, "el motivo dice qué falló"
+    assert 'action="/modulo/papers/resumir"' in pantalla.text, "se puede reintentar"
+
+
+def test_la_llamada_queda_registrada_con_la_clasificacion_del_modulo(cliente, monkeypatch):
+    """ADR 002, regla 5: el abstract sale del equipo y deja su fila.
+
+    Es lo que hace auditable una salida de datos: a quién fue, con qué
+    clasificación, el hash del payload —nunca el texto— y cómo salió. Se usa el
+    router de verdad con un transporte de mentira, así que lo que se prueba es
+    que papers declara `internal` (y no `public` para que pase) y que el registro
+    se escribe en la misma llamada, no en otra.
+    """
+    _sembrar_cache()
+    primero = _papers_guardados()[0]
+    monkeypatch.setattr(
+        service, "_router_por_defecto", lambda conn=None: _router_real(conn)
+    )
+
+    respuesta = _resumir(cliente, primero["id"])
+
+    assert respuesta.status_code == 303
+    with shell.conexion() as conn:
+        filas = conn.execute(
+            "SELECT * FROM router_tool_call_log ORDER BY id"
+        ).fetchall()
+    assert len(filas) == 1, "una llamada, una fila"
+    fila = dict(filas[0])
+    assert fila["clasificacion"] == "internal", "el nivel declarado en el origen"
+    assert fila["resultado"] == "ok"
+    assert fila["proveedor"] == "mistral", "internal sólo va a un procesador de la UE"
+    assert fila["hash_payload"], "el payload se registra como hash"
+    assert primero["abstract"] not in str(fila), "el payload no se guarda en claro"
+
+
+def test_sin_llm_el_feed_sigue_pintando_las_tarjetas(cliente, monkeypatch):
+    """Regla dura 7: sin modelo el feed sigue, y sólo falta la síntesis.
+
+    Es la promesa de `ruta_sin_llm`. Con el router sin proveedores configurados
+    —que es lo que hay en un equipo sin modelo— el feed lista los papers y el
+    botón contesta con el motivo, en la misma pantalla. Ni un 500 ni una tarjeta
+    que desaparece.
+    """
+    papers = _sembrar_cache()
+    sin_proveedores = rt.cargar_configuracion({})
+    monkeypatch.setattr(
+        service,
+        "_router_por_defecto",
+        lambda conn=None: _router_real(conn, configuracion=sin_proveedores),
+    )
+
+    feed = cliente.get("/modulo/papers")
+    assert feed.status_code == 200
+    assert feed.text.count('class="card feed-tarjeta"') == 2
+    for paper in papers:
+        assert paper["titulo"] in feed.text
+
+    respuesta = _resumir(cliente, _papers_guardados()[0]["id"])
+    assert respuesta.status_code == 303
+    assert _filas_resumen() == []
+
+    pantalla = cliente.get(respuesta.headers["location"])
+    assert pantalla.status_code == 200
+    assert "No se pudo resumir" in pantalla.text
+    assert "no hay proveedores configurados" in pantalla.text
+    assert pantalla.text.count('class="card feed-tarjeta"') == 2, "el feed sigue"
 
 
 def test_la_pantalla_no_lleva_script(cliente):

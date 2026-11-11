@@ -1494,28 +1494,45 @@ def audio_lector(documento: str = "", parrafo: str = ""):
 
 # --- Papers -------------------------------------------------------------------
 #
-# T1 dejó el contrato y el esqueleto; T3 trae el feed. La pantalla lee las dos
-# queries del módulo —las tarjetas y el estado— y no calcula nada: el orden, el
-# recorte de la fecha y los autores ya vienen resueltos. El refresco es un POST
-# de verdad, sin JavaScript, y redirige para que un refresco del navegador no
-# vuelva a pedirle la lista a arXiv. La ruta trata el módulo ausente igual que
-# las demás (ADR 003, regla 1): si falta, el dashboard sigue.
+# T1 dejó el contrato y el esqueleto; T3 trae el feed y T4 el resumen. La
+# pantalla lee las queries del módulo —las tarjetas, que ya traen su resumen, y
+# el estado— y no calcula nada: el orden, el recorte de la fecha, los autores y
+# qué paper tiene síntesis ya vienen resueltos. Los dos botones son POST de
+# verdad, sin JavaScript, y redirigen para que un refresco del navegador no
+# vuelva a pedirle la lista a arXiv ni a mandar el abstract al proveedor. La
+# ruta trata el módulo ausente igual que las demás (ADR 003, regla 1): si falta,
+# el dashboard sigue.
 
 
-def _datos_papers(papers, refresco: str = "") -> dict:
-    """Lo que pinta la pantalla: las tarjetas, el estado y el último refresco.
+def _datos_papers(papers, refresco: str = "", resumen: str = "") -> dict:
+    """Lo que pinta la pantalla: las tarjetas, el estado y el último resultado.
 
-    `refresco` llega de la URL y no de la base: el resultado del POST no se
-    guarda en ninguna parte, igual que el `?informe=` del Análisis, así que dos
-    pestañas no se pisan. Un fallo de red se lee en la pantalla siguiente en vez
-    de perderse (S5).
+    `refresco` y `resumen` llegan de la URL y no de la base: el resultado de cada
+    POST no se guarda en ninguna parte, igual que el `?informe=` del Análisis,
+    así que dos pestañas no se pisan. Un fallo de red o un rechazo del router se
+    leen en la pantalla siguiente en vez de perderse (S5).
     """
     consultas = papers.queries()
     return {
         "papers": consultas["tarjetas"](),
         "motivo": consultas["estado"](),
         "refresco": refresco.strip(),
+        "resumen": resumen.strip(),
     }
+
+
+def _resultado_resumen(resultado: dict) -> str:
+    """El resultado de resumir un paper en una frase, para leerla a la vuelta.
+
+    El comando devuelve el modelo que escribió la síntesis, o el motivo por el
+    que no se pudo. La frase se arma acá y no en la plantilla porque la plantilla
+    no tiene por qué saber qué claves trae el comando. No se repite el texto del
+    resumen: ya está en su tarjeta, y la URL no es sitio para un párrafo.
+    """
+    if not resultado.get("ok"):
+        return resultado.get("motivo") or "No se pudo resumir el paper"
+    modelo = resultado.get("modelo") or "el modelo"
+    return f"escrito por {modelo}"
 
 
 def _resumen_refresco(resultado: dict) -> str:
@@ -1536,11 +1553,11 @@ def _resumen_refresco(resultado: dict) -> str:
 
 
 @app.get("/modulo/papers", response_class=HTMLResponse)
-def vista_papers(request: Request, refresco: str = ""):
+def vista_papers(request: Request, refresco: str = "", resumen: str = ""):
     """El feed de papers, de uno en uno (S2).
 
-    `?refresco=` es el resultado del último POST: la pantalla lo enseña y no lo
-    guarda, así que abrir dos pestañas no se pisa.
+    `?refresco=` y `?resumen=` son el resultado del último POST de cada botón: la
+    pantalla los enseña y no los guarda, así que abrir dos pestañas no se pisa.
     """
     papers = _modulo("papers")
     if papers is None:
@@ -1552,7 +1569,9 @@ def vista_papers(request: Request, refresco: str = ""):
         request,
         "papers.html",
         _contexto(
-            request, activo="papers", datos=_datos_papers(papers, refresco)
+            request,
+            activo="papers",
+            datos=_datos_papers(papers, refresco, resumen),
         ),
     )
 
@@ -1577,6 +1596,46 @@ def refrescar_papers():
     return RedirectResponse(
         "/modulo/papers?"
         + urllib.parse.urlencode({"refresco": _resumen_refresco(resultado)}),
+        status_code=303,
+    )
+
+
+@app.post("/modulo/papers/resumir")
+async def resumir_paper(request: Request):
+    """Resume un paper y vuelve al feed con 303.
+
+    Redirige como el refresco, y por el mismo motivo: un refresco del navegador
+    sobre el POST volvería a mandar el abstract al proveedor y a pagar otra
+    llamada. El resultado —quién escribió la síntesis o por qué no se pudo— viaja
+    en la URL y se lee en la pantalla siguiente; el resumen se lee en su tarjeta,
+    que es donde vive.
+
+    El id llega en un campo oculto del formulario y se lee con `_formulario`,
+    como los demás POST de la app: `request.form()` de Starlette pide
+    `python-multipart`, que no está en `requirements.txt`. Un id que no es un
+    número no es un 500: se cuenta a la vuelta, en la misma pantalla.
+    """
+    papers = _modulo("papers")
+    if papers is None:
+        # Sin módulo no hay nada que resumir: la vuelta cae en el estado vacío
+        # del shell, igual que el GET (ADR 003, regla 1).
+        return RedirectResponse("/modulo/papers", status_code=303)
+
+    campos = _formulario(await request.body())
+    try:
+        paper_id = _entero(campos.get("paper_id", ""), "paper")
+    except lectura.ErrorLector as error:
+        return RedirectResponse(
+            "/modulo/papers?" + urllib.parse.urlencode({"resumen": str(error)}),
+            status_code=303,
+        )
+
+    # El comando nunca levanta: un rechazo del router o un proveedor caído
+    # vuelven como motivo, y el feed sigue en pie (S5, ADR 003 regla 1).
+    resultado = papers.commands()["resumir"](paper_id)
+    return RedirectResponse(
+        "/modulo/papers?"
+        + urllib.parse.urlencode({"resumen": _resultado_resumen(resultado)}),
         status_code=303,
     )
 

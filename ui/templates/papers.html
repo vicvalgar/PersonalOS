@@ -21,11 +21,13 @@
     `refresco` es el resultado del último POST y sólo existe en la vuelta. -#}
 {#- El motivo sólo se pinta aquí cuando HAY papers: con la caché vacía lo dice
     el bloque `.vacio` de abajo, y escribirlo dos veces en la misma pantalla se
-    lee como un error. El resultado del refresco sí va siempre, porque es lo
-    único que confirma que el botón hizo algo. -#}
+    lee como un error. El resultado del refresco y el del resumen sí van siempre,
+    porque son lo único que confirma que el botón hizo algo: la síntesis se lee
+    en su tarjeta, y aquí se lee quién la escribió o por qué no se pudo. -#}
 <p class="meta papers-estado">
   {% if datos.papers %}{{ datos.motivo }}{% endif %}{% if datos.refresco %}
-  {% if datos.papers %}·{% endif %} último refresco: {{ datos.refresco }}{% endif %}
+  {% if datos.papers %}·{% endif %} último refresco: {{ datos.refresco }}{% endif %}{% if datos.resumen %}
+  {% if datos.papers or datos.refresco %}·{% endif %} último resumen: {{ datos.resumen }}{% endif %}
 </p>
 
 {% if datos.papers %}
@@ -44,6 +46,26 @@
     <h2 class="feed-titulo"><a href="{{ paper.url }}" target="_blank" rel="noopener">{{ paper.titulo }}</a></h2>
     {% if paper.autores %}<p class="feed-autores">{{ paper.autores|join(", ") }}</p>{% endif %}
     {% if paper.abstract %}<p class="feed-abstract">{{ paper.abstract }}</p>{% endif %}
+    {% if paper.resumen %}
+    {#- La síntesis no es el abstract y no puede leerse como si lo fuera: lleva
+        su ceja —con el modelo que la escribió, para que no se confunda con el
+        paper— y se pinta entera, en el tamaño del cuerpo, mientras el abstract
+        va en secundario y recortado a seis líneas. El sistema no tiene una
+        clase para este bloque y este cambio no toca `tokens.css`: la distinción
+        la hacen la ceja y la tipografía, no un contenedor nuevo. -#}
+    <p class="etiqueta">Resumen · {{ paper.resumen_modelo }}</p>
+    <p style="margin: 0">{{ paper.resumen }}</p>
+    {% else %}
+    {#- Sin resumen, la tarjeta ofrece pedirlo. Es un `<form method="post">` de
+        verdad, como el refresco: el id del paper va en un campo oculto —es lo
+        único que el servidor necesita, porque el título y el abstract los lee de
+        la caché— y la vuelta es un `303`. Sin JavaScript y sin segunda pantalla.
+    -#}
+    <form method="post" action="/modulo/papers/resumir">
+      <input type="hidden" name="paper_id" value="{{ paper.id }}">
+      <button type="submit" class="btn">Resumir</button>
+    </form>
+    {% endif %}
   </article>
   {% endfor %}
 </div>
