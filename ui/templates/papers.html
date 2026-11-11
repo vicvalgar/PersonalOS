@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block titulo %}Papers · VictorIA{% endblock %}
+
+{% block contenido %}
+<h1>Papers</h1>
+
+{#- T1: el módulo todavía no tiene fuente (T2) ni tarjetas (T3), así que lo
+    único que hay que enseñar es el estado vacío con su motivo: un hueco sin
+    explicación se lee como un módulo roto (S5). El feed —una tarjeta por paper,
+    recorridas de una en una— llega en T3, y entonces este bloque deja de verse.
+    Se reusa `.card` y `.vacio` en vez de inventar estilo: el estado vacío de
+    toda la app es el mismo componente. -#}
+<div class="card">
+  <div class="vacio">
+    <strong>Todavía no hay papers</strong>
+    {{ datos.motivo }}
+  </div>
+</div>
+
+<p class="meta">Sin fuente conectada todavía</p>
+{% endblock %}
