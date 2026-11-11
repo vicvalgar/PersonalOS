@@ -415,3 +415,22 @@ def test_una_cache_vieja_se_ensena_con_su_fecha(cliente):
     assert "Previsión del" in bloque
     assert "Hoy," not in bloque, "una previsión de hace una semana no es hoy"
     assert "24" in bloque, "el dato sigue ahí: es viejo, no ausente"
+
+
+def test_la_cabecera_es_una_banda_y_no_un_titulo_suelto(cliente):
+    """El título de la portada va dentro de `.cabecera` y la ceja va fuera.
+
+    La banda le da al scroll una referencia: en escritorio se queda pegada
+    arriba con desenfoque y un borde. Sin el contenedor no hay banda que pegar.
+
+    La ceja va FUERA a propósito: con ella dentro la banda medía 111 px de alto
+    —medido con Chrome headless— y se comía el 12 % de una ventana de 900 para
+    siempre. Con el título solo son 80.
+    """
+    banda = re.search(r'<header class="cabecera">(.*?)</header>', _pagina(cliente), re.S)
+
+    assert banda, "el título de la portada perdió su banda"
+    assert "<h1>Portada</h1>" in banda.group(1)
+    assert 'class="sub"' not in banda.group(1), (
+        "la ceja dentro de la banda la hace demasiado alta"
+    )
