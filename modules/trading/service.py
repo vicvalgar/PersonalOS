@@ -444,6 +444,51 @@ def _texto_tecnico(ticker: str, instrumento: str, cierres: list[dict]) -> str:
     return "\n".join(lineas)
 
 
+# --- Qué evidencia pide cada clase ------------------------------------------
+
+
+# Las etapas que corre el análisis para cada clase. Un fondo no pide cuentas de
+# la SEC ni mensajes de redes: no las tiene, y pedirlas gasta una petición para
+# traer un error que ya se sabía. Un índice publica noticias pero no presenta
+# cuentas; una materia prima y una cripto, lo mismo.
+EVIDENCIA_POR_CLASE = {
+    "accion": ("tecnico", "fundamentales", "noticias", "sentimiento"),
+    "indice": ("tecnico", "noticias"),
+    "fondo": ("tecnico",),
+    "materia": ("tecnico", "noticias"),
+    "cripto": ("tecnico", "noticias"),
+}
+
+# Por qué una etapa no se pidió, para que la sección vacía diga algo. Una sección
+# en blanco no distingue «no aplica» de «falló», y son dos cosas distintas.
+RAZON_NO_PEDIDO = {
+    "tecnico": "no tiene serie de precios que leer",
+    "fundamentales": "no presenta cuentas ante la SEC",
+    "noticias": "no publica noticias que leer",
+    "sentimiento": "no tiene mensajes de redes que leer",
+}
+
+
+def evidencia_para(clase: str | None) -> tuple[str, ...]:
+    """Qué etapas corre el análisis para una clase. Función pura.
+
+    `None` devuelve las cuatro: es el camino de siempre —`analizar()` sin clase—
+    y no se toca. Una clase que no está en el mapa **también** devuelve las
+    cuatro: recortar evidencia por un nombre que no se reconoce sería decidir sin
+    saber, y el informe ya sabe mostrar el error de cada fuente que no tenga
+    nada.
+    """
+    if clase is None:
+        return tuple(ANALISTAS)
+    return EVIDENCIA_POR_CLASE.get(clase, tuple(ANALISTAS))
+
+
+def _texto_no_pedido(clave: str, clase: str) -> str:
+    """La sección de una etapa que no se pidió, con el motivo a la vista."""
+    razon = RAZON_NO_PEDIDO.get(clave, "esa evidencia no aplica")
+    return f"No se pidió: un instrumento de clase «{clase}» {razon}."
+
+
 def _etapa_tecnico(conn: sqlite3.Connection, ticker: str) -> tuple[str, str, int]:
     """El análisis técnico sobre los cierres guardados. No sale a la red."""
     instrumento, motivo = _instrumento(conn, ticker)
@@ -1253,13 +1298,21 @@ def _consejo(informes: dict, conn: sqlite3.Connection, ticker: str,
 
 def analizar(ticker: str, *, conn: sqlite3.Connection, router=None,
              incluir_cartera: bool = False, escalar: bool = False,
-             hasta: str | None = None, rondas: int = 1) -> dict:
+             hasta: str | None = None, rondas: int = 1,
+             clase: str | None = None) -> dict:
     """Corre el análisis completo y lo guarda. Devuelve el informe guardado.
 
     `ticker` es el símbolo público (`AAPL`), no el nombre del instrumento en la
     cartera. `conn` es la conexión; `router` se inyecta para probar sin red y por
     defecto el debate construye el real; `hasta` es la fecha de análisis (ISO) y
     `rondas` cuántos intercambios del debate.
+
+    `clase` decide **qué evidencia se pide**, y por defecto es `None`: las cuatro
+    etapas, exactamente como antes de que existiera el parámetro. Pasarla es
+    optar por el recorte de `evidencia_para()` —un fondo no pide cuentas de la
+    SEC ni StockTwits— y la sección que no se pidió queda escrita con su motivo,
+    no en blanco. El camino de un solo instrumento no cambia si nadie pasa la
+    clase.
 
     `incluir_cartera` es el interruptor de la posición, y por defecto está
     apagado: sin él el módulo es de sólo datos públicos y **no se lee la
@@ -1286,12 +1339,17 @@ def analizar(ticker: str, *, conn: sqlite3.Connection, router=None,
     errores_etapa: dict[str, str] = {}
     llamadas_red = 0
 
+    esperadas = evidencia_para(clase)
     for clave, etapa, argumentos in (
         ("tecnico", _etapa_tecnico, (conn, limpio)),
         ("fundamentales", _etapa_fundamentales, (limpio, hasta if not aviso else None)),
         ("noticias", _etapa_noticias, (limpio,)),
         ("sentimiento", _etapa_sentimiento, (limpio,)),
     ):
+        if clave not in esperadas:
+            # No se pide, y la sección lo dice: vacío no es lo mismo que falló.
+            textos[clave] = _texto_no_pedido(clave, str(clase))
+            continue
         texto, error, llamadas = _etapa(clave, etapa, *argumentos)
         textos[clave] = texto
         llamadas_red += llamadas
@@ -1301,7 +1359,7 @@ def analizar(ticker: str, *, conn: sqlite3.Connection, router=None,
 
     informes = {clave: textos[clave] for clave in ANALISTAS}
 
-    if len(errores_etapa) == len(ANALISTAS):
+    if esperadas and len(errores_etapa) == len(esperadas):
         # Cuatro mensajes de error no son un informe: un debate sobre ellos
         # produce un rating sin nada detrás, que es la invención de L7.
         resultado = _debate_vacio(
