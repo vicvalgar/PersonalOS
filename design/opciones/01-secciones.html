@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opciones · secciones</title>
+<style>
+/* ── Tokens: copiados de ui/static/tokens.css. Nada inventado salvo lo que
+   va marcado como PROPUESTA. ────────────────────────────────────────────── */
+:root{
+  --font-sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;
+  --font-mono:"SF Mono","JetBrains Mono",ui-monospace,monospace;
+  --text-xs:12px; --text-sm:13px; --text-base:15px; --text-md:17px;
+  --text-lg:22px; --text-xl:28px; --text-2xl:34px;
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
+  --space-6:24px; --space-8:32px; --space-12:48px;
+  --radius-control:8px; --radius-card:12px; --radius-sheet:20px;
+
+  --color-danger:#FF3B30; --color-warning:#FF9500; --color-success:#34C759;
+  --borde-aviso:#B45309;
+  --bg-base:#FFFFFF; --bg-raised:#F2F2F7;
+  --text-primary:rgba(0,0,0,0.88);
+  --text-secondary:rgba(0,0,0,0.66);
+  --text-tertiary:rgba(0,0,0,0.55);
+  --separator:rgba(0,0,0,0.10);
+  --tinte-acento:color-mix(in srgb,var(--accent) 10%,var(--bg-base));
+  --tinte-aviso:color-mix(in srgb,var(--color-warning) 10%,var(--bg-base));
+  --shadow-sm:0 1px 2px rgba(0,0,0,0.05);
+  --shadow-md:0 4px 16px rgba(0,0,0,0.08);
+  --dur-fast:200ms; --dur-base:300ms;
+  --ease-spring:cubic-bezier(0.32,0.72,0,1);
+
+  /* PROPUESTA: el acento es un par, no un color. Uno para fondo claro (oscuro,
+     porque el texto blanco va encima) y otro para fondo oscuro. */
+  --ac-claro:#007AFF; --ac-oscuro:#0A84FF;
+  --accent:var(--ac-claro);
+  /* PROPUESTA: el texto que se apoya sobre el acento. En claro es blanco; en
+     oscuro tiene que ser negro, porque un acento claro no admite blanco encima. */
+  --texto-sobre-acento:#FFFFFF;
+}
+:root:has(#tema-oscuro:checked){
+  --accent:var(--ac-oscuro); --texto-sobre-acento:#000000;
+  --borde-aviso:#FF9500;
+  --bg-base:#000000; --bg-raised:#1C1C1E;
+  --text-primary:rgba(255,255,255,0.92);
+  --text-secondary:rgba(255,255,255,0.66);
+  --text-tertiary:rgba(255,255,255,0.46);
+  --separator:rgba(255,255,255,0.14);
+  /* PROPUESTA: el tinte de aviso al 10 % sobre negro da #1A0F00 y no se ve.
+     Al 20 % da #331E00 y el texto sigue a 15,83:1. */
+  --tinte-aviso:color-mix(in srgb,var(--color-warning) 20%,var(--bg-base));
+  --shadow-sm:0 1px 2px rgba(0,0,0,0.40);
+  --shadow-md:0 4px 16px rgba(0,0,0,0.55);
+}
+@media (prefers-color-scheme:dark){
+  :root:not(:has(#tema-claro:checked)){
+    --accent:var(--ac-oscuro); --texto-sobre-acento:#000000;
+    --borde-aviso:#FF9500;
+    --bg-base:#000000; --bg-raised:#1C1C1E;
+    --text-primary:rgba(255,255,255,0.92);
+    --text-secondary:rgba(255,255,255,0.66);
+    --text-tertiary:rgba(255,255,255,0.46);
+    --separator:rgba(255,255,255,0.14);
+    --tinte-aviso:color-mix(in srgb,var(--color-warning) 20%,var(--bg-base));
+    --shadow-sm:0 1px 2px rgba(0,0,0,0.40);
+    --shadow-md:0 4px 16px rgba(0,0,0,0.55);
+  }
+}
+/* PROPUESTA: cada preset es un par medido. Los cinco de abajo pasan AA en las
+   dos direcciones; el azul actual no. */
+:root:has(#ac-azul-prof:checked){--ac-claro:#0B5FCC; --ac-oscuro:#5FA8E8}
+:root:has(#ac-violeta:checked){--ac-claro:#6D28D9; --ac-oscuro:#A78BFA}
+:root:has(#ac-teal:checked){--ac-claro:#0F766E; --ac-oscuro:#5EEAD4}
+:root:has(#ac-grafito:checked){--ac-claro:#3F3F46; --ac-oscuro:#A1A1AA}
+:root:has(#ac-ambar:checked){--ac-claro:#B45309; --ac-oscuro:#FBBF24}
+
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (forced-colors:active){.bloque,.aviso,.muestra{border:1px solid CanvasText}}
+
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg-base); color:var(--text-primary);
+  font:var(--text-base)/1.5 var(--font-sans);
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ── Cabecera ─────────────────────────────────────────────────────────── */
+.cab{
+  position:sticky; top:0; z-index:2;
+  display:flex; justify-content:space-between; align-items:baseline;
+  gap:var(--space-6); padding:var(--space-4) var(--space-8);
+  background:color-mix(in srgb,var(--bg-base) 88%,transparent);
+  -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--separator);
+}
+.cab h1{margin:0; font-size:var(--text-xl); font-weight:700; letter-spacing:-0.02em}
+.cab p{margin:0; font-size:var(--text-sm); color:var(--text-tertiary)}
+
+/* ── Rejilla: secciones a la izquierda, contenido a la derecha ────────── */
+.ajustes{
+  display:grid; grid-template-columns:200px minmax(0,1fr);
+  gap:var(--space-12); max-width:1040px; margin:0 auto;
+  padding:var(--space-8);
+}
+.secciones{position:sticky; top:88px; align-self:start; display:grid; gap:var(--space-1)}
+.secciones a{
+  display:block; padding:var(--space-2) var(--space-3);
+  border-radius:var(--radius-control); text-decoration:none;
+  color:var(--text-secondary); font-size:var(--text-sm);
+}
+.secciones a:hover{background:var(--bg-raised); color:var(--text-primary)}
+.secciones a[aria-current="true"]{
+  background:var(--accent); color:var(--texto-sobre-acento); font-weight:500;
+}
+.secciones a:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+
+main{display:grid; gap:var(--space-12); min-width:0}
+section{display:grid; gap:var(--space-4); min-width:0}
+section h2{
+  margin:0; font-size:var(--text-lg); font-weight:600; letter-spacing:-0.01em;
+}
+section > p{margin:0; color:var(--text-secondary); max-width:62ch}
+
+/* ── Filas de ajuste: etiqueta a la izquierda, control a la derecha ───── */
+.grupo{border-top:1px solid var(--separator)}
+.fila{
+  display:grid; grid-template-columns:minmax(0,1fr) auto;
+  gap:var(--space-4); align-items:center;
+  padding:var(--space-3) 0; border-bottom:1px solid var(--separator);
+}
+.fila:last-child{border-bottom:0}
+.fila .et{display:grid; gap:2px; min-width:0}
+.fila .et b{font-weight:500; font-size:var(--text-base)}
+.fila .et small{color:var(--text-tertiary); font-size:var(--text-sm); line-height:1.4}
+
+/* ── Segmentado (tema, densidad) ──────────────────────────────────────── */
+.seg{display:inline-flex; padding:2px; gap:2px; background:var(--bg-raised); border-radius:var(--radius-control)}
+.seg input{position:absolute; opacity:0; width:1px; height:1px}
+.seg label{
+  padding:var(--space-1) var(--space-3); border-radius:6px;
+  font-size:var(--text-sm); color:var(--text-secondary); cursor:pointer;
+  transition:background var(--dur-fast) var(--ease-spring),color var(--dur-fast);
+}
+.seg input:checked + label{background:var(--bg-base); color:var(--text-primary); font-weight:500; box-shadow:var(--shadow-sm)}
+.seg input:focus-visible + label{outline:2px solid var(--accent); outline-offset:2px}
+
+/* ── Muestras de acento ───────────────────────────────────────────────── */
+.acentos{display:flex; flex-wrap:wrap; gap:var(--space-2)}
+.muestra-item{position:relative}
+.muestra-item input{position:absolute; opacity:0; width:1px; height:1px}
+.muestra-item label{
+  display:grid; gap:var(--space-1); min-width:112px; cursor:pointer;
+  padding:var(--space-2); border:1px solid var(--separator);
+  border-radius:var(--radius-card); transition:border-color var(--dur-fast);
+}
+.muestra-item label:hover{border-color:var(--text-tertiary)}
+.muestra-item input:checked + label{border-color:var(--accent); box-shadow:0 0 0 1px var(--accent)}
+.muestra-item input:focus-visible + label{outline:2px solid var(--accent); outline-offset:2px}
+.muestra{height:26px; border-radius:var(--radius-control); background:var(--ac)}
+.muestra-item .nm{font-size:var(--text-sm); font-weight:500}
+.muestra-item .rt{font-size:var(--text-xs); color:var(--text-tertiary); font-variant-numeric:tabular-nums}
+.muestra-item .rt.falla{color:var(--borde-aviso); font-weight:500}
+.nota{margin:var(--space-2) 0 0; font-size:var(--text-xs); color:var(--text-tertiary); max-width:62ch; line-height:1.5}
+
+/* ── Aviso ────────────────────────────────────────────────────────────── */
+.aviso{
+  display:grid; gap:var(--space-2); padding:var(--space-3) var(--space-4);
+  background:var(--tinte-aviso); border-left:3px solid var(--borde-aviso);
+  border-radius:0 var(--radius-card) var(--radius-card) 0;
+}
+.aviso b{font-size:var(--text-sm)}
+.aviso p{margin:0; font-size:var(--text-sm); color:var(--text-secondary); line-height:1.5}
+.aviso code{font-family:var(--font-mono); font-size:var(--text-xs); color:var(--text-primary)}
+
+/* ── Estado del procesador local ──────────────────────────────────────── */
+.estado{display:inline-flex; align-items:center; gap:var(--space-2); font-size:var(--text-sm); color:var(--text-secondary)}
+.punto{width:9px; height:9px; border-radius:50%; background:var(--text-tertiary); flex:none}
+.punto.apagado{box-shadow:inset 0 0 0 1px var(--text-tertiary); background:transparent}
+
+@media (max-width:860px){
+  .ajustes{grid-template-columns:minmax(0,1fr); gap:var(--space-6); padding:var(--space-4)}
+  .secciones{position:static; display:flex; flex-wrap:wrap; gap:var(--space-1)}
+  .cab{padding:var(--space-3) var(--space-4)}
+  .cab h1{font-size:var(--text-lg)}
+  .fila{grid-template-columns:minmax(0,1fr); align-items:start; gap:var(--space-2)}
+  .muestra-item label{min-width:0; flex:1 1 96px}
+  .acentos{display:grid; grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
+}
+</style>
+</head>
+<body>
+
+<header class="cab">
+  <h1>Opciones</h1>
+  <p>Se guardan al cambiar</p>
+</header>
+
+<div class="ajustes">
+
+  <nav class="secciones" aria-label="Secciones de opciones">
+    <a href="#apariencia" aria-current="true">Apariencia</a>
+    <a href="#modelos">Modelos</a>
+    <a href="#voz">Voz</a>
+  </nav>
+
+  <main>
+
+    <!-- ── Apariencia ─────────────────────────────────────────────────── -->
+    <section id="apariencia" aria-labelledby="h-apariencia">
+      <h2 id="h-apariencia">Apariencia</h2>
+      <p>El tema y el acento se aplican a toda la app. Cada acento trae dos valores: uno para fondo claro y otro para fondo oscuro.</p>
+
+      <div class="grupo">
+        <div class="fila">
+          <div class="et">
+            <b>Tema</b>
+            <small>Automático sigue al sistema.</small>
+          </div>
+          <div class="seg" role="radiogroup" aria-label="Tema">
+            <input type="radio" name="tema" id="tema-claro"><label for="tema-claro">Claro</label>
+            <input type="radio" name="tema" id="tema-oscuro"><label for="tema-oscuro">Oscuro</label>
+            <input type="radio" name="tema" id="tema-auto" checked><label for="tema-auto">Automático</label>
+          </div>
+        </div>
+
+        <div class="fila" style="align-items:start">
+          <div class="et">
+            <b>Acento</b>
+            <small>El número es el contraste con el texto que va encima. Por debajo de 4,5:1 no pasa AA.</small>
+          </div>
+        </div>
+
+        <div class="acentos" role="radiogroup" aria-label="Color de acento">
+          <div class="muestra-item">
+            <input type="radio" name="acento" id="ac-azul" checked>
+            <label for="ac-azul" style="--ac:#007AFF">
+              <span class="muestra" aria-hidden="true"></span>
+              <span class="nm">Azul</span>
+              <span class="rt falla">4,02:1 · no pasa</span>
+            </label>
+          </div>
+          <div class="muestra-item">
+            <input type="radio" name="acento" id="ac-azul-prof">
+            <label for="ac-azul-prof" style="--ac:#0B5FCC">
+              <span class="muestra" aria-hidden="true"></span>
+              <span class="nm">Azul profundo</span>
+              <span class="rt">5,96:1</span>
+            </label>
+          </div>
+          <div class="muestra-item">
+            <input type="radio" name="acento" id="ac-violeta">
+            <label for="ac-violeta" style="--ac:#6D28D9">
+              <span class="muestra" aria-hidden="true"></span>
+              <span class="nm">Violeta</span>
+              <span class="rt">7,10:1</span>
+            </label>
+          </div>
+          <div class="muestra-item">
+            <input type="radio" name="acento" id="ac-teal">
+            <label for="ac-teal" style="--ac:#0F766E">
+              <span class="muestra" aria-hidden="true"></span>
+              <span class="nm">Teal</span>
+              <span class="rt">5,47:1</span>
+            </label>
+          </div>
+          <div class="muestra-item">
+            <input type="radio" name="acento" id="ac-grafito">
+            <label for="ac-grafito" style="--ac:#3F3F46">
+              <span class="muestra" aria-hidden="true"></span>
+              <span class="nm">Grafito</span>
+              <span class="rt">10,44:1</span>
+            </label>
+          </div>
+          <div class="muestra-item">
+            <input type="radio" name="acento" id="ac-ambar">
+            <label for="ac-ambar" style="--ac:#B45309">
+              <span class="muestra" aria-hidden="true"></span>
+              <span class="nm">Ámbar</span>
+              <span class="rt">5,02:1</span>
+            </label>
+          </div>
+        </div>
+
+        <p class="nota">PROPUESTA: los seis presets y el token <code>--texto-sobre-acento</code> no están en <code>tokens.css</code>. Si se eligen, entran como tokens, cada uno con sus dos valores medidos.</p>
+
+        <div class="fila" style="margin-top:var(--space-3)">
+          <div class="et">
+            <b>Densidad</b>
+            <small>Compacta reduce el alto de fila en las tablas.</small>
+          </div>
+          <div class="seg" role="radiogroup" aria-label="Densidad">
+            <input type="radio" name="densidad" id="den-comoda" checked><label for="den-comoda">Cómoda</label>
+            <input type="radio" name="densidad" id="den-compacta"><label for="den-compacta">Compacta</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="aviso">
+        <b>El azul de siempre no pasa el mínimo</b>
+        <p>Con texto blanco encima da 4,02:1 y AA pide 4,5:1. En oscuro, el acento claro tampoco admite blanco: por eso el texto sobre el acento pasa a negro. Los otros cinco presets están medidos en los dos temas.</p>
+      </div>
+    </section>
+
+    <!-- ── Modelos ────────────────────────────────────────────────────── -->
+    <section id="modelos" aria-labelledby="h-modelos">
+      <h2 id="h-modelos">Modelos</h2>
+      <p>Dos claves lógicas, no nombres de modelo: <code>grande</code> para el debate y el consejo, <code>chico</code> para las tareas cortas.</p>
+
+      <div class="grupo">
+        <div class="fila">
+          <div class="et">
+            <b>Clave grande</b>
+            <small>El debate de un instrumento y el consejo sobre tu cartera.</small>
+          </div>
+          <div class="seg" role="radiogroup" aria-label="Modelo grande">
+            <input type="radio" name="grande" id="gr-mistral" checked><label for="gr-mistral">Mistral</label>
+            <input type="radio" name="grande" id="gr-local"><label for="gr-local">MoE local</label>
+          </div>
+        </div>
+
+        <div class="fila">
+          <div class="et">
+            <b>Clave chico</b>
+            <small>Clasificar titulares, resumir un párrafo, extraer cifras.</small>
+          </div>
+          <div class="seg" role="radiogroup" aria-label="Modelo chico">
+            <input type="radio" name="chico" id="ch-mistral" checked><label for="ch-mistral">Mistral</label>
+            <input type="radio" name="chico" id="ch-local"><label for="ch-local">MoE local</label>
+          </div>
+        </div>
+
+        <div class="fila">
+          <div class="et">
+            <b>Procesador local</b>
+            <small><code>local_pc</code> en <code>providers.yaml</code>. Es el único que puede recibir datos privados.</small>
+          </div>
+          <span class="estado"><span class="punto apagado" aria-hidden="true"></span>no disponible</span>
+        </div>
+      </div>
+
+      <div class="aviso">
+        <b>Lo privado no sale de aquí</b>
+        <p>El consejo sobre tu cartera se clasifica <code>private</code>: lleva tus posiciones dentro. Sólo puede ir a un procesador local. Mientras el MoE no esté levantado, esas peticiones se rechazan en vez de degradarse a un proveedor externo.</p>
+      </div>
+    </section>
+
+    <!-- ── Voz ────────────────────────────────────────────────────────── -->
+    <section id="voz" aria-labelledby="h-voz">
+      <h2 id="h-voz">Voz</h2>
+      <p>El lector genera el audio en el equipo. Nada de lo que lee sale a internet.</p>
+
+      <div class="grupo">
+        <div class="fila">
+          <div class="et">
+            <b>Voz en español</b>
+            <small>Kokoro trae tres voces en español y las tres son de pronunciación latinoamericana, no de España.</small>
+          </div>
+          <div class="seg" role="radiogroup" aria-label="Voz">
+            <input type="radio" name="voz" id="v-dora" checked><label for="v-dora">ef_dora</label>
+            <input type="radio" name="voz" id="v-alex"><label for="v-alex">em_alex</label>
+          </div>
+        </div>
+
+        <div class="fila">
+          <div class="et">
+            <b>Velocidad</b>
+            <small>1,0× es la del modelo.</small>
+          </div>
+          <span class="estado" style="font-variant-numeric:tabular-nums">1,0×</span>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+</body>
+</html>
