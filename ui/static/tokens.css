@@ -815,6 +815,53 @@ html[data-theme="dark"] .muestra {
   font-variant-numeric: tabular-nums;
 }
 
+/* --- Opciones: el orden (S6) -------------------------------------------------
+   Dos listas, una por preferencia: el nombre a la izquierda y sus botones a la
+   derecha. Reutiliza .card, .panel, .bloque, .etiqueta, .ayuda y .btn; lo propio
+   es la fila, la marca de «oculto» y el grupo de botones.
+
+   Cada fila es un formulario porque sin JavaScript el botón pulsado es el único
+   dato que viaja: un formulario por lista no sabría a qué nombre aplicarlo. Los
+   botones se quedan en los 44 px del sistema aunque sean tres por fila: son el
+   único control de la pantalla y se pulsan con el dedo. */
+
+.orden { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.orden li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--separator);
+}
+.orden li:first-child { border-top: 0; }
+.orden .nombre {
+  font-size: var(--text-base);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+/* Un oculto se lee, pero se ve que no está en la app: el color baja a
+   --text-secondary y la marca lo dice con palabras, no sólo con el color. */
+.orden li.oculto .nombre { color: var(--text-secondary); }
+.orden .marca {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.orden .acciones { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.orden .btn {
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
+/* En una pantalla de 360 px el nombre y tres botones no caben en una fila: los
+   botones bajan debajo del nombre y la fila sigue leyéndose. */
+@media (max-width: 600px) {
+  .orden li { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* --- Gastos compartidos: la pantalla principal de Finance --------------------
    Dirección 01, «Tarjetas cálidas» (design/gastos-compartidos/). Reutiliza
    .card, .formulario, .vacio y .btn; lo propio es la cabecera del grupo, la
@@ -1647,6 +1694,10 @@ html[data-theme="dark"] .muestra {
   align-content: start;
   min-width: 0;
 }
+/* Cuando una columna se queda sin bloques —el usuario los ocultó en Opciones—
+   la otra ocupa el ancho entero. Sin esto la ancha caería en la pista de 300 px
+   y sus tarjetas quedarían aplastadas contra el borde. */
+.portada.portada-una { grid-template-columns: minmax(0, 1fr); }
 
 .widget { padding: var(--space-4) var(--space-6); }
 .widget.tinte-acento { background: var(--tinte-acento); }

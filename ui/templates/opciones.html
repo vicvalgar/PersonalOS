@@ -9,7 +9,13 @@
     botón porque sin JavaScript nada se envía solo.
 
     El acento de los modelos de LLM (S5) es el slice 2 y no está aquí: cambia qué
-    datos salen del equipo y no es una preferencia de color. -#}
+    datos salen del equipo y no es una preferencia de color.
+
+    El orden (S6) es el mismo patrón: cada fila es su propio formulario y cada
+    botón su propio envío, porque sin JavaScript nada se manda solo y un
+    formulario por lista no sabría a qué fila pertenece el botón pulsado. Los
+    extremos no pintan el botón que no haría nada: el primero no sube y el último
+    no baja. -#}
 
 <h1>Opciones</h1>
 <p class="sub">La apariencia se guarda en este equipo y se ve en todas las pantallas.</p>
@@ -62,5 +68,64 @@
       <button class="btn" type="submit">Guardar acento</button>
     </fieldset>
   </form>
+</section>
+
+<section class="card panel" aria-labelledby="orden">
+  <h2 id="orden">Orden</h2>
+  <p class="ayuda">En qué orden se leen la portada y el menú, y qué querés ver en cada uno. Cada botón guarda al momento.</p>
+
+  <div class="bloque">
+    <h3 class="etiqueta">Bloques de la portada</h3>
+    <ul class="orden">
+      {% for b in datos.orden_bloques %}
+        {#- La fila de un bloque oculto sigue en su sitio del orden: se marca
+            «oculto» y ofrece «mostrar», no desaparece de la lista. -#}
+        <li{% if not b.visible %} class="oculto"{% endif %}>
+          <span class="nombre">{{ b.nombre }}{% if not b.visible %} <span class="marca">oculto</span>{% endif %}</span>
+          <form class="acciones" method="post" action="/opciones/portada">
+            <input type="hidden" name="bloque" value="{{ b.clave }}">
+            {% if b.subir %}
+              <button class="btn" type="submit" name="accion" value="subir" aria-label="Subir «{{ b.nombre }}»">Subir</button>
+            {% endif %}
+            {% if b.bajar %}
+              <button class="btn" type="submit" name="accion" value="bajar" aria-label="Bajar «{{ b.nombre }}»">Bajar</button>
+            {% endif %}
+            {% if b.visible %}
+              <button class="btn" type="submit" name="accion" value="ocultar" aria-label="Ocultar «{{ b.nombre }}»">Ocultar</button>
+            {% else %}
+              <button class="btn" type="submit" name="accion" value="mostrar" aria-label="Mostrar «{{ b.nombre }}»">Mostrar</button>
+            {% endif %}
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+    <p class="ayuda">La portada necesita al menos un bloque a la vista: si ocultás el último, no se guarda y te lo decimos.</p>
+  </div>
+
+  <div class="bloque">
+    <h3 class="etiqueta">Módulos del menú</h3>
+    <ul class="orden">
+      {% for m in datos.orden_modulos %}
+        <li{% if not m.visible %} class="oculto"{% endif %}>
+          <span class="nombre">{{ m.nombre }}{% if not m.visible %} <span class="marca">oculto</span>{% endif %}</span>
+          <form class="acciones" method="post" action="/opciones/modulos">
+            <input type="hidden" name="modulo" value="{{ m.clave }}">
+            {% if m.subir %}
+              <button class="btn" type="submit" name="accion" value="subir" aria-label="Subir «{{ m.nombre }}»">Subir</button>
+            {% endif %}
+            {% if m.bajar %}
+              <button class="btn" type="submit" name="accion" value="bajar" aria-label="Bajar «{{ m.nombre }}»">Bajar</button>
+            {% endif %}
+            {% if m.visible %}
+              <button class="btn" type="submit" name="accion" value="ocultar" aria-label="Ocultar «{{ m.nombre }}»">Ocultar</button>
+            {% else %}
+              <button class="btn" type="submit" name="accion" value="mostrar" aria-label="Mostrar «{{ m.nombre }}»">Mostrar</button>
+            {% endif %}
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+    <p class="ayuda">Ocultar un módulo lo quita de la barra, no de la app: su pantalla sigue abriéndose en su dirección de siempre.</p>
+  </div>
 </section>
 {% endblock %}

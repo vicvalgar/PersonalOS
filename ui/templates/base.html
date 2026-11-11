@@ -20,7 +20,12 @@
     escritorio y el panel del menú en móvil. El CSS enseña uno u otro; el que no
     se ve queda en `display:none`, así que no se anuncia dos veces. Duplicar el
     `<nav>` a mano habría dejado dos listas que se desincronizan al añadir un
-    módulo. -#}
+    módulo.
+
+    `modulos` llega ya en el orden que el usuario guardó y sin los que ocultó
+    (S6): la macro no ordena ni filtra nada, sólo pinta lo que recibe. El orden
+    del registro sigue siendo el de por defecto, que es lo que se ve cuando no
+    hay preferencia. -#}
 {% macro navegacion(clase="") %}
 <nav{% if clase %} class="{{ clase }}"{% endif %} aria-label="Módulos">
   {#- La portada es la raíz: sin esta entrada no hay vuelta desde un módulo.
