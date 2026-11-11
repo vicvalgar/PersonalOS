@@ -1,6 +1,6 @@
 # Consejo por posición sobre la cartera real
 
-Estado: abierto. Cierra cuando las 32 posiciones reales salgan con su veredicto y su motivo, y el informe diga en voz alta qué no pudo analizar.
+Estado: **cerrado** (2026-11-09). Corregido al cerrar: la condición original pedía «las 32 posiciones con su veredicto y su motivo», y eso es imposible — el efectivo no cotiza y un robo-advisor no publica desglose. La condición real, que sí se cumple: **cada una de las 32 posiciones sale con su veredicto o con el motivo por el que no lo tiene, y el informe dice en voz alta qué no pudo analizar.** Ver L16.
 
 Hoy el módulo `trading` analiza **un** ticker y el consejo es un texto. Esto es otro producto: una recomendación accionable por posición, sobre la cartera entera, en lotes.
 
@@ -28,7 +28,7 @@ Hoy el módulo `trading` analiza **un** ticker y el consejo es un texto. Esto es
 - **T6 · S1, S5 · worker · `cae47d1` — HECHA.** Consejo por posición y resumen de cartera: acción (comprar / mantener / vender), motivo, clase de evidencia, y arriba concentración, moneda y lo que los lotes dijeron en conjunto. El escalado a Mistral sigue registrado en `router_tool_call_log`. Ver L13.
 - **T7 · S1 · worker · `e3e3a0a` — HECHA.** Persistencia de los veredictos por posición, para que la pantalla los muestre sin volver a correr el análisis. `guardar_consejo()` y `consejo_guardado()`, cuatro tablas. Ver L14.
 - **T8 · S1, S3 · worker · `3d7adf3` — HECHA.** Pantalla: cada posición con su veredicto y su insignia de clase, y la sección de redes visible aunque diga «sin datos, y este es el motivo». `GET`/`POST /modulo/trading/consejo`. Ver L15.
-- **T9 · S1 · inline · commit —** Corrida real sobre las 32 posiciones: llamadas, tokens, y el informe honesto de qué no pudo decir cada clase.
+- **T9 · S1 · inline · `consejo_id 1` — HECHA.** Corrida real sobre las 32 posiciones: llamadas, tokens, y el informe honesto de qué no pudo decir cada clase. Ver L16.
 
 ## Log
 
@@ -57,6 +57,18 @@ Hoy el módulo `trading` analiza **un** ticker y el consejo es un texto. Esto es
 3. **El ticker no es requisito, y lo dijo un test.** El primer diseño pedía ticker y el test del fondo sin mapear lo desmintió: un fondo **sí** tiene serie, bajo su ISIN, escrita por T1. Lo que decide es la cantidad de cierres guardados; el ticker sólo hace falta para **traer** datos nuevos. Con el diseño viejo, los 13 fondos habrían dicho «no tiene ticker mapeado» en vez de «serie insuficiente: 1 de 20 cierres», que es la verdad y la que le sirve al usuario.
 
 **`sin_serie` no es una identidad.** Es el estado de una posición que no se puede analizar. La insignia de T8 muestra lo que la posición **es** (`fondo`) y el motivo dice por qué no hay veredicto. Un badge «sin_serie» sobre un fondo no le dice nada a nadie.
+
+**L16 — T9: la corrida real, medida, y lo que sólo el dato de producción dice.**
+
+**La medición** (dos corridas, la segunda ya con el esquema creado): **48 s**, **54 peticiones de red**, **4 llamadas** a `mistral-large-latest`, **106.372 tokens de entrada** y 1.456 de salida. **~0,21 USD por corrida completa.** De 32 posiciones: **15 analizables y 17 no**. Veredictos: 6 comprar, 8 mantener, 1 vender. **Las 15 auditorías respaldaron los 15 veredictos, cero sin respaldo** — las dos capas de auditoría funcionando sobre material real, no sobre fixtures. Guardado con `consejo_id 1` y leído de vuelta entero: 32 posiciones, cero errores.
+
+**El 16,2 % del dinero no tiene veredicto, y es la posición más grande.** Revolut Robo-advisor es la mayor de la cartera y no se puede analizar: un robo-advisor no publica desglose. El módulo ahora lo dice en voz alta en vez de esconderlo detrás de una posición que falta.
+
+**Por qué no se analizaron las 17**: 13 fondos con «serie insuficiente: 0 de 20 cierres», **OCI1 con 15 de 20** (le faltan cinco sesiones, no es un fallo: es el reloj), 2 gestionado y 1 efectivo por declaradas.
+
+**El hallazgo que ningún test vio**: el guardado falló con `no such table: trading_consejo`. Las tablas de T7 se crean cuando arranca la app (`app.py:63`), y la base real no había pasado por ahí desde T7. **No es un bug del producto** —la app las crea al arrancar— pero es un hecho operativo: **los 1111 tests pasan porque crean su propia base en memoria; el dato de producción no.** Una corrida real no es opcional para una feature que toca el esquema.
+
+**Dos corridas idénticas dieron veredictos distintos**: 7 comprar / 7 mantener / 1 vender la primera, 6 / 8 / 1 la segunda, sobre los mismos datos y el mismo modelo. **No es un bug: es lo que hace un modelo de lenguaje.** Pero tiene una consecuencia que hay que decir: la pantalla ofrece «volver a correr el consejo», y volver a correrlo **cambia el consejo**. El veredicto es una opinión sobre datos públicos, no una medición. Quien lo lea tiene que saberlo antes de actuar sobre él.
 
 **L15 — T8: la pantalla, y los dos huecos que dice en vez de tapar.** `GET /modulo/trading/consejo` lee la última corrida guardada y **no corre nada**; el `POST` llama a `consejo_posiciones()` y después a `guardar_consejo()` explícitamente, y responde 303. Una corrida sin posiciones no se guarda: un fallo de lectura no puede esconder la corrida anterior detrás de un cero.
 
