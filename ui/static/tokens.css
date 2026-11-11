@@ -150,6 +150,14 @@ html[data-theme="dark"] {
      sustituye al estado: el color de estado sigue yendo en el borde. */
   --tinte-aviso: color-mix(in srgb, var(--color-warning) 20%, var(--bg-base));
 
+  /* --tinte-acento también se repite, y por un motivo medido. La definición
+     clara mezcla sobre --bg-base, que en oscuro es NEGRO: al 10 % daba #010D1A,
+     con luminancia 0,004, MÁS OSCURO que una tarjeta sin teñir (#1C1C1E,
+     luminancia 0,011). El tinte hundía la caja en vez de darle color, y por eso
+     el tema oscuro se lee plano: teñir era restar. Sobre --bg-raised el tinte
+     conserva el valor y solo cambia el tono. */
+  --tinte-acento: color-mix(in srgb, var(--accent) 20%, var(--bg-raised));
+
   /* Los mismos cuatro matices, aclarados hasta pasar AA sobre negro. */
   --persona-1: #D46147;
   --persona-2: #AB7B00;
@@ -485,6 +493,7 @@ h2 {
 
 .card {
   background: var(--bg-raised);
+  border: 1px solid var(--separator);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
