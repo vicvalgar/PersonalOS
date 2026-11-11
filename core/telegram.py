@@ -204,6 +204,23 @@ class Registro:
         return len(self._comandos)
 
 
+def destino_de(texto: str) -> str:
+    """A qué módulo va un mensaje suelto: `finance` o `captura`.
+
+    Es el enrutado del bot viejo, que vivía en `scripts/t1_telegram.py`. Se mudó
+    aquí al retirar ese script: el script tenía su propio bucle y su propio
+    despacho, y si corría junto a la app los dos pedían updates con el mismo
+    token y se los robaban. Un solo bot, un solo enrutado.
+
+    `/gasto` y `/debe` van a Finance; todo lo demás sigue el camino de captura.
+    """
+    from modules.finance import telegram as fin_tg
+
+    if fin_tg.es_gasto(texto) or fin_tg.es_debe(texto):
+        return "finance"
+    return "captura"
+
+
 def registro_de(modulos: Iterable[object]) -> Registro:
     """Junta los comandos que declaran los módulos activos.
 
