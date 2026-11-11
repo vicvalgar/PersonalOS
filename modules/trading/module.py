@@ -19,6 +19,11 @@ se abre ningún socket propio.
 `{"ok": False, "error": str}`; una `query` devuelve la misma forma con `error`
 puesto en vez de reventar, porque la pantalla (T8) no tiene por qué envolver cada
 llamada en un `try`.
+
+**Dos pantallas y dos caminos que no se tocan.** `analizar` es un instrumento y
+un informe; `correr_consejo` es la cartera entera y una corrida guardada. Mirar
+la última corrida (`consejo`) no corre nada: leer no cuesta dinero y el modelo
+sólo entra por el `command`.
 """
 
 from __future__ import annotations
@@ -28,6 +33,46 @@ from typing import Callable
 from core.module import ModuloBase
 
 from . import service
+
+
+def _redes(posiciones: list) -> dict:
+    """Qué se puede decir de la lectura de redes con lo que la corrida guardó.
+
+    S3 pide que la lectura de redes no se descarte, así que la pantalla la muestra
+    siempre y, cuando no hay datos, dice por qué. Lo que la corrida guarda por
+    posición son nueve campos y el informe de sentimiento no es uno de ellos
+    (L14): no hay texto que pintar. Lo que sí se puede decir es a qué posiciones
+    se les pidió esa lectura y a cuáles no, y eso lo decide `evidencia_para()`
+    —la misma función que corre el análisis—, no una lista paralela acá.
+
+    Las clases que no piden redes se agrupan por clase y en orden alfabético: dos
+    corridas sobre la misma cartera tienen que decir lo mismo.
+    """
+    piden = 0
+    con_veredicto = 0
+    clases: list[str] = []
+    sin_redes: dict[str, int] = {}
+    for posicion in posiciones:
+        clase = str(posicion.get("clase") or "")
+        if "sentimiento" in service.evidencia_para(clase):
+            piden += 1
+            if clase and clase not in clases:
+                clases.append(clase)
+            if posicion.get("veredicto"):
+                con_veredicto += 1
+            continue
+        sin_redes[clase] = sin_redes.get(clase, 0) + 1
+
+    return {
+        "piden": piden,
+        "piden_clases": clases,
+        "con_veredicto": con_veredicto,
+        "no_piden": [
+            {"clase": clase, "cuantas": cuantas}
+            for clase, cuantas in sorted(sin_redes.items())
+        ],
+        "no_piden_total": sum(sin_redes.values()),
+    }
 
 
 class Analisis(ModuloBase):
@@ -72,6 +117,7 @@ class Analisis(ModuloBase):
         return {
             "informe": self.informe,
             "informes": self.informes,
+            "consejo": self.consejo,
         }
 
     def commands(self):
@@ -79,10 +125,12 @@ class Analisis(ModuloBase):
 
         `analizar` no es idempotente por naturaleza: dos corridas son dos
         informes, con su fecha y su coste. La spec no define una clave natural y
-        no se inventa una.
+        no se inventa una. `consejo` corre lo mismo sobre la cartera entera, y
+        dos corridas son dos corridas por el mismo motivo.
         """
         return {
             "analizar": self.analizar,
+            "consejo": self.correr_consejo,
         }
 
     def informe(self, informe_id: int) -> dict:
@@ -133,6 +181,86 @@ class Analisis(ModuloBase):
     def informes(self) -> list[dict]:
         """Los informes guardados, el más nuevo primero. Sin secciones."""
         return self._con(service.informes)
+
+    def consejo(self) -> dict:
+        """La última corrida guardada del consejo, y qué decir de las redes.
+
+        **Mirar no corre nada.** Devuelve lo que guardó T7, así que abrir la
+        pantalla no llama a ningún modelo ni cuesta dinero: la corrida la escribe
+        `correr_consejo()`, que es el único camino que le pide algo al proveedor.
+        Sin corridas la forma vuelve con `id` en `None` y `error` en `""`: no hay
+        nada que mostrar, y eso no es un problema.
+
+        **`redes` se deriva acá y no en la pantalla.** S3 pide que la lectura de
+        redes no se descarte, y la corrida guardada no la trae: guarda nueve
+        campos por posición y el informe de sentimiento no es uno de ellos (L14).
+        Lo que sí se puede decir es a qué posiciones se les pidió esa lectura
+        —lo decide `evidencia_para()`, la misma función que corre el análisis— y
+        a cuáles no. Si esa regla viviera también en la plantilla, el día que
+        cambie una de las dos diría otra cosa que la otra.
+        """
+        try:
+            corrida = self._con(service.consejo_guardado)
+        except Exception as exc:  # noqa: BLE001 - una query no tumba la pantalla
+            return {
+                "consejo": {
+                    "id": None,
+                    "error": "no se pudo leer la última corrida del consejo: "
+                             f"{type(exc).__name__}: {exc}",
+                },
+                "redes": _redes([]),
+            }
+        return {"consejo": corrida, "redes": _redes(corrida.get("posiciones") or [])}
+
+    def correr_consejo(self, *, rondas: int = 1, hasta: str | None = None,
+                       router=None) -> dict:
+        """Corre el consejo de la cartera entera y lo guarda.
+
+        **Dos actos y en este orden.** `consejo_posiciones()` calcula y
+        `guardar_consejo()` escribe: el servicio no guarda por diseño —mirar no
+        escribe—, así que guardar es el acto explícito de esta ruta. Los dos van
+        sobre la misma conexión para que el escalado que registra el router y la
+        corrida que se guarda caigan en la misma base (ADR 006 §1).
+
+        **Una corrida sin posiciones no se guarda.** No es una corrida de la
+        cartera: es una cartera que no se pudo leer, o una cartera vacía.
+        Guardarla dejaría la última corrida en cero y taparía la anterior, que sí
+        decía algo; se devuelve su `error` y la pantalla lo dice.
+
+        `router` se inyecta sólo para probar sin red: en la app va `None` y el
+        servicio construye el de verdad. Un fallo vuelve como `error`, nunca como
+        excepción.
+        """
+
+        def correr(conn):
+            corrida = service.consejo_posiciones(
+                conn, router=router, rondas=rondas, hasta=hasta
+            )
+            if not corrida.get("posiciones"):
+                return None, corrida
+            return service.guardar_consejo(conn, corrida), corrida
+
+        try:
+            guardado, corrida = self._con(correr)
+        except Exception as exc:  # noqa: BLE001 - un command nunca lanza
+            return {
+                "ok": False,
+                "error": "no se pudo correr el consejo de la cartera: "
+                         f"{type(exc).__name__}: {exc}",
+            }
+
+        if guardado is None:
+            return {
+                "ok": False,
+                "error": corrida.get("error")
+                or "la cartera no tiene ninguna posición: no hay nada que aconsejar",
+            }
+        if guardado.get("id") is None:
+            return {
+                "ok": False,
+                "error": guardado.get("error") or "no se guardó la corrida",
+            }
+        return {"ok": True, "id": guardado["id"]}
 
     def analizar(self, ticker: str, *, incluir_cartera: bool = False,
                  escalar: bool = False, hasta: str | None = None,
