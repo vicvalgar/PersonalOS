@@ -1564,17 +1564,72 @@ def _datos_consejo() -> dict:
     `redes` lo deriva el módulo con la regla del análisis: la pantalla no decide
     qué clase pide lectura de redes, sólo la muestra.
     """
-    datos = {"modo": "consejo", "corrida": None, "redes": {}, "error": ""}
+    datos = {
+        "modo": "consejo", "corrida": None, "redes": {}, "error": "",
+        "composicion": [], "bloques": [], "sin_analizar": [],
+    }
     modulo = _modulo_trading()
     if modulo is None:
         return datos
     leido = modulo.queries()["consejo"]() or {}
     corrida = leido.get("consejo") or {}
     datos["redes"] = leido.get("redes") or {}
+    datos["composicion"] = leido.get("composicion") or []
     datos["error"] = str(corrida.get("error") or "")
     if corrida.get("id") is not None:
         datos["corrida"] = corrida
+        datos["bloques"], datos["sin_analizar"] = _agrupar_consejo(
+            corrida.get("posiciones") or []
+        )
     return datos
+
+
+# El orden de los bloques es el de la decisión: primero lo que se vende, después
+# lo que se compra, y al final lo que se queda quieto. Es el orden en que alguien
+# quiere leer un consejo, no el alfabético.
+ORDEN_VEREDICTOS = ("vender", "comprar", "mantener")
+
+
+def _agrupar_consejo(posiciones: list) -> tuple[list, list]:
+    """Los veredictos en sus tres bloques, y lo no analizado agrupado por motivo.
+
+    **El veredicto es la sección.** Con 32 filas planas las tres palabras se leen
+    igual y hay que leerlas una por una; en bloques, la sección ya dice qué hacer
+    y la fila sólo dice a quién.
+
+    **Lo que no se pudo analizar se agrupa por motivo, no por posición.** Trece
+    fondos con el mismo «serie insuficiente» son una línea con un trece, no trece
+    filas idénticas que hay que saltear una por una.
+    """
+    bloques = []
+    for palabra in ORDEN_VEREDICTOS:
+        filas = [
+            p for p in posiciones
+            if str(p.get("veredicto") or "").strip().lower() == palabra
+        ]
+        if filas:
+            bloques.append({"palabra": palabra, "cuantas": len(filas), "filas": filas})
+
+    por_motivo: dict[str, dict] = {}
+    for p in posiciones:
+        if p.get("veredicto"):
+            continue
+        motivo = str(p.get("motivo") or "sin motivo escrito").strip()
+        # La primera frase es la etiqueta del grupo y **agrupa**: «0 de 20» y
+        # «15 de 20» son dos motivos distintos y no se pueden fundir. El resto es
+        # la explicación larga, que se repite igual en las trece y no aporta en
+        # una cabecera.
+        frase, _, resto = motivo.partition(". ")
+        corto = frase.rstrip(".")
+        grupo = por_motivo.setdefault(
+            corto,
+            {"motivo": corto, "explicacion": resto.strip(), "cuantas": 0, "cuales": []},
+        )
+        grupo["cuantas"] += 1
+        grupo["cuales"].append(str(p.get("ticker") or p.get("instrumento") or ""))
+
+    sin_analizar = sorted(por_motivo.values(), key=lambda g: (-g["cuantas"], g["motivo"]))
+    return bloques, sin_analizar
 
 
 def _pantalla_consejo(request: Request, datos: dict):

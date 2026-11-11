@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "chosen": "01-por-veredicto.html",
+  "handoffs": {
+    "01-por-veredicto.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-11-09T15:31:16.840Z",
+      "startedAt": null,
+      "implementedAt": "2026-11-09T15:31:24.876Z",
+      "feature": "odd/tasks/consejo-cartera.md",
+      "note": "Implementado en f2d9b58: el veredicto es la sección (Vender / Comprar / Mantener), «Sin analizar» agrupado por motivo (13 · 2 · 1 · 1) y el panel «Lo que tienes» leído en vivo. 1113 tests.",
+      "previewUrl": "http://127.0.0.1:8000/modulo/trading/consejo"
+    }
+  }
+}

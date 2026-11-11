@@ -1761,3 +1761,189 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   font-weight: 600;
   letter-spacing: -0.01em;
 }
+
+/* --- El consejo por posición: un documento, no un tablero -------------------
+   La pantalla es una sola superficie y la jerarquía la hace el tipo y el
+   espacio, no las cajas. Cuatro tarjetas idénticas con la misma sombra no dejan
+   que nada mande, y una píldora por fila convierte la página en un formulario.
+
+   La respuesta va arriba y en grande, porque es lo único que se viene a leer.
+   Las secciones se separan con espacio y una regla fina. El estado va en el
+   punto, nunca en la letra: los semánticos no pasan AA como texto en tema claro,
+   y el título de la sección dice la palabra, así que el color no es la única
+   señal. Ningún valor literal: todo son tokens del sistema. */
+
+.consejo-meta {
+  margin: var(--space-3) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+}
+
+.consejo-respuesta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+  padding: var(--space-6) 0;
+  border-top: 1px solid var(--separator);
+  border-bottom: 1px solid var(--separator);
+}
+.consejo-respuesta-cifra { display: flex; align-items: baseline; gap: var(--space-2); }
+.consejo-respuesta-n {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.consejo-respuesta-q { font-size: var(--text-sm); color: var(--text-secondary); }
+.consejo-respuesta-sin .consejo-respuesta-n { color: var(--text-tertiary); font-weight: 400; }
+.consejo-respuesta-sin .consejo-respuesta-q { color: var(--text-tertiary); }
+
+.consejo-seccion { margin-top: var(--space-12); }
+.consejo-seccion-cabecera {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--separator);
+}
+.consejo-seccion-titulo {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.consejo-seccion-cuenta {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+}
+
+.consejo-punto { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; align-self: center; }
+.consejo-punto-vender { background: var(--color-danger); }
+.consejo-punto-comprar { background: var(--color-success); }
+.consejo-punto-mantener { background: var(--text-tertiary); }
+.consejo-punto-sin { box-shadow: inset 0 0 0 1px var(--text-tertiary); }
+
+/* La fila: el nombre manda, la clase es una etiqueta mono sin borde y el motivo
+   es el texto que se lee. */
+.consejo-posicion { padding: var(--space-4) 0; border-bottom: 1px solid var(--separator); }
+.consejo-posicion:last-child { border-bottom: 0; }
+.consejo-posicion-cabecera { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.consejo-posicion-nombre { font-size: var(--text-base); font-weight: 600; letter-spacing: -0.01em; }
+.consejo-posicion-ticker {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
+}
+.consejo-posicion-clase {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
+}
+.consejo-posicion-motivo {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  max-width: 62ch;
+}
+.consejo-posicion-aviso {
+  display: inline-block;
+  margin-top: var(--space-2);
+  padding: 2px var(--space-2);
+  border-left: 2px solid var(--borde-aviso);
+  background: var(--tinte-aviso);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* Lo que no se pudo analizar: el motivo es el título, los nombres en una línea. */
+.consejo-grupo { padding: var(--space-4) 0; border-bottom: 1px solid var(--separator); }
+.consejo-grupo:last-child { border-bottom: 0; }
+.consejo-grupo-cabecera { display: flex; align-items: baseline; gap: var(--space-3); }
+.consejo-grupo-cuenta {
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  min-width: 2ch;
+}
+.consejo-grupo-motivo { font-size: var(--text-base); font-weight: 500; }
+.consejo-grupo-cuales {
+  margin: var(--space-2) 0 0 calc(2ch + var(--space-3));
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+/* Lo que tienes: una línea de composición, no un panel. */
+.consejo-tengo-titulo {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 500;
+}
+.consejo-barra { display: flex; height: 8px; gap: 2px; border-radius: 2px; overflow: hidden; }
+.consejo-barra-seg { height: 100%; }
+
+/* Un color por clase, todos tokens que ya existían. La clase se lee también en
+   la leyenda con su nombre: el color acompaña, no informa solo. */
+.consejo-clase-accion { background: var(--text-secondary); }
+.consejo-clase-fondo { background: var(--accent); }
+.consejo-clase-materia { background: var(--borde-aviso); }
+.consejo-clase-cripto { background: var(--persona-3); }
+.consejo-clase-indice { background: var(--persona-4); }
+.consejo-clase-gestionado { background: var(--text-tertiary); }
+.consejo-clase-efectivo { background: var(--separator); box-shadow: inset 0 0 0 1px var(--text-tertiary); }
+
+.consejo-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+.consejo-leyenda li { display: flex; align-items: center; gap: var(--space-2); }
+.consejo-leyenda-marca { width: 8px; height: 8px; border-radius: 2px; }
+.consejo-leyenda b { color: var(--text-secondary); font-weight: 500; }
+
+.consejo-monedas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.consejo-monedas b { font-family: var(--font-mono); font-weight: 500; color: var(--text-primary); }
+
+.consejo-nota {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  max-width: 62ch;
+}
+
+/* La acción al final del documento, sin tarjeta: es un botón con su advertencia
+   al lado, no un bloque que compite con lo que se acaba de leer. */
+.consejo-acciones { margin-top: var(--space-12); }
+.consejo-acciones-fila {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+.consejo-acciones .consejo-nota { margin: 0; max-width: 46ch; }

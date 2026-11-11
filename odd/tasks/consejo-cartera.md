@@ -29,6 +29,7 @@ Hoy el módulo `trading` analiza **un** ticker y el consejo es un texto. Esto es
 - **T7 · S1 · worker · `e3e3a0a` — HECHA.** Persistencia de los veredictos por posición, para que la pantalla los muestre sin volver a correr el análisis. `guardar_consejo()` y `consejo_guardado()`, cuatro tablas. Ver L14.
 - **T8 · S1, S3 · worker · `3d7adf3` — HECHA.** Pantalla: cada posición con su veredicto y su insignia de clase, y la sección de redes visible aunque diga «sin datos, y este es el motivo». `GET`/`POST /modulo/trading/consejo`. Ver L15.
 - **T9 · S1 · inline · `consejo_id 1` — HECHA.** Corrida real sobre las 32 posiciones: llamadas, tokens, y el informe honesto de qué no pudo decir cada clase. Ver L16.
+- **Diseño · S1, S3 · inline · `f2d9b58`…`97fc976` — CERRADO, sin PR.** El rediseño de la pantalla del consejo y sus cinco commits (`f2d9b58`, `693f9f6`, `4cc6158`, `ffa2c8f`, `97fc976`) son un **slice propio** de la cadena: no corresponden a ninguna T y todavía no tienen PR. Ver L17, L18 y L19.
 
 ## Log
 
@@ -133,3 +134,46 @@ Hoy el módulo `trading` analiza **un** ticker y el consejo es un texto. Esto es
 **Una clase desconocida no recorta nada.** `evidencia_para("derivado")` devuelve las cuatro etapas. Recortar evidencia por un nombre que no se reconoce sería decidir sin saber; el informe ya sabe mostrar el error de cada fuente sin datos.
 
 **La ventana mínima son 20 cierres** (`MINIMO_CIERRES`): la SMA de 20 y Bollinger de 20 son las ventanas más cortas que el informe lee para decir una tendencia. Por debajo no es «plana», es «todavía no se sabe», y el motivo dice cuántos hay y cuántos faltan.
+
+**L17 — la pantalla no distingue, y el diseño se abre como feature propia.** Con la feature cerrada, el usuario la miró y dijo: «no me gusta y no sirve para diferenciar del todo». Las cuatro cosas a distinguir, elegidas por él: el veredicto, qué se analizó y qué no, la clase, y la jerarquía de la lista entera.
+
+**El diagnóstico está en el propio CSS de T8.** La palabra del veredicto no tiene color a propósito —«las tres de S1 son una escala, no un semáforo, y pintarlas de verde y rojo afirmaría una dirección que el motivo todavía no dijo»—, así que `comprar`, `mantener` y `vender` se leen igual y hay que leerlos uno por uno. Con 32 filas, eso es trabajo.
+
+**Un dato cambió el diseño antes de dibujarlo**: `markets_tipo_cambio` está **vacío**, así que las 15 posiciones en USD no tienen peso y las 17 que sí lo tienen son justo las que no se pueden analizar (Revolut 16,2 %, fondos del 13,5 % y 12,4 %). **Ordenar por dinero pondría arriba todo lo que no tiene consejo.** El diseño no puede depender del peso; arreglarlo es abrir Cartera una vez para que se guarden los tipos.
+
+**Diseño**: `design/consejo-posiciones/`, tres tableros con la cartera real y sus pesos reales.
+- `01-por-veredicto.html` — el veredicto es la sección, con punto de estado y cuenta; las 17 sin analizar en su bloque, agrupadas por motivo.
+- `02-tabla-con-banda.html` — una lista ordenada por veredicto, banda de 4 px a la izquierda y la clase como columna; el segmentado de arriba es filtro y resumen a la vez.
+- `03-dos-paneles.html` — «lo que tenés» a la izquierda (composición y moneda) y «lo que el análisis dice» a la derecha; la única que dice en voz alta que las posiciones que pesan no tienen consejo.
+
+Ninguno implementado todavía: se elige uno y después se cablea.
+
+**L18 — la pantalla se rediseñó, y el proyecto cambia de idioma.** El usuario eligió el tablero **01 · Por veredicto** con el panel **«Lo que tienes»** del 03 como resumen. Implementado en `f2d9b58`.
+
+**Qué cambió en la pantalla**: el veredicto pasó de chip por fila a **sección** — tres bloques con punto de estado y cuenta, y la fila sólo dice a quién. El color vive en el punto y nunca en la letra, porque los semánticos no pasan AA como texto en tema claro; el título del bloque dice la palabra, así que el color no es la única señal. Lo que no se pudo analizar se agrupa por motivo: trece fondos con el mismo «serie insuficiente» son una línea con un trece. En la cartera real son cuatro grupos —13, 2, 1, 1— y 7.500 bytes menos de HTML.
+
+**La composición se lee en vivo, no de la corrida.** Qué tienes es un hecho sobre la cartera y el consejo es un hecho sobre un análisis: si la composición saliera de la corrida, abrir la pantalla un lunes mostraría la cartera del viernes. El consejo sigue siendo la corrida guardada, con su fecha. Una clase sin tipo de cambio no se dibuja como un cero en la barra: se dice en la leyenda, que es lo que pasa hoy con las 15 posiciones en dólares.
+
+**Los tests que fijaban el HTML viejo se actualizaron a la estructura nueva, no se debilitaron**: el veredicto se afirma sobre el bloque que contiene la posición, y un fondo sin serie se afirma que no tiene fila de veredicto.
+
+**Idioma**: el proyecto pasa a **castellano de España**. Nada de voseo. Aplica a respuestas, copia de interfaz, docstrings, comentarios y documentación nueva; el texto rioplatense que ya existe se convierte cuando se toca.
+
+**Cartera, 2026-11-09**: se vendieron NOW y LMT enteras y se compraron 0,17057421 NVDA a 178,34 $ (30,42 $). NVDA queda en 0,61471872 con coste medio 210,0798. Los precios de venta son los últimos guardados porque el usuario dijo que daba igual: la posición se cerró entera.
+
+**Pendiente que propuso el usuario**: LMT queda «en la recámara» como acción a estudiar **una vez al mes** por si conviene comprarla, y quiere lo mismo con otros tipos de acción. Es una lista de seguimiento con revisión periódica, no una feature del consejo: necesita su propio documento cuando se aborde.
+
+**L19 — el tablero 01 se rediseñó tres veces, y el color resolvió lo que el sistema dejaba abierto.** El usuario: «Ese por veredicto está mejor, bien. Aunque aún tiene ámbito de mejora», y al final «de momento me parece aceptable». `design/system.md` decía literalmente que «nada distingue un `comprar` de un `vender`» y que eso era lo que la revisión de UI tenía que resolver. Se resolvió.
+
+**La escala del veredicto, en color.** Dos tokens nuevos: `--veredicto-vender` `#B4432A` y `--veredicto-comprar` `#2F6B4F`. Los dos polos llevan tono y **el centro (`mantener`) se queda neutro a propósito**: no hacer nada no es un color. Es una escala, no un semáforo, que es lo que el sistema ya había decidido. Medido: 5,56:1 y 6,29:1 sobre blanco como letra, así que por primera vez el veredicto puede ir en color sin romper AA — `--color-success` (2,22:1) y `--color-danger` (3,55:1) siguen sin servir.
+
+**El tinte del 8 % se descartó por medición, no por gusto.** `--text-tertiary` sobre `color-mix(... 8%, blanco)` da **4,23:1**, por debajo de 4,5; a 3 % da 4,54:1, demasiado al filo. Regla que queda: **dentro de un bloque teñido sólo puede haber texto primario y secundario**. En su lugar, un **lomo vertical de 3 px** del color del veredicto recorre la sección entera: mismo trabajo, sin límite de contraste.
+
+**La serie real diferencia las filas sin leerlas.** `markets_precio_historial` tiene 30 cierres por acción, así que cada fila lleva un trazo de 44×18 con la forma de esas 30 sesiones y su variación. Va en gris y no en el color del veredicto: es un dato, no un estado.
+
+**Mayúsculas.** Cero `text-transform: uppercase` en toda la pantalla: las versalitas con tracking en etiquetas de 12 px eran lo que abarataba la interfaz. Mayúscula sólo en la primera palabra; identificadores en su caja real y en mono; clases en minúscula y con tilde («acción», no `accion`); el mono fuera de las cifras grandes. «acción» dejó de repetirse trece veces: sólo se muestra la excepción, «materia prima».
+
+**La crítica de un modelo de visión, y por qué no es autoridad.** Se renderizó el tablero a PNG con Chrome headless y se mandó a `mistral-large-latest` — sobre una **copia saneada**, porque el router no lleva imágenes y `mistral` sólo admite `internal`/`public`. Devolvió dos aciertos y tres errores de hecho: dijo que la cifra medía 48 px (mide 76) y los veredictos 14 px (miden 28), y propuso una paleta «accesible» cuyos dos tonos dan **4,17:1 y 3,32:1**, ninguno AA. La afirmación de que los dos polos se confunden con daltonismo se midió con la matriz de Machado: la deuteranopsia deja los dos tonos a **dE 35,5**, que es diferencia clara. Aciertos aplicados: «sin analizar» ocupaba media página para algo que no se puede accionar y ahora arranca plegado con `<details>`; y los motivos eran párrafos planos, así que la frase que decide va en negrita y en `--text-primary`.
+
+**Hueco de datos que apareció al dibujar las series**: `SI=F` y `PL=F` no tienen **ni una fila** en `markets_precio_historial` — las dos materias primas reciben veredicto sin serie que lo sostenga, el mismo hueco que tenían los fondos antes de T1. En el tablero se ve como «sin serie», que es un estado real.
+
+**Pendiente antes de implementar**: los dos tokens del veredicto no están en `ui/static/tokens.css`, y `design/system.md` sigue marcado como desactualizado respecto a ese fichero.

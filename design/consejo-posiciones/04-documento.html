@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Consejo por posición · 04 documento</title>
+<style>
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    --text-xs: 12px; --text-sm: 13px; --text-base: 15px; --text-md: 17px;
+    --text-lg: 22px; --text-xl: 28px; --text-2xl: 34px;
+    --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+    --space-6: 24px; --space-8: 32px; --space-12: 48px;
+    --radius-control: 8px; --radius-card: 12px;
+    --accent: #007AFF; --color-danger: #FF3B30; --color-warning: #FF9500; --color-success: #34C759;
+    --borde-aviso: #B45309;
+    --bg-base: #FFFFFF; --bg-raised: #F2F2F7;
+    --text-primary: rgba(0,0,0,0.88); --text-secondary: rgba(0,0,0,0.66);
+    --text-tertiary: rgba(0,0,0,0.55); --separator: rgba(0,0,0,0.10);
+    --tinte-aviso: color-mix(in srgb, var(--color-warning) 10%, var(--bg-base));
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: var(--space-12) var(--space-6) 96px;
+    background: var(--bg-base); color: var(--text-primary);
+    font-family: var(--font-sans); font-size: var(--text-base); line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Un documento, no un tablero: una sola superficie, y la jerarquía la hace el
+     tipo y el espacio. Sin tarjetas: no hay cuatro cajas que compitan. */
+  main { max-width: 760px; margin: 0 auto; }
+
+  .volver { margin: 0 0 var(--space-8); font-size: var(--text-sm); }
+  .volver a { color: var(--text-tertiary); text-decoration: none; }
+  .volver a:hover { color: var(--text-primary); }
+
+  h1 {
+    margin: 0; font-size: var(--text-2xl); font-weight: 700;
+    letter-spacing: -0.03em; line-height: 1.1;
+  }
+  .meta {
+    margin: var(--space-3) 0 0; font-size: var(--text-sm); color: var(--text-tertiary);
+  }
+
+  /* La respuesta, arriba y en grande. Es lo único que se viene a leer. */
+  .respuesta {
+    display: flex; gap: var(--space-8); flex-wrap: wrap;
+    margin: var(--space-8) 0 0; padding: var(--space-6) 0;
+    border-top: 1px solid var(--separator); border-bottom: 1px solid var(--separator);
+  }
+  .respuesta-cifra { display: flex; align-items: baseline; gap: var(--space-2); }
+  .respuesta-n {
+    font-family: var(--font-mono); font-size: var(--text-2xl); font-weight: 600;
+    letter-spacing: -0.04em; line-height: 1;
+  }
+  .respuesta-q { font-size: var(--text-sm); color: var(--text-secondary); }
+  .respuesta-cifra.sin .respuesta-n { color: var(--text-tertiary); font-weight: 400; }
+  .respuesta-cifra.sin .respuesta-q { color: var(--text-tertiary); }
+
+  /* Secciones separadas por espacio y una regla fina, no por cajas. */
+  section { margin-top: var(--space-12); }
+  .seccion-cabecera {
+    display: flex; align-items: baseline; gap: var(--space-3);
+    padding-bottom: var(--space-3); border-bottom: 1px solid var(--separator);
+  }
+  h2 {
+    margin: 0; font-size: var(--text-lg); font-weight: 600; letter-spacing: -0.02em;
+  }
+  .seccion-cuenta {
+    margin-left: auto; font-family: var(--font-mono); font-size: var(--text-sm);
+    color: var(--text-tertiary);
+  }
+  .punto { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; align-self: center; }
+  .p-vender { background: var(--color-danger); }
+  .p-comprar { background: var(--color-success); }
+  .p-mantener { background: var(--text-tertiary); }
+  .p-sin { box-shadow: inset 0 0 0 1px var(--text-tertiary); }
+
+  /* La fila: el nombre manda, la clase es una etiqueta discreta sin borde, el
+     motivo es el texto que se lee. Nada de píldoras. */
+  .posicion { padding: var(--space-4) 0; border-bottom: 1px solid var(--separator); }
+  .posicion:last-child { border-bottom: 0; }
+  .posicion-cabecera { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+  .posicion-nombre { font-size: var(--text-base); font-weight: 600; letter-spacing: -0.01em; }
+  .posicion-ticker {
+    font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-tertiary);
+    letter-spacing: 0.02em;
+  }
+  .posicion-clase {
+    margin-left: auto; font-family: var(--font-mono); font-size: var(--text-xs);
+    color: var(--text-tertiary); letter-spacing: 0.02em;
+  }
+  .posicion-motivo {
+    margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--text-secondary);
+    max-width: 62ch;
+  }
+  .posicion-aviso {
+    display: inline-block; margin-top: var(--space-2); padding: 2px var(--space-2);
+    border-left: 2px solid var(--borde-aviso); background: var(--tinte-aviso);
+    font-size: var(--text-xs); color: var(--text-secondary);
+  }
+
+  /* Sin analizar: el motivo es el título, los nombres van en una línea. */
+  .grupo { padding: var(--space-4) 0; border-bottom: 1px solid var(--separator); }
+  .grupo:last-child { border-bottom: 0; }
+  .grupo-cabecera { display: flex; align-items: baseline; gap: var(--space-3); }
+  .grupo-cuenta {
+    font-family: var(--font-mono); font-size: var(--text-md); font-weight: 600;
+    color: var(--text-tertiary); min-width: 2ch;
+  }
+  .grupo-motivo { font-size: var(--text-base); font-weight: 500; }
+  .grupo-cuales {
+    margin: var(--space-2) 0 0 calc(2ch + var(--space-3));
+    font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-tertiary);
+    line-height: 1.7; overflow-wrap: anywhere;
+  }
+
+  /* Lo que tienes: una línea de composición, no un panel. */
+  .tengo { margin-top: var(--space-12); }
+  .tengo-titulo {
+    margin: 0 0 var(--space-3); font-size: var(--text-xs); color: var(--text-tertiary);
+    text-transform: uppercase; letter-spacing: 0.06em; font-weight: 500;
+  }
+  .barra { display: flex; height: 8px; gap: 2px; border-radius: 2px; overflow: hidden; }
+  .barra span { height: 100%; }
+  .c-accion { background: var(--text-secondary); }
+  .c-fondo { background: var(--accent); }
+  .c-materia { background: var(--borde-aviso); }
+  .c-gestionado { background: var(--text-tertiary); }
+  .c-efectivo { background: var(--separator); box-shadow: inset 0 0 0 1px var(--text-tertiary); }
+  .leyenda {
+    display: flex; flex-wrap: wrap; gap: var(--space-4);
+    margin: var(--space-3) 0 0; padding: 0; list-style: none;
+    font-size: var(--text-xs); color: var(--text-tertiary);
+  }
+  .leyenda li { display: flex; align-items: center; gap: var(--space-2); }
+  .leyenda-marca { width: 8px; height: 8px; border-radius: 2px; }
+  .leyenda b { color: var(--text-secondary); font-weight: 500; }
+
+  .monedas {
+    display: flex; gap: var(--space-6); flex-wrap: wrap;
+    margin: var(--space-4) 0 0; font-size: var(--text-sm); color: var(--text-secondary);
+  }
+  .monedas b { font-family: var(--font-mono); font-weight: 500; color: var(--text-primary); }
+  .nota { margin: var(--space-3) 0 0; font-size: var(--text-xs); color: var(--text-tertiary); max-width: 62ch; }
+
+  .acciones { display: flex; gap: var(--space-3); align-items: center; margin-top: var(--space-12); flex-wrap: wrap; }
+  .btn {
+    height: 40px; padding: 0 var(--space-4); border-radius: var(--radius-control);
+    border: 1px solid var(--separator); background: var(--bg-base);
+    color: var(--text-primary); font-family: inherit; font-size: var(--text-sm); cursor: pointer;
+  }
+  .btn.primary { background: var(--text-primary); color: var(--bg-base); border-color: transparent; }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <p class="volver"><a href="#">← Los informes de un instrumento</a></p>
+
+  <h1>El consejo de tu cartera</h1>
+  <p class="meta">Corrida 1 · 9 de noviembre de 2026, 12:49 · mistral-large</p>
+
+  <div class="respuesta">
+    <div class="respuesta-cifra"><span class="respuesta-n">1</span><span class="respuesta-q">vender</span></div>
+    <div class="respuesta-cifra"><span class="respuesta-n">6</span><span class="respuesta-q">comprar</span></div>
+    <div class="respuesta-cifra"><span class="respuesta-n">8</span><span class="respuesta-q">mantener</span></div>
+    <div class="respuesta-cifra sin"><span class="respuesta-n">17</span><span class="respuesta-q">sin analizar</span></div>
+  </div>
+
+  <section>
+    <div class="seccion-cabecera">
+      <span class="punto p-vender"></span>
+      <h2>Vender</h2>
+      <span class="seccion-cuenta">1</span>
+    </div>
+    <div class="posicion">
+      <div class="posicion-cabecera">
+        <span class="posicion-nombre">ServiceNow</span>
+        <span class="posicion-ticker">NOW</span>
+        <span class="posicion-clase">accion</span>
+      </div>
+      <p class="posicion-motivo">Caída técnica y operativa —despidos, AI disruptiva— sin señales de recuperación.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="seccion-cabecera">
+      <span class="punto p-comprar"></span>
+      <h2>Comprar</h2>
+      <span class="seccion-cuenta">6</span>
+    </div>
+    <div class="posicion">
+      <div class="posicion-cabecera"><span class="posicion-nombre">NVIDIA</span><span class="posicion-ticker">NVDA</span><span class="posicion-clase">accion</span></div>
+      <p class="posicion-motivo">Descuento del 40 % respecto a máximos y liderazgo en AI, pese al escándalo corporativo.</p>
+    </div>
+    <div class="posicion">
+      <div class="posicion-cabecera"><span class="posicion-nombre">Alphabet</span><span class="posicion-ticker">GOOGL</span><span class="posicion-clase">accion</span></div>
+      <p class="posicion-motivo">Fundamentales robustos y descuento técnico (RSI bajo), aunque los riesgos regulatorios persisten.</p>
+    </div>
+    <div class="posicion">
+      <div class="posicion-cabecera"><span class="posicion-nombre">ASPI</span><span class="posicion-ticker">ASPI</span><span class="posicion-clase">accion</span></div>
+      <p class="posicion-motivo">Inicio de producción de helio y proyecciones de EBITDA positivas, pese a las pérdidas actuales.</p>
+    </div>
+    <div class="posicion">
+      <div class="posicion-cabecera"><span class="posicion-nombre">Fly</span><span class="posicion-ticker">FLY</span><span class="posicion-clase">accion</span></div>
+      <p class="posicion-motivo">Entrada en el programa lunar de la NASA y repunte reciente.</p>
+    </div>
+    <div class="posicion">
+      <div class="posicion-cabecera"><span class="posicion-nombre">PulteGroup</span><span class="posicion-ticker">PHM</span><span class="posicion-clase">accion</span></div>
+      <p class="posicion-motivo">Momentum alcista (RSI 63) y rally postelectoral en vivienda.</p>
+    </div>
+    <div class="posicion">
+      <div class="posicion-cabecera"><span class="posicion-nombre">Plata</span><span class="posicion-ticker">SI=F</span><span class="posicion-clase">materia</span></div>
+      <p class="posicion-motivo">Tendencia alcista con la debilidad del dólar como catalizador.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="seccion-cabecera">
+      <span class="punto p-mantener"></span>
+      <h2>Mantener</h2>
+      <span class="seccion-cuenta">8</span>
+    </div>
+    <div class="posicion">
+      <div class="posicion-cabecera"><span class="posicion-nombre">Palantir</span><span class="posicion-ticker">PLTR</span><span class="posicion-clase">accion</span></div>
+      <p class="posicion-motivo">Crecimiento en AI empresarial, pero alta volatilidad y sentimiento polarizado.</p>
+      <span class="posicion-aviso">Sin respaldo: la auditoría no encontró sus cifras en los informes.</span>
+    </div>
+    <div class="posicion">
+      <div class="posicion-cabecera"><span class="posicion-nombre">Apple</span><span class="posicion-ticker">AAPL</span><span class="posicion-clase">accion</span></div>
+      <p class="posicion-motivo">Equilibrio técnico y fundamentales sólidos, pero sin catalizadores claros a corto plazo.</p>
+    </div>
+    <div class="posicion">
+      <div class="posicion-cabecera"><span class="posicion-nombre">Chevron</span><span class="posicion-ticker">CVX</span><span class="posicion-clase">accion</span></div>
+      <p class="posicion-motivo">Fortaleza financiera y dividendo atractivo, pero debilidad técnica y división institucional.</p>
+    </div>
+    <div class="posicion">
+      <div class="posicion-cabecera"><span class="posicion-nombre">Lithium Americas</span><span class="posicion-ticker">LAC</span><span class="posicion-clase">accion</span></div>
+      <p class="posicion-motivo">Potencial en litio, pero sin ingresos reportados y corrección técnica en curso.</p>
+    </div>
+    <div class="posicion">
+      <div class="posicion-cabecera"><span class="posicion-nombre">Redwire</span><span class="posicion-ticker">RDW</span><span class="posicion-clase">accion</span></div>
+      <p class="posicion-motivo">Backlog creciente, pero pérdidas persistentes y debilidad técnica.</p>
+    </div>
+    <div class="posicion">
+      <div class="posicion-cabecera"><span class="posicion-nombre">Rocket Lab</span><span class="posicion-ticker">RKLB</span><span class="posicion-clase">accion</span></div>
+      <p class="posicion-motivo">Retraso en Neutron y ventas del CFO generan cautela, aunque el sector espacial tiene potencial.</p>
+    </div>
+    <div class="posicion">
+      <div class="posicion-cabecera"><span class="posicion-nombre">Platino</span><span class="posicion-ticker">PL=F</span><span class="posicion-clase">materia</span></div>
+      <p class="posicion-motivo">Lateralizado sin drivers claros, pese a la correlación con el oro.</p>
+    </div>
+    <div class="posicion">
+      <div class="posicion-cabecera"><span class="posicion-nombre">Lockheed Martin</span><span class="posicion-ticker">LMT</span><span class="posicion-clase">accion</span></div>
+      <p class="posicion-motivo">Backlog récord y estabilidad defensiva, pero la incertidumbre política frena el impulso.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="seccion-cabecera">
+      <span class="punto p-sin"></span>
+      <h2>Sin analizar</h2>
+      <span class="seccion-cuenta">17</span>
+    </div>
+    <div class="grupo">
+      <div class="grupo-cabecera">
+        <span class="grupo-cuenta">13</span>
+        <span class="grupo-motivo">Fondos sin serie todavía</span>
+      </div>
+      <p class="grupo-cuales">ES0146309002 · ES0165265002 · ES0173311103 · IE00064TWYK9 · IE000N4ZYX28 · IE0031786696 · IE00BYX5MX67 · LU0082087510 · LU0273148055 · LU0374901568 · LU0625737910 · LU1223082196 · NO0013620781</p>
+      <p class="nota">La serie de cada fondo se construye un cierre por día y necesita 20.</p>
+    </div>
+    <div class="grupo">
+      <div class="grupo-cabecera">
+        <span class="grupo-cuenta">1</span>
+        <span class="grupo-motivo">OCI1 va por 15 de 20 cierres</span>
+      </div>
+      <p class="nota">Le faltan cinco sesiones.</p>
+    </div>
+    <div class="grupo">
+      <div class="grupo-cabecera">
+        <span class="grupo-cuenta">2</span>
+        <span class="grupo-motivo">Carteras gestionadas</span>
+      </div>
+      <p class="grupo-cuales">Revolut Robo-advisor · MyInvestor Cartera Automatizada</p>
+      <p class="nota">Un robo-advisor no publica desglose, así que no hay nada que analizar.</p>
+    </div>
+    <div class="grupo">
+      <div class="grupo-cabecera">
+        <span class="grupo-cuenta">1</span>
+        <span class="grupo-motivo">Efectivo</span>
+      </div>
+      <p class="nota">No cotiza; su valor es el que declaraste.</p>
+    </div>
+  </section>
+
+  <section class="tengo">
+    <p class="tengo-titulo">Lo que tienes</p>
+    <div class="barra" role="img" aria-label="Composición de la cartera por clase">
+      <span class="c-fondo" style="width:58%"></span>
+      <span class="c-gestionado" style="width:25%"></span>
+      <span class="c-efectivo" style="width:6%"></span>
+    </div>
+    <ul class="leyenda">
+      <li><span class="leyenda-marca c-fondo"></span><b>fondos</b> 13 · 58 %</li>
+      <li><span class="leyenda-marca c-gestionado"></span><b>gestionado</b> 2 · 25 %</li>
+      <li><span class="leyenda-marca c-efectivo"></span><b>efectivo</b> 1 · 6 %</li>
+      <li><span class="leyenda-marca c-accion"></span><b>acciones y materias</b> 16 · sin peso</li>
+    </ul>
+    <p class="monedas">
+      <span>EUR <b>1.651,94 €</b> · 17 posiciones</span>
+      <span>USD <b>540,22 $</b> · 15 posiciones, sin tipo de cambio</span>
+    </p>
+    <p class="nota">No hay un total entre monedas: sin tipo de cambio, ese número sería plausible y falso. Abre Cartera una vez y se guarda.</p>
+  </section>
+
+  <div class="acciones">
+    <button class="btn primary">Volver a correr el consejo</button>
+    <button class="btn">Ver un instrumento</button>
+  </div>
+  <p class="nota" style="margin-top:var(--space-4)">Una corrida cuesta ~0,21 USD y cambia el consejo: dos corridas iguales dieron veredictos distintos.</p>
+</main>
+</body>
+</html>

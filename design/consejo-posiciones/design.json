@@ -1,0 +1,35 @@
+{
+  "title": "Consejo por posición",
+  "brief": "Pantalla del consejo sobre la cartera real: 32 posiciones, 15 con veredicto (comprar / mantener / vender) y 17 sin analizar. El problema es que hoy las tres palabras se leen igual —mismo chip, mismo borde, mismo color— y las 32 filas son una lista plana. Hay que distinguir de un vistazo el veredicto, qué se pudo analizar y qué no, la clase de cada posición, y dar jerarquía a la lista.",
+  "feature": "odd/tasks/consejo-cartera.md",
+  "artboards": [
+    {
+      "file": "01-por-veredicto.html",
+      "title": "Por veredicto",
+      "tradeoff": "Máxima claridad de «qué hago»: el veredicto es el título de la sección, a 28 px y en su color, y una línea vertical del mismo color recorre la sección entera. El color es la escala, no un semáforo: los dos polos llevan tono y el centro se queda neutro, porque no hacer nada no es un color. Cada fila lleva la forma de sus últimos 30 cierres y su variación, así que las filas se distinguen antes de leerlas. Arriba, una cifra protagonista y una barra de reparto en vez de tres tarjetas. Se pierde la forma de la cartera: para encontrar un instrumento hay que recorrer cuatro bloques.",
+      "width": 1440,
+      "height": 1800
+    },
+    {
+      "file": "02-tabla-con-banda.html",
+      "title": "Tabla con banda",
+      "tradeoff": "Una sola lista, ordenada por veredicto, con una banda de color de 4 px a la izquierda y la clase como columna de verdad. El control segmentado de arriba es a la vez filtro y resumen. Se gana encontrar un instrumento concreto y comparar motivos; la banda es la única señal de veredicto, así que en escala de grises vuelve a depender de la palabra.",
+      "width": 1440,
+      "height": 1500
+    },
+    {
+      "file": "04-documento.html",
+      "title": "Documento",
+      "tradeoff": "Una sola superficie y la jerarquía la hace el tipo, no las cajas: la respuesta en grande arriba, secciones separadas por espacio y una regla fina, y la clase como etiqueta mono sin borde. Corrige lo que la crítica de UI señala del 01: cuatro tarjetas idénticas compitiendo, una píldora por fila y la respuesta escondida en etiquetas de 12 px. Se pierde el aspecto de «tablero»: es una página para leer, no para escanear columnas.",
+      "width": 1440,
+      "height": 1800
+    },
+    {
+      "file": "03-dos-paneles.html",
+      "title": "Dos paneles",
+      "tradeoff": "Separa «lo que tienes» de «lo que el análisis dice»: a la izquierda la composición por clase y la exposición por moneda, a la derecha los veredictos agrupados. Es la única que dice en voz alta que las 15 posiciones en dólares no tienen peso y que las que sí pesan son justo las que no tienen consejo. Más estructura y más cromo; en pantalla angosta se apila y pierde el contraste entre los dos paneles.",
+      "width": 1440,
+      "height": 1500
+    }
+  ]
+}
