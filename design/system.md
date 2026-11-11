@@ -106,15 +106,29 @@ Las capas se distinguen por nivel, no por borde.
 
 ### Tintes
 
-Dos fondos teñidos, y sólo dos: el bloque que debe tener presencia y el que
-espera una decisión. No son colores nuevos: cada uno es un `color-mix` de un
-token con `--bg-base`, así que el tema oscuro los resuelve solo y no se repiten
-en los bloques oscuros de `tokens.css`.
+Un tono por bloque, no dos en toda la pantalla. La regla anterior —«se tiñe
+como mucho dos bloques por pantalla»— se escribió cuando el problema era el
+exceso; el problema medido ahora es el contrario: sin tinte, cuatro de las seis
+tarjetas de la portada y las cinco de la cartera eran el mismo `#1C1C1E`, y una
+pantalla donde todas las cajas valen lo mismo no tiene jerarquía.
+
+No son colores nuevos: cada uno es un `color-mix` de un token con el fondo, así
+que el tema oscuro los resuelve solo.
 
 | Token | Definición | Resultado claro | Resultado oscuro | Uso |
 | --- | --- | --- | --- | --- |
-| `--tinte-acento` | `color-mix(in srgb, var(--accent) 10%, var(--bg-base))` | `#E6F2FF` | `#010D1A` | Fondo del bloque que debe tener presencia |
-| `--tinte-aviso` | `color-mix(in srgb, var(--color-warning) 10%, var(--bg-base))` | `#FFF4E6` | `#1A0F00` | Fondo del bloque que espera una decisión |
+| Token | Definición | Resultado claro | Resultado oscuro | Uso |
+| --- | --- | --- | --- | --- |
+| `--tinte-acento` | `color-mix(in srgb, var(--accent) 10%, var(--bg-base))` | `#E6F2FF` | `#192C40` | Bloque que debe tener presencia |
+| `--tinte-aviso` | `color-mix(in srgb, var(--color-warning) 10%, var(--bg-base))` | `#FFF4E6` | `#331E00` | Bloque que espera una decisión |
+| `--tinte-cartera` | `color-mix(in srgb, var(--color-success) 10%, var(--bg-base))` | verde muy bajo | `#203627` | La cartera |
+| `--tinte-notas` | `color-mix(in srgb, var(--accent) 10%, var(--bg-base))` | azul muy bajo | `#192C40` | Las notas |
+| `--tinte-dias` | `color-mix(in srgb, var(--cielo-sol) 10%, var(--bg-base))` | ámbar muy bajo | `#3B301D` | La previsión de varios días |
+
+En oscuro los tres nuevos se mezclan al 15 % sobre `--bg-raised`, no sobre
+`--bg-base`: sobre negro el tinte **resta** luz y la caja se hunde en vez de
+tener color. Medido con `--text-primary` encima: cartera 10,9:1, notas 11,9:1,
+días 10,8:1.
 
 Las dos columnas de resultado son la mezcla ya resuelta, no tokens nuevos. Al
 10 % el texto sigue pasando AA encima: `--text-primary` da 14,85:1 y 15,47:1 en
@@ -123,8 +137,9 @@ claro y 8,63:1 y 8,50:1 en oscuro; `--text-tertiary`, 4,61:1 y 4,67:1 en claro y
 4,65:1 y 4,66:1 en oscuro.
 
 El tinte no sustituye al estado: el color de estado sigue yendo en el borde, en
-el punto o en la marca. Y se tiñe como mucho dos bloques por pantalla — si se
-tiñen todos, ninguno destaca.
+el punto o en la marca. Y el tinte es bajo a propósito: distingue bloques, no
+compite con el contenido. Si un bloque necesita destacar de verdad, eso lo hace
+el tamaño y el peso, no el fondo.
 
 ### Texto
 
