@@ -2686,3 +2686,132 @@ main > .card + .card { margin-top: var(--space-6); }
   .consejo-posicion-clase { margin-left: 0; }
   .consejo-lista-veredicto { margin-left: 0; }
 }
+
+/* --- Papers: el feed, de uno en uno ------------------------------------------
+   S2. Las tarjetas se recorren de una en una, como el feed de papertok, y el
+   recorrido lo hace el motor: `scroll-snap-type: y mandatory` en el carril y
+   `scroll-snap-align: start` en cada tarjeta. Sin JavaScript, sin CDN y sin una
+   segunda descarga.
+
+   La altura del carril está acotada a propósito. Sin tope el carril crece con el
+   contenido, nunca hay scroll que ajustar y el `snap` no llega a engancharse: el
+   ajuste sólo existe cuando lo que hay dentro no cabe. Medido en Chrome, el
+   carril da 480 px a 1280×900 y 420 px a 360×800, con una tarjeta de 254,5 y
+   252,3: la siguiente asoma por abajo —la señal de que hay más— y un scroll de
+   200 px termina en 271 y 268, que es el borde de la segunda tarjeta. A 360 px
+   `scrollWidth` y `clientWidth` valen 360, así que el carril no desborda la
+   página a lo ancho.
+
+   `overscroll-behavior: contain` corta el encadenado: al llegar al final del
+   carril la rueda no sigue corriendo la página. Sin eso, el carril y la página
+   se pasan el scroll y el feed se siente como dos scrolls peleando.
+
+   El abstract se recorta a seis líneas en vez de scrollear dentro de la tarjeta.
+   Un segundo scroll anidado dentro del carril es otro scroll que pelea, y con el
+   abstract entero —arXiv manda abstracts largos— una tarjeta mide más que el
+   carril y se lleva por delante el ajuste: la siguiente tarjeta deja de estar a
+   un gesto. El paper completo está a un clic, porque el título es el enlace.
+
+   Reutiliza `.card`, `.btn`, `.etiqueta`, `.vacio` y `.meta`; lo propio es la
+   cabecera, el carril y la tarjeta. */
+
+.papers-cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+/* El título lleva el icono delante, como el de un bloque de la portada: la fila
+   se alinea por el centro y no por la línea base, porque el SVG y la letra no
+   miden lo mismo. El icono sube a 24 px —`--space-6`— porque al lado de un
+   título de 34 px el de 16 del menú queda como una mota. El color es el del
+   módulo: el mismo `--tono` del velo y de la barra lateral. */
+.papers-titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.papers-titulo .icono {
+  width: var(--space-6);
+  height: var(--space-6);
+  color: var(--tono);
+}
+
+/* El estado va pegado a la cabecera: es la respuesta del botón que tiene al
+   lado, no una nota al pie de la pantalla. */
+.papers-estado { margin: var(--space-3) 0 var(--space-4); }
+
+/* El carril. */
+.feed {
+  height: min(70vh, 480px);
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  overscroll-behavior: contain;
+}
+
+/* El carril es un contenedor con scroll propio y tiene que poder enfocarse: sin
+   foco, quien navega con teclado no puede recorrerlo. El anillo es el del
+   sistema, el mismo de los enlaces y los botones. */
+.feed:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-card);
+}
+
+/* Una tarjeta por paper y un punto de ajuste por tarjeta. La separación la da el
+   margen de la siguiente y no un `gap`: el carril es un bloque con scroll, y así
+   la última tarjeta no deja un hueco muerto al final del recorrido. */
+.feed-tarjeta {
+  scroll-snap-align: start;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-6);
+}
+.feed-tarjeta + .feed-tarjeta { margin-top: var(--space-4); }
+
+/* El título es la puerta al paper: hereda el color del texto y se subraya al
+   pasar por encima, como el de un bloque de la portada. No lleva color de
+   acento: en 22 px y en negrita, el azul pesa más que el paper. */
+.feed-titulo {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+.feed-titulo a { color: var(--text-primary); text-decoration: none; }
+.feed-titulo a:hover { text-decoration: underline; }
+
+/* Los autores van en mono y en secundario: son la firma del paper, no su
+   contenido, y así no compiten con el título ni con el abstract. */
+.feed-autores {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* El abstract, recortado a seis líneas. `line-clamp` va con el prefijo además
+   del nombre estándar: el prefijo es el que entienden los motores de hoy. */
+.feed-abstract {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+  overflow: hidden;
+}
+
+/* Estrecho: menos alto de carril, menos relleno y una línea menos de abstract,
+   para que la tarjeta siga cabiendo entera dentro del carril. Medido a 360×800:
+   carril de 420 px y tarjeta de 252,3. */
+@media (max-width: 599px) {
+  .feed { height: min(62vh, 420px); }
+  .feed-tarjeta { padding: var(--space-4); }
+  .feed-abstract { -webkit-line-clamp: 5; line-clamp: 5; }
+}

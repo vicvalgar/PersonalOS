@@ -1,6 +1,6 @@
-"""Papers: el contrato y el esqueleto (T1 de `odd/tasks/papers.md`).
+"""Papers: el contrato, la fuente y el feed (T1, T2 y T3 de `odd/tasks/papers.md`).
 
-Lo que se fija acá son las reglas del ADR 003, no el feed:
+Lo que se fija acá son las reglas del ADR 003 y de las specs:
 
   - **El contrato se cumple**: clasificación `internal`, tablas con prefijo
     `papers_` y `ruta_sin_llm`, porque el resumen necesita modelo (regla dura 7).
@@ -9,11 +9,13 @@ Lo que se fija acá son las reglas del ADR 003, no el feed:
     vacío con 200 en vez de en un 500.
   - **El vacío lleva motivo** (S5): una lista vacía sin razón es indistinguible
     de un módulo roto.
+  - **El feed se recorre de uno en uno** (S2): una tarjeta por paper, el título
+    es la puerta al paper y el abstract se pinta una sola vez.
 
-El feed todavía no consulta nada —la fuente es T2 y las tarjetas son T3—, así
-que ningún test toca la red ni un LLM. La base es de mentira: `VICTORIA_DATA_DIR`
-apunta a un directorio temporal antes de importar `app`, así que
-`data/victoria.db` no se toca nunca.
+Ningún test toca la red ni un LLM: la fuente se prueba con el transporte
+inyectado y el único refresco que se prueba desde la pantalla es el que falla.
+La base es de mentira: `VICTORIA_DATA_DIR` apunta a un directorio temporal antes
+de importar `app`, así que `data/victoria.db` no se toca nunca.
 """
 
 import json
@@ -306,3 +308,127 @@ def test_estado_calla_el_motivo_cuando_hay_papers(modulo, conn):
     assert despues != service.MOTIVO_VACIO, "con papers, el vacío ya no es la verdad"
     assert "2" in despues, "dice cuántos hay"
     assert "guardado" in despues
+
+
+# --- El feed: tarjetas y el botón que las llena (T3) -------------------------
+#
+# Los papers se siembran con `guardar`, que es lo que hace el refresco de verdad:
+# el feed se lee de la tabla, así que la pantalla se prueba contra el mismo camino
+# que usa en producción y no contra un diccionario de mentira. Ningún test de esta
+# sección abre un socket.
+
+
+def _sembrar_cache() -> list[dict]:
+    """Dos papers en la caché de la app, por `consultar` y `guardar`.
+
+    Usa `shell.conexion()`, la misma que abre la ruta, para que el test lea la
+    base que la pantalla va a leer. Devuelve los papers sembrados: sus títulos y
+    su URL son lo que las tarjetas tienen que enseñar.
+    """
+    papers = service.consultar(transporte=_transporte())["papers"]
+    with shell.conexion() as conn:
+        service.guardar(conn, papers)
+    return papers
+
+
+def _cache_de_la_app() -> list[tuple[int, str]]:
+    """La caché de la app como filas comparables: id y `obtenido_en`."""
+    with shell.conexion() as conn:
+        return _cache(conn)
+
+
+def test_el_feed_pinta_una_tarjeta_por_paper(cliente):
+    """S2: una tarjeta por paper guardado, y cada título a la vista.
+
+    Dos papers en la caché son dos tarjetas, no una lista ni una tarjeta por
+    tema: el feed es lo que quedó guardado, y su orden lo decide la consulta
+    (el más nuevo primero).
+    """
+    papers = _sembrar_cache()
+
+    respuesta = cliente.get("/modulo/papers")
+
+    assert respuesta.status_code == 200
+    assert respuesta.text.count('class="card feed-tarjeta"') == 2
+    for paper in papers:
+        assert paper["titulo"] in respuesta.text
+
+
+def test_el_abstract_se_pinta_una_vez_y_el_titulo_lleva_al_paper(cliente):
+    """La tarjeta enseña el abstract una vez y el título es la puerta al paper.
+
+    El abstract se pinta una sola vez: dos copias del mismo texto en una tarjeta
+    se leen como dos papers distintos. El enlace abre en otra pestaña y con
+    `rel="noopener"`: el destino es un sitio de fuera y la pestaña nueva no
+    tiene por qué poder tocar la de la app.
+    """
+    papers = _sembrar_cache()
+    primero = papers[0]
+
+    respuesta = cliente.get("/modulo/papers")
+
+    assert respuesta.text.count(primero["abstract"]) == 1
+    enlace = re.search(
+        rf'<a[^>]*href="{re.escape(primero["url"])}"[^>]*>', respuesta.text
+    )
+    assert enlace, "el título no enlaza al paper"
+    assert 'target="_blank"' in enlace.group(0)
+    assert 'rel="noopener"' in enlace.group(0)
+
+
+def test_el_feed_vacio_pinta_el_motivo_y_ninguna_tarjeta(cliente):
+    """S5: sin papers la pantalla dice por qué, y no inventa una tarjeta vacía.
+
+    El motivo es el del servicio, no una frase de la plantilla: la pantalla no
+    puede decir una cosa y el módulo otra.
+    """
+    respuesta = cliente.get("/modulo/papers")
+
+    assert 'class="vacio"' in respuesta.text
+    assert service.MOTIVO_VACIO in respuesta.text
+    assert "feed-tarjeta" not in respuesta.text
+
+
+def test_el_refresco_sin_red_redirige_y_no_toca_la_cache(cliente, monkeypatch):
+    """S5: un refresco que falla no es un 500, y no escribe en la caché.
+
+    El transporte de verdad es el que levanta: se sustituye `urlopen`, que es la
+    única salida a la red del módulo, así que el test recorre el camino real de
+    `consultar` sin abrir un socket.
+
+    El POST redirige con 303 —un refresco del navegador sobre el POST no puede
+    volver a pedirle la lista a arXiv— y el motivo se lee en la pantalla
+    siguiente, en vez de perderse en un traceback.
+    """
+    _sembrar_cache()
+    antes = _cache_de_la_app()
+
+    def urlopen_roto(*args, **kwargs):
+        raise TimeoutError("arxiv no contesta")
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen_roto)
+
+    respuesta = cliente.post("/modulo/papers/refrescar", follow_redirects=False)
+
+    assert respuesta.status_code == 303
+    assert _cache_de_la_app() == antes, "un fallo de red no escribe en la caché"
+
+    siguiente = cliente.get(respuesta.headers["location"])
+    assert siguiente.status_code == 200
+    assert "No se pudo consultar arXiv" in siguiente.text
+
+
+def test_la_pantalla_no_lleva_script(cliente):
+    """El feed es CSS: sin JavaScript, sin CDN y sin una segunda descarga.
+
+    El recorrido de uno en uno lo hace `scroll-snap` (tokens.css) y el refresco
+    es un `<form method="post">` normal, así que la pantalla no necesita un
+    script para nada. Un `<script>` sería la primera excepción de la casa y
+    tendría que justificarse aparte.
+    """
+    _sembrar_cache()
+
+    respuesta = cliente.get("/modulo/papers")
+
+    assert "<script" not in respuesta.text.lower()
+

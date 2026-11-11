@@ -34,7 +34,7 @@ dashboard funcionando. *(Restricción de la casa: ADR 003 regla 1.)*
 | ID | Spec | Qué | Ruta | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | S1, S5, S6 | Contrato y esqueleto: carpeta, `module.py`, tablas `papers_*`, registro, ruta y vista vacía, tests de contrato y de borrado | worker | `1abdaf4` |
-| T2 | S2, S5 | Fuente arXiv en `service.py`: consulta por temas, parseo del Atom, caché en tabla, sin red → motivo | worker | |
+| T2 | S2, S5 | Fuente arXiv en `service.py`: consulta por temas, parseo del Atom, caché en tabla, sin red → motivo | worker | `9d6584c` |
 | T3 | S2 | El feed: plantilla con `scroll-snap`, tarjeta por paper, color e icono del módulo | worker | |
 | T4 | S3 | Resumen con LLM: router, clasificación `internal`, ruta sin LLM | worker | |
 | T5 | S4 | Nota en el vault, en una carpeta que el módulo posee | worker | |
@@ -43,9 +43,20 @@ dashboard funcionando. *(Restricción de la casa: ADR 003 regla 1.)*
 ## Entrega
 
 Rama `feat/papers`. Los commits se agrupan en rebanadas revisables de ~400
-líneas: T1 y T2 caben en la primera, T3 en la segunda, T4 y T5 en la tercera y
-T6 cierra. La revisión nativa va por commit de unidad, nunca por la rama
-acumulada.
+líneas. La revisión nativa va por commit de unidad, nunca por la rama acumulada.
+
+| Rebanada | Tasks | Commits | Líneas |
+| --- | --- | --- | --- |
+| 1 | T1, T2 | `1abdaf4`, `9d6584c` | ~1030 |
+| 2 | T3 | pendiente | |
+| 3 | T4, T5 | pendiente | |
+| 4 | T6 | pendiente | |
+
+La rebanada 1 se cerró con 1834 líneas acumuladas en la rama, por encima de las
+~400 de una unidad revisable. Se deja así a propósito y se avisa: partir T1 y T2
+en dos commits no reduce la carga de revisión, porque T2 sólo tiene sentido
+encima de T1 y el revisor los lee juntos. La rebanada 1 se entrega como un PR
+propio antes de que T3 añada la vista.
 
 ## Log
 
