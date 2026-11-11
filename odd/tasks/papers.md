@@ -33,12 +33,19 @@ dashboard funcionando. *(Restricción de la casa: ADR 003 regla 1.)*
 
 | ID | Spec | Qué | Ruta | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S1, S5, S6 | Contrato y esqueleto: carpeta, `module.py`, tablas `papers_*`, registro, ruta y vista vacía, tests de contrato y de borrado | worker | |
+| T1 | S1, S5, S6 | Contrato y esqueleto: carpeta, `module.py`, tablas `papers_*`, registro, ruta y vista vacía, tests de contrato y de borrado | worker | `1abdaf4` |
 | T2 | S2, S5 | Fuente arXiv en `service.py`: consulta por temas, parseo del Atom, caché en tabla, sin red → motivo | worker | |
 | T3 | S2 | El feed: plantilla con `scroll-snap`, tarjeta por paper, color e icono del módulo | worker | |
 | T4 | S3 | Resumen con LLM: router, clasificación `internal`, ruta sin LLM | worker | |
 | T5 | S4 | Nota en el vault, en una carpeta que el módulo posee | worker | |
 | T6 | S1 | Bitácora, sistema de diseño (color e icono) y `docs/` | inline | |
+
+## Entrega
+
+Rama `feat/papers`. Los commits se agrupan en rebanadas revisables de ~400
+líneas: T1 y T2 caben en la primera, T3 en la segunda, T4 y T5 en la tercera y
+T6 cierra. La revisión nativa va por commit de unidad, nunca por la rama
+acumulada.
 
 ## Log
 
