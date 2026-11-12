@@ -12,9 +12,10 @@ Dos comandos, los dos de escritura:
 
 Este archivo es el adaptador del módulo, no el módulo: sabe leer esos dos
 mensajes y llamar a `service.py`. No conoce HTTP, ni tokens, ni la API de
-Telegram, así que se prueba con una conexión en memoria y un string. El enganche
-con el bot vive en `scripts/t1_telegram.py`, que es punto de composición (ADR
-003: nada de imports cruzados entre módulos).
+Telegram, ni el bucle del bot, así que se prueba con una conexión en memoria y un
+string. El bucle vive en `core/telegram.py` y Finance sólo **declara** sus dos
+comandos con `comandos()`: el bot los junta con los de los demás módulos (ADR
+003: nada de imports cruzados entre módulos, y el bot no depende de ninguno).
 
 Sin LLM: separar un importe de una categoría es un `split` (regla dura 7).
 
@@ -38,6 +39,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from core.money import ErrorDinero, a_centimos, formatear
+from core.telegram import Comando
 
 from . import service
 from .service import ErrorFinanzas
@@ -48,6 +50,8 @@ __all__ = [
     "COMANDO_DEBE",
     "USO_DEBE",
     "VARIABLE_CUENTA",
+    "DESCRIPCION_GASTO",
+    "DESCRIPCION_DEBE",
     "Orden",
     "Debe",
     "es_gasto",
@@ -56,6 +60,7 @@ __all__ = [
     "parsear_debe",
     "manejar",
     "manejar_debe",
+    "comandos",
 ]
 
 COMANDO = "/gasto"
@@ -63,6 +68,11 @@ USO = "uso: /gasto <importe> [categoría] [nota]"
 COMANDO_DEBE = "/debe"
 USO_DEBE = "uso: /debe <persona> <importe> [concepto]"
 VARIABLE_CUENTA = "VICTORIA_FINANCE_CUENTA"
+
+# Lo que se cuenta de cada comando en `/ayuda` y en el menú del bot. No repite la
+# sintaxis: para eso está `USO`, que se contesta cuando falta un dato.
+DESCRIPCION_GASTO = "registra un gasto con importe, categoría y nota"
+DESCRIPCION_DEBE = "apunta que alguien te debe dinero"
 
 # Cuántas palabras puede ocupar como mucho el nombre de la categoría al partirlo
 # de la nota. No hay límite real: se prueban todas las palabras disponibles.
@@ -275,3 +285,29 @@ def manejar_debe(conn, texto: str, update_id: int | None = None) -> str | None:
 
     confirmacion = f"apuntado: {orden.persona} te debe {formatear(centimos)}"
     return f"{confirmacion} — {orden.concepto}" if orden.concepto else confirmacion
+
+
+def comandos(conexion) -> tuple[Comando, ...]:
+    """Lo que Finance le declara al bot: `/gasto` y `/debe`, con su ayuda.
+
+    `conexion` es un gestor de contexto que entrega una conexión, no una
+    conexión: el bot abre una por comando, igual que el shell abre una por
+    consulta (SQLite no cruza hilos). El módulo resuelve esa forma en
+    `Finance._conexion`; acá sólo se usa.
+
+    El parseo, la voz y las reglas son los de siempre: esto no reimplementa
+    nada, sólo le dice al bot cómo se llaman los dos comandos.
+    """
+
+    def gasto(texto: str, update_id: int | None = None) -> str | None:
+        with conexion() as conn:
+            return manejar(conn, texto, update_id=update_id)
+
+    def debe(texto: str, update_id: int | None = None) -> str | None:
+        with conexion() as conn:
+            return manejar_debe(conn, texto, update_id=update_id)
+
+    return (
+        Comando(nombre="gasto", descripcion=DESCRIPCION_GASTO, manejar=gasto),
+        Comando(nombre="debe", descripcion=DESCRIPCION_DEBE, manejar=debe),
+    )

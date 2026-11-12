@@ -12,8 +12,9 @@ from __future__ import annotations
 import calendar
 import re
 import sqlite3
+import sys
 import urllib.parse
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -28,6 +29,7 @@ from core import config as cfg
 from core import db
 from core import preferencias as pref
 from core import router as rt
+from core import telegram as tg
 from core.money import ErrorDinero, formatear, repartir_igual
 from modules.designer import service as dsp
 from modules.finance import service as fin
@@ -63,7 +65,42 @@ modulos = registry.construir(conexion, config)
 with conexion() as _c:
     db.inicializar(_c, registry.tablas_de(modulos) + rt.TABLAS)
 
-app = FastAPI(title="VictorIA", docs_url=None, redoc_url=None)
+# --- El bot de Telegram ------------------------------------------------------
+#
+# El bucle vive en `core/telegram.py` y los comandos los declara cada módulo: el
+# shell sólo los junta, igual que junta la barra lateral. Arranca con la app y
+# sólo si el usuario lo pidió (`VICTORIA_TELEGRAM_BOT=1`) y hay token: el
+# dashboard se importa en los tests, y abrir un socket a Telegram al importarlo
+# sería una prueba que sale a la red. Si el bot no arranca —sin token, con dos
+# módulos reclamando el mismo comando— la web sigue: el dashboard no depende de
+# ningún módulo (ADR 003, regla 1).
+
+
+def _arrancar_bot():
+    """Arranca el bot con los comandos de los módulos activos, o devuelve None."""
+    if not tg.pedido():
+        return None
+    try:
+        bot = tg.Bot(tg.token(), registry.comandos_telegram(modulos), tg.permitidos())
+        bot.arrancar()
+        return bot
+    except Exception as error:  # noqa: BLE001 - la web no puede morir por el bot
+        print(f"telegram: no arrancó ({type(error).__name__}: {error})", file=sys.stderr)
+        return None
+
+
+@asynccontextmanager
+async def _vida(_app: FastAPI):
+    """El bot arranca y se para con la app, y su fallo no se lleva la web."""
+    bot = _arrancar_bot()
+    try:
+        yield
+    finally:
+        if bot is not None:
+            bot.parar()
+
+
+app = FastAPI(title="VictorIA", docs_url=None, redoc_url=None, lifespan=_vida)
 app.mount("/static", StaticFiles(directory=UI / "static"), name="static")
 plantillas = Jinja2Templates(directory=str(UI / "templates"))
 

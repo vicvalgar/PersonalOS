@@ -16,7 +16,7 @@ from pathlib import Path
 
 from core.module import ModuloBase
 
-from . import service
+from . import service, telegram
 
 TABLAS: list[str] = []  # la captura escribe en el vault, no en SQLite
 
@@ -45,6 +45,15 @@ class Captura(ModuloBase):
         return {
             "capturar": self.capturar,
         }
+
+    def comandos_telegram(self):
+        """Los comandos que Notas le declara al bot compartido: `/nota` y `/enlace`.
+
+        El bot vive en `core/telegram.py` y no sabe de vaults: los manejadores
+        escriben por `capturar`, que es el camino del módulo y no toca nada fuera
+        de `Bandeja/`. Sin vault, los dos contestan el motivo y no escriben.
+        """
+        return telegram.comandos(self)
 
     def queries(self):
         # `es_comando` es un predicado: lee, no escribe.
