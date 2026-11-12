@@ -69,6 +69,16 @@
 </header>
 <p class="sub">Lo del día: el tiempo, la cartera, lo que espera en la bandeja y lo que pide una decisión.</p>
 
+{#- El cielo ocupa la página entera (A1). Lo decide el backend: `data-cielo` y
+    `data-noche` ya vienen puestos en el `body`, así que acá sólo se dibuja la
+    escena. Es decoración: va `aria-hidden` y la condición está escrita en la
+    minisla. Sin JavaScript la página se entiende igual. -#}
+<svg class="cielo-fondo" viewBox="0 0 300 220" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+  <defs>
+    <symbol id="cielo-nube" viewBox="0 0 120 60"><path d="M24 56a20 20 0 0 1-2-40 26 26 0 0 1 50-6 22 22 0 0 1 30 18 19 19 0 0 1-6 28z"/></symbol>
+  </defs>
+</svg>
+
 {% set estrecha = datos.bloques|selectattr('columna', 'equalto', 'estrecha')|list %}
 {% set ancha = datos.bloques|selectattr('columna', 'equalto', 'ancha')|list %}
 
@@ -81,37 +91,50 @@
     {% if b.clave == 'ahora' %}
     <section class="card widget" id="portada-ahora" aria-labelledby="w-ahora">
       <h2 id="w-ahora">Ahora</h2>
-      <p class="ahora-fecha">{{ datos.ahora.fecha }}</p>
+      {#- La fecha empieza en mayúscula: el usuario no quiere minúsculas en los
+          textos de la portada (A4), y el backend la manda en minúscula. -#}
+      <p class="ahora-fecha">{{ datos.ahora.fecha[:1]|upper }}{{ datos.ahora.fecha[1:] }}</p>
       <p class="ahora-hora">{{ datos.ahora.hora }}</p>
     </section>
     {% elif b.clave == 'clima' %}
-    {#- `data-tono` en el bloque, no en el título: el mapa de colores ya existe
-        para el menú y el velo, y así el icono de la tarjeta toma el mismo tono
-        que el de la barra sin declarar un color nuevo. -#}
-    <section class="card widget tinte-acento" id="portada-clima" data-tono="clima" aria-labelledby="w-clima">
-      <h2 id="w-clima"><a href="/modulo/clima">{{ icono("clima") }}<span>El tiempo</span></a></h2>
+    {#- La minisla (A2): la tarjeta del tiempo con la proporción de un móvil. No
+        es un mockup —no hay barra de estado ni iconos de app— sino una ventana
+        con esa forma, para que el cielo de adentro se lea como cielo. El cielo
+        de la minisla es el mismo del día: no pueden contradecirse. -#}
+    {#- `widget` sigue en la clase además de `isla`: es lo que identifica un
+        bloque de la portada —el orden configurable y los tests leen por ahí— y
+        `.isla` define después el fondo, el padding y el radio, así que no
+        pisa nada. -#}
+    <section class="isla widget" id="portada-clima" data-tono="clima" aria-labelledby="w-clima">
+      <span class="isla-notch" aria-hidden="true"></span>
+      <svg class="cielo-escena" viewBox="0 0 300 220" aria-hidden="true"></svg>
+      {#- El título del bloque sigue siendo «El tiempo»: es lo que lo nombra en
+          el orden configurable y lo que leen los tests. El lugar va debajo, que
+          es un dato, no el nombre del bloque. -#}
+      <h2 class="isla-lugar" id="w-clima"><a href="/modulo/clima">El tiempo</a></h2>
+      {% if datos.clima.lugar %}<p class="isla-sub">{{ datos.clima.lugar }}</p>{% endif %}
       {% set hoy = datos.clima.hoy %}
       {% if hoy %}
-        <div class="clima-cabeza">
-          <div>
-            {#- La portada no sale a la red: si la caché es vieja, se dice de
-                cuándo es en vez de llamarla «hoy». -#}
-            <p class="etiqueta">{% if datos.clima.lugar %}{{ datos.clima.lugar }} · {% endif %}{% if datos.clima.desactualizado %}Previsión del {{ fecha_corta(hoy.fecha) }}{% else %}Hoy, {{ hoy.dia_semana }} {{ fecha_corta(hoy.fecha) }}{% endif %}</p>
-            {#- La cifra grande es el máximo del día: es el dato que hay. La
-                temperatura de ahora no la da la previsión diaria. -#}
-            <p class="grados">{{ hoy.t_max|round|int }}<span class="unidad">°</span></p>
-            <p class="cond">{{ hoy.descripcion }}</p>
-          </div>
+        {#- La cifra grande es el máximo del día: es el dato que hay. La
+            temperatura de ahora no la da la previsión diaria. -#}
+        <p class="isla-temp">{{ hoy.t_max|round|int }}°</p>
+        <p class="isla-estado">
           {{ escena(hoy.descripcion) }}
-        </div>
+          <span>{{ hoy.descripcion[:1]|upper }}{{ hoy.descripcion[1:] }}</span>
+        </p>
+        <p class="isla-sub">{{ probabilidad(hoy.prob_lluvia) }}</p>
         <p class="clima-meta">máx {{ hoy.t_max|round|int }}° · mín {{ hoy.t_min|round|int }}°</p>
-        <p class="clima-meta">{{ probabilidad(hoy.prob_lluvia) }} · {{ decimal(hoy.lluvia_mm) }} mm</p>
+        <p class="clima-meta">{{ decimal(hoy.lluvia_mm) }} mm</p>
+        {#- La portada no sale a la red: si la caché es vieja, se dice de cuándo
+            es en vez de llamarla «hoy». -#}
+        {% if datos.clima.desactualizado %}
+          <p class="isla-sub">Previsión del {{ fecha_corta(hoy.fecha) }}</p>
+        {% endif %}
       {% else %}
-        <div class="vacio">
-          <strong>Sin previsión ahora mismo</strong>
-          {% if datos.clima.error %}{{ datos.clima.error }}. {% endif %}Abrí el clima para consultarla.
-        </div>
+        <p class="isla-estado"><strong>Sin previsión ahora mismo</strong></p>
+        <p class="isla-sub">{% if datos.clima.error %}{{ datos.clima.error }}. {% endif %}Abrí el clima para consultarla.</p>
       {% endif %}
+      <span class="isla-home" aria-hidden="true"></span>
     </section>
 
     {% elif b.clave == 'dias' %}
@@ -260,4 +283,63 @@
   {% endif %}
 
 </div>
+
+<script>
+/* La escena del cielo. El estado lo decide el backend en `data-cielo` y
+   `data-noche`; acá sólo se dibuja. Sin JavaScript no hay nubes, pero la
+   condición y la temperatura siguen escritas en la minisla. */
+(function () {
+  var destinos = document.querySelectorAll('.cielo-fondo, .cielo-escena');
+  if (!destinos.length) return;
+  var cuerpo = document.body;
+  var estado = cuerpo.dataset.cielo || 'nubes';
+  var noche = cuerpo.dataset.noche === 'si';
+
+  function nube(x, y, w, clase) {
+    return '<use href="#cielo-nube" class="' + clase + '" x="' + x + '" y="' + y +
+      '" width="' + w + '" height="' + (w / 2) + '"/>';
+  }
+
+  var piezas = '';
+  if (noche) {
+    piezas += [[40, 30], [90, 18], [150, 40], [260, 24], [200, 80], [30, 90], [120, 70]]
+      .map(function (p) {
+        return '<circle class="cielo-estrella" cx="' + p[0] + '" cy="' + p[1] + '" r="1.5"/>';
+      }).join('');
+    piezas += '<circle class="cielo-luna" cx="225" cy="55" r="20"/>';
+  } else if (estado === 'sol') {
+    piezas += '<circle class="cielo-sol" cx="220" cy="60" r="26"/>';
+    piezas += [0, 45, 90, 135, 180, 225, 270, 315].map(function (a) {
+      var r = a * Math.PI / 180;
+      return '<line class="cielo-rayo" x1="' + (220 + 34 * Math.cos(r)) + '" y1="' +
+        (60 + 34 * Math.sin(r)) + '" x2="' + (220 + 46 * Math.cos(r)) + '" y2="' +
+        (60 + 46 * Math.sin(r)) + '"/>';
+    }).join('');
+  }
+
+  var nubes = estado === 'sol'
+    ? [[40, 100, 90, 'cielo-nb2']]
+    : [[20, 70, 120, 'cielo-nb1'], [150, 40, 110, 'cielo-nb1'],
+       [60, 110, 140, 'cielo-nb2'], [170, 95, 110, 'cielo-nb2']];
+  piezas += '<g class="cielo-deriva">' + nubes.map(function (a) {
+    return nube(a[0], a[1], a[2], a[3]);
+  }).join('') + '</g>';
+
+  if (estado === 'lluvia') {
+    for (var i = 0; i < 12; i++) {
+      var x = 50 + i * 17, y = 165 + (i % 3) * 10;
+      piezas += '<line class="cielo-lluvia" x1="' + x + '" y1="' + y + '" x2="' +
+        (x - 6) + '" y2="' + (y + 18) + '"/>';
+    }
+  }
+  if (estado === 'nieve') {
+    for (var j = 0; j < 14; j++) {
+      piezas += '<circle class="cielo-nieve" cx="' + (45 + j * 15) + '" cy="' +
+        (170 + (j % 4) * 12) + '" r="2.5"/>';
+    }
+  }
+
+  destinos.forEach(function (svg) { svg.innerHTML = piezas; });
+})();
+</script>
 {% endblock %}

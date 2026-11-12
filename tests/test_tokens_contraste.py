@@ -402,10 +402,17 @@ def test_la_banda_del_titulo_de_la_portada_toma_el_color_de_su_cielo():
     assert regla, "tokens.css no tiene el bloque del cielo"
     cuerpo = regla.group(1)
     assert (
-        "--cielo-alto: color-mix(in srgb, var(--cielo-fondo) var(--velo-cielo), "
-        "var(--cielo-base));" in cuerpo
+        "--cielo-alto: color-mix(in srgb, var(--cielo-fondo) "
+        "calc(var(--velo-cielo) * var(--cielo-peso)), var(--cielo-base));" in cuerpo
     ), "el alto del cielo no es un token"
+    assert "--cielo-peso: 2;" in cuerpo, "el cielo no declara su peso de día"
     assert "var(--cielo-alto) 0%" in cuerpo, "el degradado no usa el token"
+    assert "var(--cielo-bajo) 100%" in cuerpo, (
+        "el cielo sigue apagándose a media altura en vez de cubrir la página"
+    )
+    assert re.search(r"body\[data-noche\]\s*\{[^}]*--cielo-peso:\s*3;", CSS), (
+        "la noche no sube el peso del cielo"
+    )
 
     banda = re.search(r"body\[data-cielo\] \.cabecera \{(.*?)\}", CSS, re.S)
     assert banda, "la banda del título de la portada no toma el color de su cielo"

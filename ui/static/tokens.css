@@ -93,6 +93,7 @@
   --cielo-sol: #E8A317;
   --cielo-lluvia: #2E7CC4;
   --cielo-nieve: #7FA8C9;
+  --cielo-nubes: #6E7F8F;
 
   --dur-fast: 200ms; --dur-base: 300ms;
   --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
@@ -211,6 +212,7 @@ html[data-theme="dark"] {
   --cielo-sol: #F5C044;
   --cielo-lluvia: #5FA8E8;
   --cielo-nieve: #A6C9E4;
+  --cielo-nubes: #8A9BAC;
   --shadow-sm: 0 1px 2px rgba(0,0,0,0.40);
   --shadow-md: 0 4px 16px rgba(0,0,0,0.55);
 }
@@ -1767,8 +1769,11 @@ body[data-tono="clima"] { --bg-pantalla: var(--bg-base); }
 
    Sin previsión no hay `data-cielo` y la portada se queda en su fondo normal:
    un despejado inventado afirmaría un tiempo que no consta. */
+/* `nubes` no usa `--text-secondary`: el gris del texto no es un cielo, y con él
+   la portada se leía como un fondo genérico. Encapotado tiene su propio tono,
+   entre la nieve y la lluvia, que se distingue de los otros tres. */
 body[data-cielo="sol"]    { --cielo-fondo: var(--cielo-sol); }
-body[data-cielo="nubes"]  { --cielo-fondo: var(--text-secondary); }
+body[data-cielo="nubes"]  { --cielo-fondo: var(--cielo-nubes); }
 body[data-cielo="lluvia"] { --cielo-fondo: var(--cielo-lluvia); }
 body[data-cielo="nieve"]  { --cielo-fondo: var(--cielo-nieve); }
 body[data-noche]          { --cielo-fondo: var(--cielo-lluvia); }
@@ -1783,13 +1788,129 @@ body[data-noche]          { --cielo-fondo: var(--cielo-lluvia); }
    banda del título, que es `sticky` y en el tema oscuro tapaba el cielo con un
    rectángulo negro. Si se mezclara por separado en cada sitio, la banda y el
    fondo podrían dejar de coincidir al cambiar el velo. */
+/* El cielo ocupa la página entera, no una banda que se apaga a los 45 %. Antes
+   el degradado moría en `--bg-base` a media altura y se leía como un tinte; el
+   usuario lo dijo dos veces («fondo genérico», «falta el fondo dinámico»).
+   `--cielo-peso` multiplica el velo arriba: de día 2, de noche 3, porque la
+   noche es el mismo cielo con otra luz y no un quinto cielo. */
 body[data-cielo] {
-  --cielo-alto: color-mix(in srgb, var(--cielo-fondo) var(--velo-cielo), var(--cielo-base));
+  --cielo-peso: 2;
+  --cielo-alto: color-mix(in srgb, var(--cielo-fondo) calc(var(--velo-cielo) * var(--cielo-peso)), var(--cielo-base));
+  --cielo-bajo: color-mix(in srgb, var(--cielo-fondo) var(--velo-cielo), var(--cielo-base));
+  background: linear-gradient(to bottom, var(--cielo-alto) 0%, var(--cielo-bajo) 100%);
+  background-attachment: fixed;
+}
+body[data-noche] { --cielo-peso: 3; }
+
+/* --- La escena del cielo (A1, A3) ---------------------------------------------
+   Nubes, sol, luna, lluvia y nieve, dibujadas en SVG. Es decoración: va
+   `aria-hidden` y la condición está escrita al lado en la minisla. Las nubes
+   llevan dos trazos —una masa suave y un contorno— porque un solo trazo fino se
+   leía como clip-art. */
+.cielo-fondo {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+.cielo-nb1 { fill: color-mix(in srgb, var(--cielo-nubes) 35%, transparent); stroke: none; }
+.cielo-nb2 {
+  fill: color-mix(in srgb, var(--cielo-base) 70%, transparent);
+  stroke: color-mix(in srgb, var(--text-primary) 35%, transparent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.cielo-sol   { fill: var(--cielo-sol); }
+.cielo-rayo  { stroke: var(--cielo-sol); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.cielo-luna  { fill: var(--cielo-nubes); }
+.cielo-estrella { fill: var(--text-primary); }
+.cielo-lluvia { stroke: var(--cielo-lluvia); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.cielo-nieve {
+  fill: var(--cielo-nieve);
+  stroke: color-mix(in srgb, var(--text-primary) 35%, transparent);
+  vector-effect: non-scaling-stroke;
+}
+.cielo-deriva { animation: cielo-deriva 40s ease-in-out infinite alternate; }
+@keyframes cielo-deriva {
+  from { transform: translateX(-10px); }
+  to   { transform: translateX(10px); }
+}
+
+/* --- La minisla (A2) ---------------------------------------------------------
+   La tarjeta del tiempo con forma de móvil: 9/17, notch arriba, indicador
+   abajo. No es un mockup de móvil —no hay barra de estado ni iconos de app—
+   sino una ventana con la proporción de una, para que el cielo de adentro se
+   lea como cielo y no como fondo de tarjeta. */
+.isla {
+  position: relative;
+  width: min(340px, 100%);
+  aspect-ratio: 9 / 17;
+  border-radius: calc(var(--radius-sheet) * 2);
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+  border: 1px solid var(--separator);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: var(--space-6) var(--space-6) var(--space-8);
   background: linear-gradient(
     to bottom,
-    var(--cielo-alto) 0%,
-    var(--bg-base) 45%
+    color-mix(in srgb, var(--cielo-fondo, var(--cielo-nubes)) calc(var(--velo-cielo) * 2), var(--cielo-base)),
+    color-mix(in srgb, var(--cielo-fondo, var(--cielo-nubes)) var(--velo-cielo), var(--cielo-base))
   );
+}
+.isla > svg { position: absolute; left: 0; top: var(--space-12); width: 100%; }
+.isla-notch {
+  position: absolute;
+  top: var(--space-3);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 88px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--separator);
+}
+.isla-home {
+  position: absolute;
+  bottom: var(--space-2);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 96px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--text-tertiary);
+}
+.isla-lugar {
+  position: relative;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.isla-temp {
+  position: relative;
+  font-size: var(--text-display);
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.isla-estado {
+  position: relative;
+  font-size: var(--text-md);
+  font-weight: 600;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.isla-sub {
+  position: relative;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cielo-deriva { animation: none; }
 }
 
 /* Y los bloques respiran: dos tarjetas seguidas no se tocan. Los márgenes

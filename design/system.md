@@ -170,17 +170,33 @@ no se mide ahí porque vive dentro de las tarjetas, sobre `--bg-raised`.
 
 La portada es la única pantalla sin módulo, así que su fondo puede decir algo:
 el estado del cielo y si es de noche. Es **decoración**, no información —la
-descripción, la probabilidad y las temperaturas las da el bloque del clima— y
-por eso es un degradado bajo que muere al 58 % de la página: las tarjetas son
-opacas, así que lo que se ve es el aire entre ellas, no el contenido.
+descripción, la probabilidad y las temperaturas las da el bloque del clima— pero
+**ocupa la página entera**, no una banda. Antes moría al 58 % y se leía como un
+tinte; el usuario lo reportó dos veces («fondo genérico», «falta el fondo
+dinámico»).
 
-| `data-cielo` | Tono | Claro (14 %) | Oscuro (30 %) |
+| `data-cielo` | Tono | Claro, abajo (14 %) | Oscuro, abajo (22 %) |
 | --- | --- | --- | --- |
 | `sol` | `--cielo-sol` | `#FCF2DF` | `#4A3A14` |
-| `nubes` | `--text-secondary` | gris | gris |
+| `nubes` | `--cielo-nubes` | `#EBEDEF` | `#34383D` |
 | `lluvia` | `--cielo-lluvia` | `#E2EDF7` | `#1C3246` |
 | `nieve` | `--cielo-nieve` | `#EDF3F7` | `#323C44` |
 | `data-noche` | `--cielo-lluvia` | `#E2EDF7` | `#1C3246` |
+
+El **alto** de la página lleva el velo multiplicado por `--cielo-peso` —2 de día,
+3 de noche—, así que arriba el tono se ve el doble o el triple. Es lo que
+convierte el fondo en un cielo y no en un tinte: al 14 % sobre blanco cualquier
+color queda casi blanco, y ése era el «fondo genérico» que el usuario veía.
+
+`nubes` tenía `--text-secondary`, el gris del texto. Un cielo encapotado no es el
+gris del texto: tiene su propio tono, entre la nieve y la lluvia, y así se
+distingue de los otros tres.
+
+Encima del degradado va la **escena** (`.cielo-fondo`): nubes de dos trazos —una
+masa suave y un contorno—, sol con rayos, luna y estrellas, lluvia y nieve. Un
+solo trazo fino se leía como clip-art. La escena es `aria-hidden` y se dibuja con
+JavaScript leyendo `data-cielo` y `data-noche` del `body`: sin JS no hay nubes,
+pero la condición y la temperatura siguen escritas en la minisla.
 
 La noche **manda por orden**: `body[data-noche]` va después de los cuatro
 estados y tiene la misma especificidad, así que un cielo de sol a las once de la
@@ -207,6 +223,29 @@ Los iconos son **decorativos** (`aria-hidden="true"`, `focusable="false"`): el
 texto de al lado ya nombra el módulo, y un lector de pantalla no tiene que oír
 «gráfico de líneas, Cartera». Portada y Opciones no llevan icono porque no son
 módulos.
+
+### La minisla
+
+La tarjeta del tiempo de la portada tiene proporción de móvil: `.isla`, ancho
+máximo 340 px, `aspect-ratio: 9 / 17`, notch arriba e indicador abajo. **No es un
+mockup de móvil** —no lleva barra de estado ni iconos de app— sino una ventana
+con esa forma, para que el cielo de adentro se lea como cielo y no como fondo de
+tarjeta. El cielo de la minisla es el mismo del día: no pueden contradecirse.
+
+La cifra grande es el **máximo** del día, no la temperatura de ahora: es el dato
+que trae la previsión diaria, y decir otra cosa sería inventar.
+
+### JavaScript
+
+**Permitido donde mejore la función o la lectura**, en cualquier módulo. Antes
+la casa lo evitaba por principio; el usuario levantó esa regla al pedir gráficos
+interactivos. Las condiciones que quedan:
+
+- La pantalla tiene que **entenderse sin él**. Lo que sólo el JS aporta es
+detalle, no el contenido.
+- Nada de dependencias ni CDN: el JS va en línea, en la plantilla.
+- Lo decorativo sigue siendo `aria-hidden`, y `prefers-reduced-motion` se
+  respeta en cualquier animación.
 
 | Módulo | Icono |
 | --- | --- |
