@@ -156,6 +156,50 @@
         {% endif %}
       </section>
 
+      {#- A14: quién puso el dinero. Reutiliza la tabla de barras de la cartera
+          (`.composicion-*`): una fila por persona, el importe y el porcentaje
+          escritos al lado. Cuenta sólo los gastos cerrados, que son los que
+          suman en el total de la cabecera: el gráfico y el total dicen lo
+          mismo. Entra todo el mundo, aunque haya puesto cero. -#}
+      <section aria-labelledby="t-pagado">
+        <div class="titulo-lista">
+          <h2 id="t-pagado">Quién puso el dinero</h2>
+          <span class="cuenta">gastos cerrados · {{ g.total|dinero(g.moneda) }}</span>
+        </div>
+
+        {% if g.total %}
+          <div class="card composicion">
+            <div class="composicion-fila composicion-encabezado">
+              <span>Persona</span>
+              <span>Puso</span>
+              <span class="composicion-pct">% del grupo</span>
+              <span class="composicion-valor">Importe</span>
+            </div>
+            {% for f in g.pagado %}
+              <div class="composicion-fila" data-pagado="{{ f.miembro_id }}">
+                <span class="composicion-nombre"><span class="punto p{{ f.persona }}" aria-hidden="true"></span> {{ f.nombre }}</span>
+                {#- La barra es decorativa: el importe va en texto a la derecha. -#}
+                <span class="composicion-carril" aria-hidden="true"><span style="width: {{ f.ancho }}%"></span></span>
+                <span class="composicion-pct"><span class="etiqueta-campo">% del grupo</span>{{ f.porcentaje }} %</span>
+                <span class="composicion-valor"><span class="etiqueta-campo">Importe</span>{{ f.total|dinero(g.moneda) }}</span>
+              </div>
+            {% endfor %}
+            <p class="composicion-pie">
+              <span>Total {{ g.total|dinero(g.moneda) }}</span>
+              <span>{{ g.pagado|length }} persona{{ 's' if g.pagado|length != 1 }} · sólo gastos cerrados</span>
+            </p>
+          </div>
+        {% else %}
+          <div class="card">
+            <div class="vacio">
+              <strong>Todavía no hay gastos cerrados que repartir</strong>
+              Un gasto en borrador no suma en el total del grupo, así que
+              tampoco aparece acá. Cerrá el primero y el reparto aparece solo.
+            </div>
+          </div>
+        {% endif %}
+      </section>
+
     </div>
 
     <aside class="lateral-compartido" aria-label="Quién debe a quién">

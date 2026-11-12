@@ -842,6 +842,53 @@ def _accion_finance(accion: Callable[[object], dict]):
         return JSONResponse(status_code=400, content={"ok": False, "error": detalle})
 
 
+def _etiqueta_mes(periodo: str) -> str:
+    """«Marzo»: el nombre del mes de un periodo `AAAA-MM`.
+
+    El nombre va en castellano y con mayúscula porque es una etiqueta de la
+    pantalla, y la tabla de meses ya vive en este archivo. El año se pinta
+    aparte, en pequeño, al lado.
+    """
+    return _MESES[int(periodo[5:7]) - 1].capitalize()
+
+
+def _datos_tendencia(conn, periodo: str) -> dict:
+    """El gasto de los últimos meses, ya en texto, con una serie por moneda.
+
+    Si la base sólo cubre un mes, `meses` trae uno y la pantalla lo dice en vez
+    de dibujar una barra sola que no compara nada. Los meses anteriores al
+    primer movimiento guardado no llegan acá: el servicio no los inventa.
+    """
+    tendencia = fin.gasto_por_mes(conn, hasta=periodo)
+    return {
+        "meses": tendencia.meses,
+        "series": [
+            {
+                "moneda": serie.moneda,
+                "total": serie.total,
+                "meses": [
+                    {
+                        "periodo": mes.periodo,
+                        "etiqueta": _etiqueta_mes(mes.periodo),
+                        "anio": mes.periodo[:4],
+                        "total": mes.total,
+                        "porcentaje": mes.porcentaje,
+                        "ancho": mes.ancho,
+                        "en_curso": mes.periodo == periodo,
+                    }
+                    for mes in serie.meses
+                ],
+            }
+            for serie in tendencia.series
+        ],
+        "primer_mes": (
+            f"{_etiqueta_mes(tendencia.meses[0])} de {tendencia.meses[0][:4]}"
+            if tendencia.meses
+            else ""
+        ),
+    }
+
+
 def _datos_finance_personal(conn) -> dict:
     """Todo lo que necesita la página personal, ya derivado por el servicio.
 
@@ -912,6 +959,12 @@ def _datos_finance_personal(conn) -> dict:
         # Presupuesto del mes: el límite de cada categoría contra lo gastado en
         # su misma moneda. El servicio ya lo deriva y lo ordena; acá no se suma.
         "presupuestos": fin.estado_presupuestos(conn, periodo),
+        # A14: los dos gráficos del gasto. La proporción de cada categoría y la
+        # tendencia de los últimos meses salen del servicio ya calculadas: acá
+        # sólo se les pone nombre de mes, que es lo único que necesita la tabla
+        # de castellano de este archivo.
+        "reparto_categorias": fin.reparto_gasto_por_categoria(conn, periodo),
+        "tendencia": _datos_tendencia(conn, periodo),
     }
 
 
@@ -987,6 +1040,20 @@ def _datos_compartido(conn, grupo_elegido: str = "") -> dict:
                 ],
                 "gastos": gastos,
                 "total": total,
+                # A14: quién puso el dinero. Lo suma el servicio sobre los
+                # gastos cerrados —los mismos que cuentan en el total— y acá
+                # sólo se le pone el color de la persona.
+                "pagado": [
+                    {
+                        "miembro_id": fila.miembro_id,
+                        "nombre": fila.nombre,
+                        "persona": colores.get(fila.miembro_id, 0),
+                        "total": fila.total,
+                        "porcentaje": fila.porcentaje,
+                        "ancho": fila.ancho,
+                    }
+                    for fila in fin.pagado_por_miembro(conn, grupo.id)
+                ],
                 "transferencias": [
                     {
                         "de_id": transferencia.de_id,

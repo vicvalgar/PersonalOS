@@ -218,6 +218,108 @@
   </div>
 {% endif %}
 
+{#- A14: los gráficos. Los dos son HTML del servidor y reutilizan el vocabulario
+    que ya existe para la cartera: `.reparto-*` para la barra apilada y
+    `.composicion-*` para las barras de una serie. Ninguna barra va sola: el
+    importe y el porcentaje van escritos al lado, así que el color es decoración
+    y el dato se lee igual. -#}
+<h2>Gasto por categoría <span class="cuenta">{{ datos.periodo }}</span></h2>
+<p class="sub">
+  En qué se fue lo gastado este mes. La proporción es sobre el gasto de cada
+  moneda: las monedas no se suman, así que cada una tiene su reparto. El gasto
+  sin clasificar entra como «Sin categoría» — es dinero real y es justo lo que
+  falta reclasificar.
+</p>
+
+{% if datos.reparto_categorias %}
+  {% for r in datos.reparto_categorias %}
+    <div class="card reparto" data-reparto="{{ r.moneda }}">
+      {#- La barra es decorativa: cada porción tiene su nombre, su porcentaje y su
+          importe en la leyenda de abajo, en el mismo orden. -#}
+      <div class="reparto-barra" aria-hidden="true">
+        {% for p in r.porciones %}
+          <span class="reparto-trozo serie-{{ p.serie }}" style="width: {{ p.ancho }}%"></span>
+        {% endfor %}
+      </div>
+      <ul class="reparto-leyenda">
+        {% for p in r.porciones %}
+          <li class="reparto-fila" data-categoria="{{ p.categoria_id }}">
+            <span class="reparto-muestra serie-{{ p.serie }}" aria-hidden="true"></span>
+            <span class="reparto-nombre">{{ p.nombre }}</span>
+            <span class="reparto-cifras">
+              <span class="reparto-pct">{{ p.porcentaje }} %</span>
+              <span class="reparto-valor">{{ p.total|dinero(r.moneda) }}</span>
+            </span>
+          </li>
+        {% endfor %}
+      </ul>
+      <p class="reparto-pie">
+        <span>Total {{ r.total|dinero(r.moneda) }}</span>
+        <span>{{ r.porciones|length }} categoría{{ 's' if r.porciones|length != 1 }} · {{ r.moneda }}</span>
+      </p>
+    </div>
+  {% endfor %}
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay gasto este mes que repartir</strong>
+      Registrá un gasto con su categoría y el reparto aparece solo: la
+      proporción se calcula sobre lo gastado en cada moneda.
+    </div>
+  </div>
+{% endif %}
+
+<h2>Tendencia del gasto</h2>
+<p class="sub">
+  El gasto de cada mes, del más antiguo al actual, para ver si este mes va por
+  encima o por debajo de los anteriores. Cada moneda se compara consigo misma y
+  no se convierte. Sólo se pintan los meses que tienen movimientos guardados:
+  un mes anterior al primero no se dibuja como cero, porque no consta que se
+  gastara nada.
+</p>
+
+{% if datos.tendencia.series and datos.tendencia.meses|length > 1 %}
+  {% for t in datos.tendencia.series %}
+    <div class="card composicion" data-tendencia="{{ t.moneda }}">
+      <div class="composicion-fila composicion-encabezado">
+        <span>Mes</span>
+        <span>Gasto</span>
+        <span class="composicion-pct">% de la ventana</span>
+        <span class="composicion-valor">Importe</span>
+      </div>
+      {% for m in t.meses %}
+        <div class="composicion-fila" data-mes="{{ m.periodo }}">
+          <span class="composicion-nombre">{{ m.etiqueta }}{% if m.en_curso %} (en curso){% endif %}<small>{{ m.anio }}</small></span>
+          {#- La barra es decorativa: el importe va en texto a la derecha. -#}
+          <span class="composicion-carril" aria-hidden="true"><span style="width: {{ m.ancho }}%"></span></span>
+          <span class="composicion-pct"><span class="etiqueta-campo">% de la ventana</span>{{ m.porcentaje }} %</span>
+          <span class="composicion-valor"><span class="etiqueta-campo">Importe</span>{{ m.total|dinero(t.moneda) }}</span>
+        </div>
+      {% endfor %}
+      <p class="composicion-pie">
+        <span>Total {{ t.total|dinero(t.moneda) }}</span>
+        <span>{{ t.meses|length }} mes{{ 'es' if t.meses|length != 1 }} · {{ t.moneda }}</span>
+      </p>
+    </div>
+  {% endfor %}
+{% elif datos.tendencia.meses %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no se puede dibujar la tendencia</strong>
+      Sólo hay movimientos de {{ datos.tendencia.primer_mes }}: la tendencia
+      necesita más de un mes para comparar algo. Cuando haya un mes más,
+      aparece sola.
+    </div>
+  </div>
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay gasto que comparar</strong>
+      Registrá movimientos y la tendencia aparece cuando haya más de un mes.
+    </div>
+  </div>
+{% endif %}
+
 <h2>Presupuesto <span class="cuenta">{{ datos.periodo }}</span></h2>
 <p class="sub">
   Cuánto te permites gastar en una categoría este mes, contra lo que llevas

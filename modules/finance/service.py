@@ -62,6 +62,13 @@ __all__ = [
     "GastoCategoria",
     "gasto_por_categoria",
     "total_mes",
+    "PorcionGasto",
+    "RepartoGasto",
+    "reparto_gasto_por_categoria",
+    "MesGasto",
+    "SerieMes",
+    "Tendencia",
+    "gasto_por_mes",
     "borrar_transaccion",
     "Grupo",
     "Miembro",
@@ -86,6 +93,8 @@ __all__ = [
     "saldos",
     "Transferencia",
     "liquidacion_minima",
+    "PagadoMiembro",
+    "pagado_por_miembro",
     "Deuda",
     "Deudor",
     "crear_deuda",
@@ -706,6 +715,223 @@ def total_mes(conn, periodo: str) -> dict[str, dict[str, int]]:
     }
 
 
+# --- Los gráficos: la parte de un total y cómo se compara -------------------
+#
+# A14: «En avaricia me falta gráficos». Las tres lecturas de abajo salen de datos
+# que ya están guardados; si una no se puede construir, el servicio devuelve una
+# lista vacía y la pantalla dice por qué en vez de dibujar un cero inventado.
+#
+# La proporción se calcula con enteros y se trunca hacia abajo: un porcentaje no
+# necesita coma flotante, y truncar deja la suma de las porciones por debajo de
+# 100, que es lo único honesto cuando ninguna se redondea hacia arriba. El
+# importe exacto va siempre al lado, así que la décima que falta no esconde nada.
+
+# La rampa de series del sistema: `.serie-1` … `.serie-6` (tokens.css). Con más
+# porciones que series los colores se repiten; el nombre y el importe escritos en
+# cada fila son los que identifican la porción, nunca el color.
+_SERIES = 6
+
+
+def _decimas(parte: int, total: int) -> int:
+    """La parte sobre el total, en décimas de punto y truncada hacia abajo."""
+    return 0 if total <= 0 else parte * 1000 // total
+
+
+def _porcentaje(decimas: int) -> str:
+    """«42,7»: el porcentaje para leer, con coma decimal."""
+    return f"{decimas // 10},{decimas % 10}"
+
+
+def _ancho(decimas: int) -> str:
+    """«42.7»: el mismo número para el `width` del CSS, que quiere punto."""
+    return f"{decimas // 10}.{decimas % 10}"
+
+
+@dataclass(frozen=True)
+class PorcionGasto:
+    """Una categoría dentro del gasto del mes: importe, proporción y ancho.
+
+    `porcentaje` es sobre el gasto de **su** moneda y `ancho` es lo mismo, ya
+    formateado para el `width` de la barra apilada. `serie` es el número de la
+    rampa de series, por orden de peso.
+    """
+
+    categoria_id: str
+    nombre: str
+    total: int
+    porcentaje: str
+    ancho: str
+    serie: int
+
+
+@dataclass(frozen=True)
+class RepartoGasto:
+    """El gasto de un mes partido por categoría, en una sola moneda."""
+
+    moneda: str
+    total: int
+    porciones: list[PorcionGasto]
+
+
+def reparto_gasto_por_categoria(conn, periodo: str) -> list[RepartoGasto]:
+    """El gasto del mes partido por categoría, con su proporción real.
+
+    Una entrada por moneda —las monedas no se suman, igual que en `total_mes`— y
+    dentro, las categorías de mayor a menor gasto. La proporción es sobre el
+    gasto de **esa** moneda, que es el único total del que cada porción es parte.
+
+    `gasto_por_categoria` ya hace la suma: acá sólo se agrupa, se ordena y se
+    calcula la parte. El gasto de una transacción sin categoría se llama «Sin
+    categoría» y entra en el reparto como una porción más: es dinero real, y
+    dejarlo fuera del gráfico escondería justo lo que hay que reclasificar.
+    """
+    periodo = _periodo(periodo)
+    nombres = {
+        fila["id"]: fila["nombre"]
+        for fila in conn.execute("SELECT id, nombre FROM finance_categoria").fetchall()
+    }
+
+    por_moneda: dict[str, list[GastoCategoria]] = {}
+    for gasto in gasto_por_categoria(conn, periodo):
+        por_moneda.setdefault(gasto.moneda, []).append(gasto)
+
+    repartos = []
+    for moneda in sorted(por_moneda):
+        gastos = sorted(
+            por_moneda[moneda], key=lambda gasto: (-gasto.total, gasto.categoria_id)
+        )
+        total = sum(gasto.total for gasto in gastos)
+        porciones = []
+        for indice, gasto in enumerate(gastos):
+            decimas = _decimas(gasto.total, total)
+            porciones.append(
+                PorcionGasto(
+                    categoria_id=gasto.categoria_id,
+                    nombre=nombres.get(gasto.categoria_id, "Sin categoría"),
+                    total=gasto.total,
+                    porcentaje=_porcentaje(decimas),
+                    ancho=_ancho(decimas),
+                    serie=indice % _SERIES + 1,
+                )
+            )
+        repartos.append(RepartoGasto(moneda=moneda, total=total, porciones=porciones))
+    return repartos
+
+
+@dataclass(frozen=True)
+class MesGasto:
+    """El gasto de un mes dentro de la ventana de la tendencia.
+
+    `porcentaje` es sobre el gasto de toda la ventana y `ancho` sobre el mes
+    mayor, que es el que llena la barra: comparar contra el total dejaría todas
+    las barras cortas y el mes más alto no se vería.
+    """
+
+    periodo: str
+    total: int
+    porcentaje: str
+    ancho: str
+
+
+@dataclass(frozen=True)
+class SerieMes:
+    """La tendencia de una moneda: un mes por entrada, del más viejo al actual."""
+
+    moneda: str
+    total: int
+    meses: list[MesGasto]
+
+
+@dataclass(frozen=True)
+class Tendencia:
+    """Los meses que la base cubre y una serie por moneda con gasto.
+
+    `meses` puede tener un solo mes: entonces no hay tendencia que dibujar y la
+    pantalla lo dice con ese mes. Una lista vacía es que no hay ningún
+    movimiento guardado.
+    """
+
+    meses: list[str]
+    series: list[SerieMes]
+
+
+def _ventana(periodo_hasta: str, meses: int) -> list[str]:
+    """Los `meses` periodos que acaban en `periodo_hasta`, del viejo al actual."""
+    anio, mes = int(periodo_hasta[:4]), int(periodo_hasta[5:7])
+    periodos = []
+    for _ in range(meses):
+        periodos.append(f"{anio:04d}-{mes:02d}")
+        mes -= 1
+        if mes == 0:
+            anio, mes = anio - 1, 12
+    return list(reversed(periodos))
+
+
+def gasto_por_mes(conn, meses: int = 6, hasta: str | None = None) -> Tendencia:
+    """El gasto de cada mes de la ventana, para leer la tendencia.
+
+    Una serie por moneda: las monedas no se suman, igual que en `total_mes`. La
+    ventana son los `meses` meses que acaban en `hasta` (por defecto, el mes en
+    curso), pero **sólo se devuelven los meses que la base cubre**: desde el mes
+    del primer movimiento guardado. Un mes anterior a ese no se pinta como cero,
+    porque no consta que se gastara nada — no consta nada.
+
+    Dentro de lo cubierto, un mes sin gasto sí es un cero de verdad y va con su
+    barra vacía: el usuario usaba la app y no gastó.
+    """
+    if meses < 2:
+        raise ErrorFinanzas("una tendencia necesita al menos dos meses")
+    periodo_hasta = (
+        _periodo(hasta) if hasta is not None else date.today().strftime("%Y-%m")
+    )
+    ventana = _ventana(periodo_hasta, meses)
+
+    primera = conn.execute(
+        "SELECT MIN(fecha) AS primera FROM finance_transaccion WHERE deleted_at IS NULL"
+    ).fetchone()["primera"]
+    if primera is None:
+        return Tendencia(meses=[], series=[])
+
+    cubiertos = [periodo for periodo in ventana if periodo >= primera[:7]]
+    if not cubiertos:
+        return Tendencia(meses=[], series=[])
+
+    filas = conn.execute(
+        """SELECT moneda, substr(fecha, 1, 7) AS periodo, SUM(importe) AS total
+           FROM finance_transaccion
+           WHERE tipo='gasto' AND deleted_at IS NULL
+             AND substr(fecha, 1, 7) BETWEEN ? AND ?
+           GROUP BY moneda, periodo
+           ORDER BY moneda, periodo""",
+        (cubiertos[0], cubiertos[-1]),
+    ).fetchall()
+    por_moneda: dict[str, dict[str, int]] = {}
+    for fila in filas:
+        por_moneda.setdefault(fila["moneda"], {})[fila["periodo"]] = fila["total"]
+
+    series = []
+    for moneda in sorted(por_moneda):
+        totales = [por_moneda[moneda].get(periodo, 0) for periodo in cubiertos]
+        total = sum(totales)
+        mayor = max(totales)
+        series.append(
+            SerieMes(
+                moneda=moneda,
+                total=total,
+                meses=[
+                    MesGasto(
+                        periodo=periodo,
+                        total=gasto,
+                        porcentaje=_porcentaje(_decimas(gasto, total)),
+                        ancho=_ancho(_decimas(gasto, mayor)),
+                    )
+                    for periodo, gasto in zip(cubiertos, totales)
+                ],
+            )
+        )
+    return Tendencia(meses=cubiertos, series=series)
+
+
 def borrar_transaccion(conn, transaccion_id: str) -> bool:
     """Borrado suave: sale de los totales, pero no se pierde la historia."""
     cursor = conn.execute(
@@ -1032,6 +1258,60 @@ def gastos_compartidos(conn, grupo_id: str) -> list[Gasto]:
             (grupo_id,),
         ).fetchall()
     ]
+
+
+@dataclass(frozen=True)
+class PagadoMiembro:
+    """Lo que puso una persona en el grupo, y cuánto es del total.
+
+    `porcentaje` es sobre lo que puso el grupo entero y `ancho` sobre quien más
+    puso, que es el que llena la barra.
+    """
+
+    miembro_id: str
+    nombre: str
+    total: int
+    porcentaje: str
+    ancho: str
+
+
+def pagado_por_miembro(conn, grupo_id: str) -> list[PagadoMiembro]:
+    """Cuánto puso cada persona del grupo, en los gastos cerrados.
+
+    Sólo cerrados: un borrador todavía no es un gasto y no suma en el total del
+    grupo, así que tampoco puede sumar acá — el gráfico y la cabecera tienen que
+    decir lo mismo. Entra todo el mundo, aunque haya puesto cero: «no puso nada»
+    es un dato del grupo, no una ausencia, y esconderlo dejaría el reparto sin
+    una de sus partes.
+
+    El orden es de mayor a menor, con el nombre para desempatar, así que la
+    pantalla es la misma en cada visita.
+    """
+    _exigir_grupo(conn, grupo_id)
+    pagado = {
+        fila["pagador_id"]: fila["total"]
+        for fila in conn.execute(
+            """SELECT pagador_id, SUM(importe) AS total
+               FROM finance_gasto_compartido
+               WHERE grupo_id=? AND estado='cerrado' AND deleted_at IS NULL
+               GROUP BY pagador_id""",
+            (grupo_id,),
+        ).fetchall()
+    }
+    total = sum(pagado.values())
+    mayor = max(pagado.values(), default=0)
+
+    filas = [
+        PagadoMiembro(
+            miembro_id=miembro.id,
+            nombre=miembro.nombre,
+            total=pagado.get(miembro.id, 0),
+            porcentaje=_porcentaje(_decimas(pagado.get(miembro.id, 0), total)),
+            ancho=_ancho(_decimas(pagado.get(miembro.id, 0), mayor)),
+        )
+        for miembro in miembros(conn, grupo_id)
+    ]
+    return sorted(filas, key=lambda fila: (-fila.total, fila.nombre))
 
 
 @dataclass(frozen=True)
