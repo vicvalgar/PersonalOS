@@ -655,13 +655,15 @@ def _filas_lista(html: str) -> list[str]:
     )
 
 
-def test_lo_que_tienes_se_lee_en_una_lista_seguida_antes_de_los_veredictos(
+def test_lo_que_tienes_se_lee_en_una_lista_seguida_despues_de_los_veredictos(
     cliente, monkeypatch
 ):
     """S2: instrumento, ticker, clase y veredicto, de un tirón.
 
     Las secciones por veredicto contestan «qué hacer»; la lista contesta «qué
-    tengo», que era la pregunta que no se leía en ningún sitio.
+    tengo». La lista iba **antes** de los veredictos y el usuario dijo que el
+    consejo es lo que se viene a leer y que lo suyo no es el titular: ahora la
+    lista es la evidencia que va debajo.
     """
     sembrar("NVDA", "accion", "NVDA")
     sembrar(FONDO, "fondo", cierres=1)
@@ -672,8 +674,8 @@ def test_lo_que_tienes_se_lee_en_una_lista_seguida_antes_de_los_veredictos(
 
     filas = _filas_lista(html)
     assert len(filas) == 2, f"esperaba una fila por posición, hay {len(filas)}"
-    # La lista va antes de las secciones por veredicto.
-    assert html.index('class="consejo-lista"') < html.index('class="consejo-seccion"')
+    # La lista va después de las secciones por veredicto: el consejo manda.
+    assert html.index('class="consejo-seccion"') < html.index('class="consejo-lista"')
 
     nvda = next(fila for fila in filas if "NVDA" in fila)
     assert '<span class="consejo-lista-ticker">NVDA</span>' in nvda
@@ -785,7 +787,7 @@ def test_la_cabecera_avisa_si_la_ultima_corrida_es_de_hoy_y_con_su_hora(
         'class="consejo-seccion"'
     )
     # El botón se lee como una corrida nueva, no como la primera.
-    assert ">Volver a correr el consejo<" in html
+    assert ">Actualizar ahora<" in html
     assert ">Correr el consejo<" not in html
 
 
@@ -807,4 +809,159 @@ def test_la_cabecera_no_avisa_de_hoy_si_la_corrida_es_de_ayer(cliente, monkeypat
     assert "La última corrida es de hoy" not in html
     # La corrida sigue estando, y el botón sigue siendo una corrida nueva.
     assert "Corrida 1" in html
-    assert ">Volver a correr el consejo<" in html
+    assert ">Actualizar ahora<" in html
+
+
+# --- El rediseño: el consejo primero, con su foto y su botón ----------------
+#
+# El usuario lo pidió con estas palabras: «El Consejo sobre mi cartera está muy
+# pequeño y además me he metido y no está actualizado con el del día de hoy, así
+# que no me gusta como está planteado ahora mismo la sección de análisis. Además
+# con el propio análisis que devuelva debería de ser más visual, y no dejarlo
+# abajo sobre lo que tengo». Y eligió cómo: «pudiendo hacerlo varias veces en el
+# día solo si yo quiero (nadie más)».
+#
+# De ahí salen las cuatro reglas que se prueban acá: el consejo manda y lo que
+# tienes es la evidencia, la foto dice de cuándo es, actualizar es un acto del
+# usuario —sin guardia, sin espera y sin automatismo— y la aritmética es una
+# barra con sus cifras en vez de una frase.
+
+
+def _fecha_en_palabras(instante: datetime) -> str:
+    """La fecha de una corrida en las palabras del usuario: «9 de noviembre».
+
+    Se calcula acá y no se copia del módulo a propósito: la regla que se afirma
+    es «el día y el mes en castellano, en la hora del equipo», y una prueba que
+    copiara el código que la produce no probaría nada.
+    """
+    meses = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+             "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+    local = instante.astimezone()
+    return f"{local.day} de {meses[local.month - 1]}"
+
+
+def _mover_la_corrida(creado: str) -> None:
+    """Mueve la última corrida a otro instante: la foto, sin volver a correrla."""
+    with shell.conexion() as conn:
+        conn.execute("UPDATE trading_consejo SET creado = ?", (creado,))
+
+
+def test_el_consejo_va_antes_que_mis_posiciones(cliente, monkeypatch):
+    """El consejo es la razón de la pantalla; «Mis posiciones» es la evidencia.
+
+    La pantalla abría con la lista de lo que tienes y el consejo quedaba debajo,
+    en 22 px: se leía como una nota al pie de la cartera.
+    """
+    sembrar("NVDA", "accion", "NVDA")
+    sembrar(FONDO, "fondo")
+
+    html, _, _ = _corrida(cliente, monkeypatch, guion=debate(
+        "NVDA: mantener — el cierre no cambió de tendencia."
+    ))
+
+    posiciones = html.index("Mis posiciones")
+
+    assert html.index('class="consejo-resumen"') < posiciones, (
+        "el resumen del consejo sigue debajo de lo que tienes"
+    )
+    assert html.index('class="consejo-seccion"') < posiciones, (
+        "el consejo por posición sigue debajo de lo que tienes"
+    )
+
+
+def test_la_foto_dice_de_cuando_es_y_no_se_calla_la_fecha(cliente, monkeypatch):
+    """La pantalla lee la última corrida: tiene que decir de cuándo es.
+
+    «me he metido y no está actualizado con el del día de hoy»: la foto de hoy
+    se anuncia como de hoy y no lleva una fecha de otro día; la de otro día dice
+    qué día fue, en las palabras del usuario.
+    """
+    sembrar("NVDA", "accion", "NVDA")
+
+    html, _, _ = _corrida(cliente, monkeypatch, guion=debate(
+        "NVDA: mantener — el cierre no cambió de tendencia."
+    ))
+
+    # De hoy: se dice que es de hoy, y no se le inventa una fecha pasada.
+    assert "La última corrida es de hoy" in html
+    assert "Esta foto es del" not in html
+
+    # De otro día: la fecha en palabras, y el aviso de hoy desaparece.
+    vieja = datetime(2024, 3, 15, 9, 0, tzinfo=timezone.utc)
+    _mover_la_corrida(vieja.isoformat(timespec="seconds"))
+
+    html = _pantalla(cliente)
+
+    assert f"Esta foto es del {_fecha_en_palabras(vieja)}" in html
+    assert "La última corrida es de hoy" not in html
+
+
+def test_el_boton_es_un_formulario_post_y_nada_corre_solo(cliente, monkeypatch):
+    """Actualizar es un acto del usuario: sin guardia, sin espera, sin automatismo.
+
+    «pudiendo hacerlo varias veces en el día solo si yo quiero (nadie más)»: el
+    formulario hace POST, el botón no tiene tope ni enfriamiento, y no hay nada
+    en el documento que dispare la corrida por su cuenta.
+    """
+    sembrar("NVDA", "accion", "NVDA")
+
+    html, _, _ = _corrida(cliente, monkeypatch, guion=debate(
+        "NVDA: mantener — el cierre no cambió de tendencia."
+    ))
+
+    assert '<form method="post" action="/modulo/trading/consejo">' in html
+    assert (
+        '<button class="btn primary" type="submit">Actualizar ahora</button>' in html
+    )
+
+    # Nada lo dispara solo: ni script, ni temporizador, ni recarga de la página.
+    for disparo in ("<script", "onload", "onclick", "setinterval", "settimeout",
+                    'http-equiv="refresh"'):
+        assert disparo not in html.lower(), (
+            f"la pantalla se dispara sola: {disparo}"
+        )
+
+
+def test_el_resumen_lleva_sus_cifras_al_lado_de_la_barra(cliente, monkeypatch):
+    """La aritmética es una barra con sus cuentas, no una frase que hay que leer."""
+    sembrar("NVDA", "accion", "NVDA")
+    sembrar("MSFT", "accion", "MSFT")
+    sembrar("Platino", "materia", "PL=F")
+
+    html, _, _ = _corrida(cliente, monkeypatch, guion=debate(
+        "NVDA: vender — el margen se comprime.\n"
+        "MSFT: comprar — el cierre sostiene la tendencia.\n"
+        "PL=F: mantener — el precio no cambió de tendencia."
+    ))
+
+    barra = html.index('class="consejo-barra-veredicto"')
+    cifras = html.index('class="consejo-resumen-cifras"')
+    assert barra < cifras, "las cifras no están al lado de la barra"
+
+    # Una cifra por veredicto, en el orden de la decisión y con su cuenta.
+    assert re.findall(
+        r'<span class="consejo-resumen-n">(\d+)</span>\s*'
+        r'<span class="consejo-resumen-q">([^<]+)</span>',
+        html[cifras:],
+    ) == [("1", "vender"), ("1", "comprar"), ("1", "mantener")]
+
+
+def test_el_consejo_no_lleva_script_dentro_de_su_seccion(cliente, monkeypatch):
+    """El resto de la app puede tener su JavaScript; el consejo no lo necesita.
+
+    Todo lo que hace la pantalla es un formulario que hace POST y enlaces. Un
+    `<script>` acá sería algo que corre sin que el usuario lo pida.
+    """
+    sembrar("NVDA", "accion", "NVDA")
+
+    html, _, _ = _corrida(cliente, monkeypatch, guion=debate(
+        "NVDA: mantener — el cierre no cambió de tendencia."
+    ))
+
+    inicio = html.index("<h1>El consejo de tu cartera</h1>")
+    seccion = html[inicio:html.index("</main>", inicio)]
+
+    assert seccion, "no se encontró la sección del consejo"
+    assert "<script" not in seccion.lower()
+    assert "javascript:" not in seccion.lower()
+    assert "onclick" not in seccion.lower()

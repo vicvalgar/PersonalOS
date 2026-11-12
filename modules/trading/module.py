@@ -28,6 +28,7 @@ sólo entra por el `command`.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Callable
 
 from core.module import ModuloBase
@@ -39,6 +40,35 @@ from . import service
 # menos, y las declaradas al final. Es el orden en que se lee una cartera.
 ORDEN_CLASES = ("accion", "fondo", "materia", "cripto", "indice",
                 "gestionado", "efectivo")
+
+# Los meses en castellano, para la fecha de la foto del consejo. No se usa
+# `strftime` con `%B`: depende del idioma del equipo y la pantalla está en
+# castellano en todos los equipos.
+MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+         "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+
+
+def _fecha_local(creado: object) -> str:
+    """La fecha de una corrida en hora del equipo y en palabras: «9 de noviembre».
+
+    **La conversión se hace acá y no en la plantilla.** El `creado` se guarda en
+    UTC con su zona y Jinja no sabe de zonas horarias: compararlo con la fecha
+    del equipo sin convertir diría «ayer» de una corrida de las 00:30. Es la
+    misma conversión que hace la app para el aviso de la corrida de hoy.
+
+    **Sin año.** La foto se lee como se lee una foto —«del 9 de noviembre»— y el
+    sello completo, con el año y la hora, sigue en la línea de metadatos de la
+    corrida. Un `creado` que no se puede leer no inventa una fecha: vuelve vacío
+    y la pantalla dice que no hay una fecha legible, en vez de poner una de
+    mentira.
+    """
+    try:
+        instante = datetime.fromisoformat(str(creado or "").replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    if instante.tzinfo is not None:
+        instante = instante.astimezone()
+    return f"{instante.day} de {MESES[instante.month - 1]}"
 
 
 def _composicion(posiciones: list) -> list:
@@ -237,6 +267,12 @@ class Analisis(ModuloBase):
         a cuáles no. Si esa regla viviera también en la plantilla, el día que
         cambie una de las dos diría otra cosa que la otra.
 
+        **`fecha_local` es la fecha de la foto, en palabras.** La corrida se
+        guarda con su `creado` en UTC, y la pantalla tiene que decir «Esta foto
+        es del 9 de noviembre» sin que la plantilla sepa de zonas horarias. Se
+        deriva acá, junto al `creado` que la produce, y no se guarda: es una
+        lectura del sello, no un dato nuevo de la corrida.
+
         **`en_cartera` es la cartera de hoy, en nombres.** La lista de «lo que
         tengo» (S2) sale de la corrida —es de donde sale el veredicto— y se
         recorta a lo que sigue en la cartera. Los nombres vienen de la **misma**
@@ -253,6 +289,7 @@ class Analisis(ModuloBase):
                     "id": None,
                     "error": "no se pudo leer la última corrida del consejo: "
                              f"{type(exc).__name__}: {exc}",
+                    "fecha_local": "",
                 },
                 "redes": _redes([]),
                 "composicion": [],
@@ -270,6 +307,10 @@ class Analisis(ModuloBase):
         except Exception:  # noqa: BLE001 - sin composición la pantalla sigue
             composicion = []
             en_cartera = None
+        # La fecha de la foto, en las palabras del usuario. Se agrega acá y no en
+        # la plantilla porque hay que convertir de UTC a la hora del equipo, y la
+        # plantilla no sabe de zonas horarias.
+        corrida["fecha_local"] = _fecha_local(corrida.get("creado"))
         return {
             "consejo": corrida,
             "redes": _redes(corrida.get("posiciones") or []),

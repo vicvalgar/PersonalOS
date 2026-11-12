@@ -2630,26 +2630,62 @@ main > .card + .card { margin-top: var(--space-6); }
    Las secciones se separan con espacio y una regla fina. El estado va en el
    punto, nunca en la letra: los semánticos no pasan AA como texto en tema claro,
    y el título de la sección dice la palabra, así que el color no es la única
-   señal. Ningún valor literal: todo son tokens del sistema. */
+   señal. Ningún valor literal: todo son tokens del sistema.
 
-/* La cabecera: el botón que corre el consejo, arriba y con su aviso de coste
-   antes de pulsarlo. El aviso de la corrida de hoy va al lado, con su hora, y no
-   cambia el botón: una corrida es siempre una corrida nueva. */
+   **El orden lo pidió el usuario**: «El Consejo sobre mi cartera está muy
+   pequeño... con el propio análisis que devuelva debería de ser más visual, y
+   no dejarlo abajo sobre lo que tengo». Por eso la pantalla abre con la foto,
+   el reparto y el botón, el título de cada veredicto sube al tamaño del título
+   de la página, y «Mis posiciones» baja a ser la evidencia. */
+
+/* La cabecera: la foto —de cuándo es la corrida— y el botón que la actualiza.
+   En escritorio van en la misma línea, la foto a la izquierda y el botón a la
+   derecha; por debajo de 700 px se apilan, porque dos columnas a 360 px dejan la
+   fecha partida en tres renglones. El aviso de coste sigue antes del botón: el
+   coste se sabe antes de pulsar. */
 .consejo-cabecera {
-  display: flex;
-  align-items: baseline;
+  display: grid;
   gap: var(--space-4);
-  flex-wrap: wrap;
   margin-top: var(--space-6);
   padding-bottom: var(--space-4);
   border-bottom: 1px solid var(--separator);
 }
+@media (min-width: 700px) {
+  .consejo-cabecera {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+}
 .consejo-cabecera .consejo-nota { margin: 0 0 var(--space-2); max-width: 46ch; }
+
+/* La foto: la fecha de la corrida en las palabras del usuario. Pesa más que una
+   nota porque es lo que distingue una corrida de esta mañana de una de la semana
+   pasada, que es lo que el usuario vino a saber. La de hoy es más silenciosa —no
+   hay nada que advertir— y la de otro día se lee como lo que es: una foto. */
+.consejo-foto {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  max-width: 46ch;
+}
 .consejo-hoy {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--text-secondary);
   max-width: 46ch;
+}
+
+/* Lo que cambió la cartera desde la foto, en mono y en terciario: es un dato al
+   lado de la fecha, no un segundo aviso. `overflow-wrap` porque la línea lleva
+   tres cifras y a 360 px tiene que poder partirse en vez de desbordar. */
+.consejo-foto-nota {
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
 }
 
 .consejo-meta {
@@ -2659,31 +2695,70 @@ main > .card + .card { margin-top: var(--space-6); }
   color: var(--text-tertiary);
 }
 
-.consejo-respuesta {
+/* El reparto de la respuesta: una barra con un tramo por veredicto y las cifras
+   al lado. La barra dice el peso de un vistazo y la cifra dice cuánto, así que
+   el color no informa solo. En escritorio comparten línea —la barra se queda con
+   el ancho que sobra— y a 360 px la barra toma la suya y las cifras bajan
+   debajo, sin partirse ni desbordar la página. El alto de 12 px es el doble del
+   punto del veredicto: a 8 px la barra se leía como una regla más. */
+.consejo-resumen {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-8);
-  margin-top: var(--space-8);
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  margin-top: var(--space-6);
   padding: var(--space-6) 0;
   border-top: 1px solid var(--separator);
   border-bottom: 1px solid var(--separator);
 }
-.consejo-respuesta-cifra { display: flex; align-items: baseline; gap: var(--space-2); }
-.consejo-respuesta-n {
+.consejo-barra-veredicto {
+  display: flex;
+  flex: 1 1 200px;
+  min-width: 0;
+  height: 12px;
+  gap: 2px;
+  border-radius: 2px;
+  overflow: hidden;
+}
+/* El tramo no declara color propio: lleva la clase del punto de su veredicto, y
+   la escala vive en un solo sitio. Un tramo no puede decir un color que el punto
+   no diga. El de lo no analizado es el separador, que no es un cuarto color. */
+.consejo-barra-veredicto-seg { height: 100%; }
+.consejo-barra-veredicto-seg-sin { background: var(--separator); }
+/* Las cifras pueden encogerse (`flex: 0 1 auto`) y no tienen mínimo de
+   contenido (`min-width: 0`): con `flex: 0 0 auto` la lista medía su ancho de
+   contenido —343 px— y a 360 px de ventana desbordaba la página en vez de
+   partirse en dos renglones. Medido en Chrome a 360: 345 de ancho de contenido
+   y cero desborde. */
+.consejo-resumen-cifras {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.consejo-resumen-cifra { display: flex; align-items: baseline; gap: var(--space-2); }
+.consejo-resumen-n {
   font-family: var(--font-mono);
-  font-size: var(--text-2xl);
+  font-size: var(--text-xl);
   font-weight: 600;
   letter-spacing: -0.04em;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
-.consejo-respuesta-q { font-size: var(--text-sm); color: var(--text-secondary); }
-.consejo-respuesta-sin .consejo-respuesta-n { color: var(--text-tertiary); font-weight: 400; }
-.consejo-respuesta-sin .consejo-respuesta-q { color: var(--text-tertiary); }
+.consejo-resumen-q { font-size: var(--text-sm); color: var(--text-secondary); }
+.consejo-resumen-cifra-sin .consejo-resumen-n { color: var(--text-tertiary); font-weight: 400; }
+.consejo-resumen-cifra-sin .consejo-resumen-q { color: var(--text-tertiary); }
 
 /* Lo que tienes, en una lista seguida: una fila por posición con su nombre, su
    ticker, su clase y su veredicto. Es la lectura que las secciones por veredicto
-   no dan —«qué tengo» de un tirón—, así que va antes que ellas. El veredicto se
-   escribe con --text-primary: los semánticos no pasan AA como texto en claro. */
+   no dan —«qué tengo» de un tirón— y es la evidencia de esas secciones, así que
+   va **después** de ellas: el consejo manda y lo que tienes lo respalda. El
+   veredicto se escribe con --text-primary: los semánticos no pasan AA como
+   texto en claro. */
 .consejo-lista-seccion { margin-top: var(--space-8); }
 .consejo-lista { margin: 0; padding: 0; list-style: none; }
 .consejo-lista-fila {
@@ -2722,17 +2797,23 @@ main > .card + .card { margin-top: var(--space-6); }
   padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--separator);
 }
+/* El título de la sección es la respuesta, y va al tamaño del título de la
+   página —--text-2xl, el mismo que el `h1`—: estaba en 22 px, que es el tamaño
+   de un subtítulo, y el usuario dijo que el consejo estaba muy pequeño. La
+   cuenta lo acompaña un escalón por debajo, en mono: dice cuántas son sin
+   competir con la palabra. */
 .consejo-seccion-titulo {
   margin: 0;
-  font-size: var(--text-lg);
-  font-weight: 600;
+  font-size: var(--text-2xl);
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 .consejo-seccion-cuenta {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  font-size: var(--text-lg);
   color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 .consejo-punto { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; align-self: center; }
@@ -2742,9 +2823,22 @@ main > .card + .card { margin-top: var(--space-6); }
 .consejo-punto-sin { box-shadow: inset 0 0 0 1px var(--text-tertiary); }
 
 /* La fila: el nombre manda, la clase es una etiqueta mono sin borde y el motivo
-   es el texto que se lee. */
-.consejo-posicion { padding: var(--space-4) 0; border-bottom: 1px solid var(--separator); }
+   es el texto que se lee. El punto del veredicto va en una columna propia a la
+   izquierda, y esa columna es lo que hace que los veredictos se recorran con el
+   ojo de arriba abajo: antes la palabra vivía sólo en la sección y la fila no
+   decía nada de un vistazo. El punto se alinea con la primera línea del nombre y
+   no con el centro de la fila: una fila con motivo y aviso es alta, y un punto en
+   el medio no señala nada. */
+.consejo-posicion {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--separator);
+}
 .consejo-posicion:last-child { border-bottom: 0; }
+.consejo-posicion > .consejo-punto { align-self: start; margin-top: var(--space-2); }
+.consejo-posicion-cuerpo { min-width: 0; }
 .consejo-posicion-cabecera { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
 .consejo-posicion-nombre { font-size: var(--text-base); font-weight: 600; letter-spacing: -0.01em; }
 .consejo-posicion-ticker {
@@ -2853,11 +2947,17 @@ main > .card + .card { margin-top: var(--space-6); }
 /* Estrecho: la fila de la posición se apila. El nombre manda y la clase baja
    debajo en su línea, en vez de empujarse contra el borde derecho. La clase sigue
    en la fila: es lo que dice qué es la posición. En la lista de lo que tienes, el
-   veredicto baja con la fila en vez de quedar solo contra el borde. */
+   veredicto baja con la fila en vez de quedar solo contra el borde.
+
+   La barra del reparto toma su línea entera y las cifras bajan debajo: a 360 px
+   la barra y tres cifras no caben en el mismo renglón, y una barra partida en
+   dos no se lee. La columna del punto del veredicto se queda: es de 9 px y es lo
+   que permite recorrer la lista con el ojo. */
 @media (max-width: 599px) {
   .consejo-posicion-cabecera { display: grid; gap: var(--space-1); }
   .consejo-posicion-clase { margin-left: 0; }
   .consejo-lista-veredicto { margin-left: 0; }
+  .consejo-barra-veredicto { flex: 1 1 100%; }
 }
 
 /* --- Papers: el feed, de uno en uno ------------------------------------------

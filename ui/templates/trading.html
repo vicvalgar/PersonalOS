@@ -75,78 +75,106 @@
   {#- T8: el consejo por posición. La pantalla lee la última corrida guardada
       (T7) y no corre nada al abrirse: mirar no cuesta dinero. Correr es un POST
       que redirige con 303, porque la corrida no es idempotente y dos POST son
-      dos corridas. -#}
+      dos corridas.
+
+      **El orden lo pidió el usuario.** «El Consejo sobre mi cartera está muy
+      pequeño y además me he metido y no está actualizado con el del día de hoy,
+      así que no me gusta como está planteado ahora mismo la sección de análisis.
+      Además con el propio análisis que devuelva debería de ser más visual, y no
+      dejarlo abajo sobre lo que tengo.» Así que la pantalla abre con el consejo
+      —la foto, el reparto y el botón— y «Mis posiciones» baja a ser la evidencia
+      de lo que el consejo miró. -#}
   <p class="volver"><a href="/modulo/trading">Los informes de un instrumento</a></p>
   <h1>El consejo de tu cartera</h1>
 
-  {#- S3 y S4: el botón que corre el consejo va en la cabecera, no al final del
-      documento, y el aviso de lo que cuesta va antes de pulsarlo. Si la última
-      corrida es de hoy, la cabecera lo dice con su hora y el botón se lee como
-      una corrida nueva: dos corridas iguales dieron veredictos distintos, así
-      que no es «la primera» otra vez. -#}
+  {#- La cabecera dice de cuándo es la foto y ofrece actualizarla. El botón no
+      tiene guardia, ni espera, ni tope: «pudiendo hacerlo varias veces en el día
+      solo si yo quiero (nadie más)». Nada lo pulsa por el usuario, y el aviso de
+      lo que cuesta va antes del botón, porque el coste se sabe antes de pulsar.
+      La corrida de hoy se anuncia como de hoy —con su hora— y una de otro día
+      dice qué día fue: es la diferencia entre una foto de esta mañana y la de la
+      semana pasada, que es justo lo que el usuario vino a saber. -#}
   <div class="consejo-cabecera">
+    <div class="consejo-foto-bloque">
+      {% if datos.corrida %}
+        {% if datos.hoy.es_de_hoy %}
+          <p class="consejo-hoy">La última corrida es de hoy, a las {{ datos.hoy.hora }}.</p>
+        {% elif datos.corrida.fecha_local %}
+          <p class="consejo-foto">Esta foto es del {{ datos.corrida.fecha_local }}.</p>
+        {% else %}
+          <p class="consejo-foto">Esta foto no tiene una fecha que se pueda leer.</p>
+        {% endif %}
+        {#- Si la cartera cambió desde la corrida se dice, con las cuentas y sin
+            concordancia: «1 de las 3 posiciones son» no concuerda, y armar la
+            concordancia en la plantilla es una cuenta que nadie prueba. Las dos
+            cifras salen de datos que ya están: la corrida guardó lo que analizó
+            y la cartera se lee en vivo. Si la cartera no se pudo leer, no hay
+            `composicion` y no se afirma nada. -#}
+        {% if datos.composicion %}
+          {% set analizadas = datos.corrida.posiciones|length %}
+          {% set siguen = datos.posiciones|length %}
+          {% set vivas = datos.composicion|sum(attribute='posiciones') %}
+          {% set entraron = vivas - siguen %}
+          {% if siguen < analizadas or entraron > 0 %}
+            <p class="consejo-foto-nota">Tu cartera cambió desde entonces — analizadas: {{ analizadas }} · siguen: {{ siguen }}{% if entraron > 0 %} · entraron después: {{ entraron }}{% endif %}</p>
+          {% endif %}
+        {% endif %}
+      {% endif %}
+    </div>
     <form method="post" action="/modulo/trading/consejo">
       <p class="consejo-nota">Antes de pulsar: una corrida cuesta dinero —cuesta unos 0,21 USD— y cambia el consejo: dos corridas iguales dieron veredictos distintos.</p>
-      <button class="btn primary" type="submit">{% if datos.corrida %}Volver a correr el consejo{% else %}Correr el consejo{% endif %}</button>
+      <button class="btn primary" type="submit">{% if datos.corrida %}Actualizar ahora{% else %}Correr el consejo{% endif %}</button>
     </form>
-    {% if datos.corrida and datos.hoy.es_de_hoy %}
-      <p class="consejo-hoy">La última corrida es de hoy, a las {{ datos.hoy.hora }}.</p>
-    {% endif %}
   </div>
 
   {% if datos.corrida %}
     {% set r = datos.corrida.resumen %}
+    {% set total = r.total or 1 %}
     <p class="consejo-meta">
       Corrida {{ datos.corrida.id }} · {{ datos.corrida.creado }}
       {%- if datos.corrida.proveedor %} · {{ datos.corrida.proveedor }}{% endif %}
       {%- if datos.corrida.modelo %} / {{ datos.corrida.modelo }}{% endif %}
     </p>
 
-    {#- La respuesta, arriba y en grande: es lo único que se viene a leer. Con
-        las cifras en etiquetas de 12 px, la página contesta pero no se entera
-        nadie. -#}
-    <div class="consejo-respuesta">
-      {% for b in datos.bloques %}
-        <div class="consejo-respuesta-cifra">
-          <span class="consejo-respuesta-n">{{ b.cuantas }}</span>
-          <span class="consejo-respuesta-q">{{ b.palabra }}</span>
-        </div>
-      {% endfor %}
-      {% if r.sin_analizar %}
-        <div class="consejo-respuesta-cifra consejo-respuesta-sin">
-          <span class="consejo-respuesta-n">{{ r.sin_analizar }}</span>
-          <span class="consejo-respuesta-q">sin analizar</span>
-        </div>
-      {% endif %}
+    {#- El reparto, en una barra: un tramo por veredicto, ancho en proporción a
+        su cuenta, y las cifras escritas al lado. El color de cada tramo es el
+        del punto de su veredicto —la escala vive en un solo sitio y un tramo no
+        puede decir un color que el punto no diga— y la cifra sigue escrita, así
+        que el color no informa solo. Es lo que el usuario pidió: «debería de ser
+        más visual». -#}
+    <div class="consejo-resumen">
+      <div class="consejo-barra-veredicto" role="img"
+           aria-label="{% for b in datos.bloques %}{{ b.cuantas }} {{ b.palabra }}{% if not loop.last %} · {% endif %}{% endfor %}{% if r.sin_analizar %}{% if datos.bloques %} · {% endif %}{{ r.sin_analizar }} sin analizar{% endif %}">
+        {% for b in datos.bloques %}
+          <span class="consejo-barra-veredicto-seg consejo-punto-{{ b.palabra }}" style="width: {{ (100 * b.cuantas / total)|round(2) }}%"></span>
+        {% endfor %}
+        {% if r.sin_analizar %}
+          <span class="consejo-barra-veredicto-seg consejo-barra-veredicto-seg-sin" style="width: {{ (100 * r.sin_analizar / total)|round(2) }}%"></span>
+        {% endif %}
+      </div>
+      <ul class="consejo-resumen-cifras">
+        {% for b in datos.bloques %}
+          <li class="consejo-resumen-cifra">
+            <span class="consejo-resumen-n">{{ b.cuantas }}</span>
+            <span class="consejo-resumen-q">{{ b.palabra }}</span>
+          </li>
+        {% endfor %}
+        {% if r.sin_analizar %}
+          <li class="consejo-resumen-cifra consejo-resumen-cifra-sin">
+            <span class="consejo-resumen-n">{{ r.sin_analizar }}</span>
+            <span class="consejo-resumen-q">sin analizar</span>
+          </li>
+        {% endif %}
+      </ul>
     </div>
-
-    {#- S2: lo que tienes, en una lista propia y seguida —instrumento, ticker,
-        clase y veredicto— antes de las secciones por veredicto. Las secciones
-        contestan «qué hacer»; esta lista contesta «qué tengo», que no se leía en
-        ningún sitio. Sale de la corrida y de la cartera de hoy: una posición que
-        ya no está en la cartera no entra, y a una que entró después no se le
-        inventa un veredicto. -#}
-    {% if datos.posiciones %}
-      <section class="consejo-lista-seccion">
-        <p class="consejo-tengo-titulo">Mis posiciones</p>
-        <ul class="consejo-lista">
-          {% for p in datos.posiciones %}
-            <li class="consejo-lista-fila">
-              <span class="consejo-lista-nombre">{{ p.instrumento }}</span>
-              {% if p.ticker %}<span class="consejo-lista-ticker">{{ p.ticker }}</span>{% endif %}
-              <span class="consejo-lista-clase">{{ p.clase or 'sin clase' }}</span>
-              {#- Sin veredicto no se rellena con una de las tres palabras: se
-                  dice, y el motivo está en su sección. -#}
-              <span class="consejo-lista-veredicto">{{ p.veredicto or 'sin veredicto' }}</span>
-            </li>
-          {% endfor %}
-        </ul>
-      </section>
-    {% endif %}
 
     {#- El veredicto es la sección, y la sección la separa el espacio y una regla
         fina, no una tarjeta: cuatro cajas idénticas compitiendo no dejan que
-        nada mande. -#}
+        nada mande. El título dice la palabra en el tamaño del título de la
+        página: es la respuesta, y estaba en 22 px, que es el tamaño de un
+        subtítulo. Cada fila lleva delante el punto de su veredicto —la misma
+        escala, en una columna que se recorre con el ojo— y el punto es
+        decorativo: la sección ya dice la palabra. -#}
     {% for b in datos.bloques %}
       <section class="consejo-seccion">
         <div class="consejo-seccion-cabecera">
@@ -156,24 +184,27 @@
         </div>
         {% for p in b.filas %}
           <article class="consejo-posicion">
-            <div class="consejo-posicion-cabecera">
-              <span class="consejo-posicion-nombre">{{ p.instrumento }}</span>
-              {% if p.ticker %}<span class="consejo-posicion-ticker">{{ p.ticker }}</span>{% endif %}
-              {#- La clase es una etiqueta mono discreta, sin borde: una píldora
-                  por fila convierte la página en un formulario. -#}
-              <span class="consejo-posicion-clase">{{ p.clase or 'sin clase' }}</span>
+            <span class="consejo-punto consejo-punto-{{ b.palabra }}" aria-hidden="true"></span>
+            <div class="consejo-posicion-cuerpo">
+              <div class="consejo-posicion-cabecera">
+                <span class="consejo-posicion-nombre">{{ p.instrumento }}</span>
+                {% if p.ticker %}<span class="consejo-posicion-ticker">{{ p.ticker }}</span>{% endif %}
+                {#- La clase es una etiqueta mono discreta, sin borde: una píldora
+                    por fila convierte la página en un formulario. -#}
+                <span class="consejo-posicion-clase">{{ p.clase or 'sin clase' }}</span>
+              </div>
+              <p class="consejo-posicion-motivo">
+                {%- if p.motivo %}{{ p.motivo }}{% else %}sin motivo escrito{% endif %}
+              </p>
+              {{ bloque_contradiccion(p.contradiccion) }}
+              {% if not p.respaldado %}
+                <span class="consejo-posicion-aviso">
+                  {%- if p.auditado %}Sin respaldo: la auditoría no encontró sus cifras en los informes.
+                  {%- else %}Sin auditar.{% endif -%}
+                </span>
+              {% endif %}
+              {% if p.error %}<p class="consejo-nota">{{ p.error }}</p>{% endif %}
             </div>
-            <p class="consejo-posicion-motivo">
-              {%- if p.motivo %}{{ p.motivo }}{% else %}sin motivo escrito{% endif %}
-            </p>
-            {{ bloque_contradiccion(p.contradiccion) }}
-            {% if not p.respaldado %}
-              <span class="consejo-posicion-aviso">
-                {%- if p.auditado %}Sin respaldo: la auditoría no encontró sus cifras en los informes.
-                {%- else %}Sin auditar.{% endif -%}
-              </span>
-            {% endif %}
-            {% if p.error %}<p class="consejo-nota">{{ p.error }}</p>{% endif %}
           </article>
         {% endfor %}
       </section>
@@ -198,6 +229,35 @@
             <p class="consejo-grupo-cuales">{{ g.cuales|join(' · ') }}</p>
           </div>
         {% endfor %}
+      </section>
+    {% endif %}
+
+    {#- S2: lo que tienes, en una lista propia y seguida —instrumento, ticker,
+        clase y veredicto— **después** de las secciones por veredicto. Las
+        secciones contestan «qué hacer» y son la razón de la pantalla; esta lista
+        contesta «qué tengo» y es la evidencia. Iba antes, y el usuario dijo que
+        el consejo no puede quedar debajo de lo suyo. Sale de la corrida y de la
+        cartera de hoy: una posición que ya no está en la cartera no entra, y a
+        una que entró después no se le inventa un veredicto. -#}
+    {% if datos.posiciones %}
+      <section class="consejo-lista-seccion">
+        <p class="consejo-tengo-titulo">Mis posiciones</p>
+        <ul class="consejo-lista">
+          {% for p in datos.posiciones %}
+            <li class="consejo-lista-fila">
+              {#- El mismo punto del veredicto, para que la lista se recorra con
+                  el ojo igual que las secciones. Sin veredicto, el punto del
+                  «sin», que es un contorno y no un color de la escala. -#}
+              <span class="consejo-punto {% if p.veredicto %}consejo-punto-{{ p.veredicto }}{% else %}consejo-punto-sin{% endif %}" aria-hidden="true"></span>
+              <span class="consejo-lista-nombre">{{ p.instrumento }}</span>
+              {% if p.ticker %}<span class="consejo-lista-ticker">{{ p.ticker }}</span>{% endif %}
+              <span class="consejo-lista-clase">{{ p.clase or 'sin clase' }}</span>
+              {#- Sin veredicto no se rellena con una de las tres palabras: se
+                  dice, y el motivo está en su sección. -#}
+              <span class="consejo-lista-veredicto">{{ p.veredicto or 'sin veredicto' }}</span>
+            </li>
+          {% endfor %}
+        </ul>
       </section>
     {% endif %}
 
