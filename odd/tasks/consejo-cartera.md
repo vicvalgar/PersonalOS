@@ -177,3 +177,12 @@ Ninguno implementado todavía: se elige uno y después se cablea.
 **Hueco de datos que apareció al dibujar las series**: `SI=F` y `PL=F` no tienen **ni una fila** en `markets_precio_historial` — las dos materias primas reciben veredicto sin serie que lo sostenga, el mismo hueco que tenían los fondos antes de T1. En el tablero se ve como «sin serie», que es un estado real.
 
 **Pendiente antes de implementar**: los dos tokens del veredicto no están en `ui/static/tokens.css`, y `design/system.md` sigue marcado como desactualizado respecto a ese fichero.
+
+**La pantalla cambió de sitio (A13, `84fe00e`).** `GET /modulo/trading/consejo` ya
+no es la pantalla del consejo: responde **302** a `/modulo/trading`, que ahora abre
+con el consejo entero —foto, reparto, veredictos, sin analizar y lectura de redes—
+y el formulario de un instrumento debajo. El POST conserva su 303. El modo nuevo se
+llama `analisis` en la plantilla y lo arma `_datos_analisis()` en `app.py`,
+superponiendo los datos del consejo sobre los del informe sin cambiar la forma de
+ninguno de los dos. El consejo y el formulario se extrajeron a dos macros, así que
+los tres modos comparten marcado.

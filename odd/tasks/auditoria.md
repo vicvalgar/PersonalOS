@@ -78,8 +78,9 @@ abajo con los gráficos interactivos.
 
 ## Análisis
 
-**A13 — Analizar la cartera del tirón, y que sea lo principal.** Hoy es un enlace
-a `/modulo/trading/consejo`; tiene que ser algo vivo dentro de Análisis.
+**A13 — Analizar la cartera del tirón, y que sea lo principal.** *(hecho:
+`84fe00e` — `/modulo/trading` abre con el consejo entero y el formulario debajo;
+la URL vieja responde 302)*
 > «En análisis falta el poder analizar mi cartera facilmente del tiron, y debería
 > de ser opcion principal, no un enlace como está ahora en
 > http://127.0.0.1:8000/modulo/trading/consejo. Debe de ser algo vivo en análisis,
@@ -87,13 +88,40 @@ a `/modulo/trading/consejo`; tiene que ser algo vivo dentro de Análisis.
 
 ## AvaricIA (finance)
 
-**A14 — Faltan gráficos.**
+**A14 — Faltan gráficos.** *(hecho: `2fe7ac6` — gasto por categoría, tendencia del
+gasto y quién puso el dinero en lo compartido)*
 
 **A15 — Refrescar Telegram desde la pantalla.** Por si entró algo, aunque después
 lo reclasifique él. Quizá también para Notas.
 > «En avaricia me falta gráficos y también opcion de refrescar telegram por si ha
 > entrado algo, aunque despues lo reclasifique yo en VictorIA, pero que lo
 > capture, quizas para notas también sería conveniente.»
+
+**No se puede hacer todavía, y no es pereza.** `core/telegram.py` no guarda lo
+que llega: hace long-poll de `getUpdates`, despacha, responde y avanza el
+`offset`. No hay bandeja, ni fichero, ni offset durable. El único rastro de un
+mensaje es su efecto —una nota en el vault, o una fila de `finance_transaccion`
+con `clave = "tg:<update_id>"`—. Así que **no existe ningún «pendiente» que un
+refresco pueda leer**, y la única forma de preguntarle a Telegram qué llegó es un
+poller de red. Un botón que siempre contestara «no hay nada» sería inventar.
+
+Lo que falta para hacerlo de verdad, en este orden:
+
+1. Una **bandeja persistida**: el bucle escribe cada update —`update_id`,
+   `chat_id`, `user_id`, `texto`, `recibido_at`— antes de despacharlo.
+2. Un **offset durable**, para que un reinicio no pierda ni duplique.
+3. Una **marca de capturado** por update. Finance ya tiene `clave`; Notas no.
+   Eso es lo que haría idempotente el refresco.
+4. Decidir qué pasa con un `/gasto` que falla —categoría desconocida, cuenta
+   inexistente, cuenta ambigua—: hoy se responde con un error y **no se guarda en
+   ninguna parte**.
+5. Que la pantalla diga **si el bot está escuchando**, porque sólo corre con
+   `VICTORIA_TELEGRAM_BOT=1` y su token.
+
+Mientras tanto, lo que el usuario pedía ya pasa: cada mensaje se captura al
+llegar, sin reclasificar nada —texto suelto a nota, URL a enlace, `/gasto` y
+`/debe` a AvaricIA—, y ya es idempotente. Lo que no hay es un botón para
+*recuperar* lo que se perdió con el bot apagado, porque no se guarda.
 
 ## Lector
 
@@ -115,6 +143,25 @@ entrar desde fuera de `127.0.0.1`, con Tailscale o similar.
 > «También te había preguntado si lo vamos a alojar en un servidor usando
 > tailskale o algo para que no esté en 127.0.0.1 y poder acceder desde mi portatil
 > a la web pero que se carga en este pc.»
+
+## Entrega
+
+Rama `feat/auditoria-interfaz`. Se entrega en **rebanadas encadenadas**, como
+`feat/papers`: una rama `slice/NN-…` por unidad, PR con base en la anterior,
+merge en orden con `--merge` y retarget a `main` en cada paso. Nunca `--squash`:
+rompe la ascendencia y el PR siguiente arrastra todo el anterior.
+
+| Rebanada | Puntos | Commit |
+| --- | --- | --- |
+| `portada-cielo` | A1, A2, A3, A4 | `6c1b4f1` |
+| `cartera-nombres` | A9, A12 | `c9d3638` |
+| `notas-origen` | A6, A7 | `f0d2311` |
+| `avaricia-graficos` | A14 | `2fe7ac6` |
+| `analisis-principal` | A13 | `84fe00e` |
+| `publicar` | A18 | pendiente |
+
+Los dos commits de documentación y medición —`a660d06` (la auditoría y el tutor)
+y `1cc3a36` (la puerta del MoE)— no son rebanadas: viajan con la primera.
 
 ## Decisiones cerradas
 
