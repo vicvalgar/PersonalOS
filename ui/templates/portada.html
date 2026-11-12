@@ -157,7 +157,9 @@
             <li>
               <span class="nombre">
                 {{ f.instrumento }}
-                <small>{% if f.ticker %}{{ f.ticker }} · {% endif %}{{ f.clase }}</small>
+                {#- El nombre de la clase lo pone el módulo: la portada pinta lo
+                    mismo que la cartera sin traducir por su cuenta. -#}
+                <small>{% if f.ticker %}{{ f.ticker }} · {% endif %}{{ f.clase_nombre }}</small>
               </span>
               {#- La barra es decorativa: el peso real va en texto al lado. -#}
               <span class="composicion-carril" aria-hidden="true"><span style="width: {{ f.ancho }}%"></span></span>
@@ -186,7 +188,10 @@
     </section>
 
     <section class="card widget tinte-notas" id="portada-notas" data-tono="captura" aria-labelledby="w-notas">
-      <h2 id="w-notas"><a href="/modulo/captura">{{ icono("captura") }}<span>Notas sin organizar</span></a></h2>
+      {#- El enlace lleva su propia clase porque es el único título del bloque
+          que es una frase entera: se le da aire en tokens.css sin tocar el
+          resto de los títulos, que son una palabra. -#}
+      <h2 id="w-notas"><a class="enlace-notas" href="/modulo/captura">{{ icono("captura") }}<span>Notas sin organizar</span></a></h2>
       {% if datos.notas.total %}
         <p class="cuenta-notas">
           <span class="num">{{ datos.notas.total }}</span>

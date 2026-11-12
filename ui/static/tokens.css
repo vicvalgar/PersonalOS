@@ -458,9 +458,9 @@ aside {
 }
 
 nav a {
-  /* Fila de dos piezas: el icono del módulo y su palabra. El `gap` las separa
-     y el `padding` es el mismo por los cuatro lados, así que Portada y Opciones
-     —que no llevan icono— arrancan en la misma vertical que los módulos. */
+  /* Fila de dos piezas: el icono y su palabra. El `gap` las separa y el
+     `padding` es el mismo por los cuatro lados, así que las diez entradas
+     arrancan en la misma vertical. */
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -486,8 +486,9 @@ nav a:hover { color: var(--text-primary); }
 /* Cada módulo lleva en el menú el icono de su color: el mismo que tiñe el fondo
    cuando estás dentro. El dibujo es decoración redundante —la palabra ya dice
    qué módulo es— así que no necesita AA de texto; aun así los siete tonos se
-   ven sobre los dos fondos de la barra. Portada y Opciones no lo llevan porque
-   no son módulos. */
+   ven sobre los dos fondos de la barra. Portada y Opciones llevan icono pero no
+   tono: no están en el mapa de colores, así que se quedan con `currentColor` y
+   el dibujo toma el color de la letra del menú, como la palabra. */
 nav a[data-tono] .icono { color: var(--tono); }
 
 /* El activo se marca con una barra y un lavado del propio texto, no con un
@@ -563,6 +564,15 @@ h1 {
     -webkit-backdrop-filter: blur(20px);
     backdrop-filter: blur(20px);
     border-bottom: 1px solid var(--separator);
+  }
+
+  /* En la portada la banda toma el color del alto de su propio cielo. Con
+     `--bg-base` al 85 % la banda era un rectángulo opaco: en el tema oscuro
+     `--bg-base` es negro, así que el cielo quedaba tapado y el título se
+     apoyaba en un cuadro negro. El resto de las pantallas no lleva
+     `data-cielo` y conserva la banda de siempre. */
+  body[data-cielo] .cabecera {
+    background: color-mix(in srgb, var(--cielo-alto) 85%, transparent);
   }
 }
 
@@ -1577,11 +1587,17 @@ body[data-noche]          { --cielo-fondo: var(--cielo-lluvia); }
    `--bg-base`. Sobre negro el cielo **restaba** luz: la portada se veía más
    oscura que sus propias tarjetas y el título quedaba sobre una banda negra.
    Sobre `--bg-raised` el cielo suma y se lee como un resplandor arriba. Es el
-   mismo error que ya se pagó con los tintes de módulo. */
+   mismo error que ya se pagó con los tintes de módulo.
+
+   El alto del cielo es un token porque lo usan dos cosas: el degradado y la
+   banda del título, que es `sticky` y en el tema oscuro tapaba el cielo con un
+   rectángulo negro. Si se mezclara por separado en cada sitio, la banda y el
+   fondo podrían dejar de coincidir al cambiar el velo. */
 body[data-cielo] {
+  --cielo-alto: color-mix(in srgb, var(--cielo-fondo) var(--velo-cielo), var(--cielo-base));
   background: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--cielo-fondo) var(--velo-cielo), var(--cielo-base)) 0%,
+    var(--cielo-alto) 0%,
     var(--bg-base) 45%
   );
 }
@@ -1674,10 +1690,14 @@ main > .card + .card { margin-top: var(--space-6); }
   vertical-align: super;
 }
 .cond { margin: var(--space-2) 0 0; font-size: var(--text-md); font-weight: 500; }
+/* El máximo y el mínimo son el dato que acompaña a la cifra grande, y estaban
+   en --text-sm: por debajo del tamaño con el que se lee la app. Suben a
+   --text-base, que es el del texto de la página, sin llegar a --text-md, que es
+   el de la condición y les daría el mismo peso que al dato principal. */
 .clima-meta {
   margin: var(--space-1) 0 0;
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -1810,6 +1830,18 @@ main > .card + .card { margin-top: var(--space-6); }
 }
 .recientes li + li { border-top: 1px solid var(--separator); }
 .recientes .titulo { font-weight: 500; }
+
+/* El enlace del bloque de Notas se veía apretado: el icono y la palabra iban a
+   8 px —el `gap` de los títulos de una palabra— y el enlace no tenía aire
+   propio, así que la puerta al módulo se leía como un renglón más pegado a la
+   cuenta de abajo. Se le da el `gap` del menú y un poco de aire arriba y abajo,
+   con los tokens de espacio y sin tocar los demás títulos. El selector lleva
+   `.widget > h2 a` delante porque es el que fija el `gap` de los cinco títulos:
+   solo, `.enlace-notas` perdería por especificidad y no se aplicaría. */
+.widget > h2 a.enlace-notas {
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
 
 /* ---------- Lo que espera una decisión ---------- */
 .pendientes { list-style: none; margin: 0; padding: 0; }
