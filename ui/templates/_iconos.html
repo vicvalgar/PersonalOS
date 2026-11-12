@@ -1,0 +1,47 @@
+{#- Los iconos de los módulos, en SVG en línea y nada más.
+
+    En línea y no en una fuente de iconos ni en un CDN: la app es cero-JS y sin
+    dependencias nuevas, y el SVG hereda el color de la letra con
+    `stroke="currentColor"`, así que el icono de un módulo se pinta con `--tono`
+    desde el CSS sin que la plantilla sepa de colores. Una fuente de iconos
+    habría añadido una descarga, un `@font-face` y un mapa de caracteres que se
+    desincroniza en cuanto alguien escribe el nombre mal.
+
+    El dibujo es decorativo: la palabra de al lado ya nombra el módulo, así que
+    el SVG va con `aria-hidden` y `focusable="false"`. Si se anunciara, el menú
+    diría «cartera cartera». -#}
+
+{#- Los trazos de cada icono, en una rejilla de 24 y a trazo fino: en pantalla
+    miden 16 px, así que cada forma lleva dos o tres trazos como mucho o se
+    convierte en una mancha. El `|safe` es seguro porque estas cadenas son
+    nuestras: aquí no entra nada del usuario. -#}
+{% set TRAZOS = {
+  "cartera": '<rect x="2.5" y="8" width="19" height="12" rx="2.5"/>'
+             '<path d="M8.5 8V6a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2"/>'
+             '<path d="M2.5 13h19"/>',
+  "trading": '<path d="M4 4v15.5h16"/>'
+             '<path d="M7.5 15.5l3.5-4 3 2.5 4.5-6"/>',
+  "clima": '<circle cx="12" cy="12" r="4.5"/>'
+           '<path d="M19.5 12h3M1.5 12h3M12 1.5v3M12 19.5v3'
+           'M17.3 6.7 19.4 4.6M6.7 6.7 4.6 4.6M17.3 17.3 19.4 19.4M6.7 17.3 4.6 19.4"/>',
+  "finance": '<path d="M5.5 3.5h13v16.5l-2.17-1.6-2.16 1.6-2.17-1.6-2.17 1.6-2.16-1.6-2.17 1.6z"/>'
+             '<path d="M8.5 9h7M8.5 12.5h5"/>',
+  "lector": '<path d="M12 6.5v13.4"/>'
+            '<path d="M12 6.5C10.2 5.1 7.6 4.4 4.5 4.7v13c3.1-.3 5.7.4 7.5 1.8"/>'
+            '<path d="M12 6.5c1.8-1.4 4.4-2.1 7.5-1.8v13c-3.1-.3-5.7.4-7.5 1.8"/>',
+  "captura": '<path d="M4.5 19.5l1.2-4.4L15.7 5a2.1 2.1 0 0 1 3 3l-10.1 10-4.1 1.5z"/>'
+             '<path d="M5.7 15.1l3.2 3.2"/>',
+  "designer": '<rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/>'
+              '<rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/>'
+              '<rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/>'
+              '<rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/>',
+} %}
+
+{#- Un nombre que no está en el mapa no pinta nada: la plantilla no puede caerse
+    por un icono que falta, y el hueco lo delata el test. -#}
+{% macro icono(nombre) -%}
+{%- set trazos = TRAZOS.get(nombre) -%}
+{%- if trazos -%}
+<svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">{{ trazos|safe }}</svg>
+{%- endif -%}
+{%- endmacro %}

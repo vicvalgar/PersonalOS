@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_iconos.html" import icono %}
 {% block titulo %}Portada · VictorIA{% endblock %}
 
 {% block contenido %}
@@ -73,8 +74,11 @@
       <p class="ahora-hora">{{ datos.ahora.hora }}</p>
     </section>
 
-    <section class="card widget tinte-acento" id="portada-clima" aria-labelledby="w-clima">
-      <h2 id="w-clima"><a href="/modulo/clima">El tiempo</a></h2>
+    {#- `data-tono` en el bloque, no en el título: el mapa de colores ya existe
+        para el menú y el velo, y así el icono de la tarjeta toma el mismo tono
+        que el de la barra sin declarar un color nuevo. -#}
+    <section class="card widget tinte-acento" id="portada-clima" data-tono="clima" aria-labelledby="w-clima">
+      <h2 id="w-clima"><a href="/modulo/clima">{{ icono("clima") }}<span>El tiempo</span></a></h2>
       {% set hoy = datos.clima.hoy %}
       {% if hoy %}
         <div class="clima-cabeza">
@@ -100,8 +104,8 @@
     </section>
 
     {% if datos.clima.proximos %}
-      <section class="card widget tinte-dias" id="portada-dias" aria-labelledby="w-dias">
-        <h2 id="w-dias"><a href="/modulo/clima">Los próximos días</a></h2>
+      <section class="card widget tinte-dias" id="portada-dias" data-tono="clima" aria-labelledby="w-dias">
+        <h2 id="w-dias"><a href="/modulo/clima">{{ icono("clima") }}<span>Los próximos días</span></a></h2>
         <ul class="dias">
           {% for d in datos.clima.proximos %}
             <li>
@@ -123,8 +127,8 @@
   {#- Columna ancha: la cartera, las notas y lo que espera una decisión. -#}
   <div class="portada-columna">
 
-    <section class="card widget tinte-cartera" id="portada-cartera" aria-labelledby="w-cartera">
-      <h2 id="w-cartera"><a href="/modulo/cartera">Cartera</a></h2>
+    <section class="card widget tinte-cartera" id="portada-cartera" data-tono="cartera" aria-labelledby="w-cartera">
+      <h2 id="w-cartera"><a href="/modulo/cartera">{{ icono("cartera") }}<span>Cartera</span></a></h2>
       {% if datos.cartera.filas %}
         <div class="cartera-cabeza">
           <div>
@@ -181,8 +185,8 @@
       {% endif %}
     </section>
 
-    <section class="card widget tinte-notas" id="portada-notas" aria-labelledby="w-notas">
-      <h2 id="w-notas"><a href="/modulo/captura">Notas sin organizar</a></h2>
+    <section class="card widget tinte-notas" id="portada-notas" data-tono="captura" aria-labelledby="w-notas">
+      <h2 id="w-notas"><a href="/modulo/captura">{{ icono("captura") }}<span>Notas sin organizar</span></a></h2>
       {% if datos.notas.total %}
         <p class="cuenta-notas">
           <span class="num">{{ datos.notas.total }}</span>
@@ -203,8 +207,8 @@
       {% endif %}
     </section>
 
-    <section class="card widget tinte-aviso" id="portada-pendientes" aria-labelledby="w-finance">
-      <h2 id="w-finance"><a href="/modulo/finance">Pendiente de decidir</a></h2>
+    <section class="card widget tinte-aviso" id="portada-pendientes" data-tono="finance" aria-labelledby="w-finance">
+      <h2 id="w-finance"><a href="/modulo/finance">{{ icono("finance") }}<span>Pendiente de decidir</span></a></h2>
       {% if datos.pendientes.deudas or datos.pendientes.borradores %}
         <ul class="pendientes">
           {% if datos.pendientes.deudas %}

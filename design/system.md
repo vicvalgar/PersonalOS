@@ -106,17 +106,20 @@ Las capas se distinguen por nivel, no por borde.
 
 ### Tintes
 
-Un tono por bloque, no dos en toda la pantalla. La regla anterior —«se tiñe
-como mucho dos bloques por pantalla»— se escribió cuando el problema era el
-exceso; el problema medido ahora es el contrario: sin tinte, cuatro de las seis
-tarjetas de la portada y las cinco de la cartera eran el mismo `#1C1C1E`, y una
-pantalla donde todas las cajas valen lo mismo no tiene jerarquía.
+El color de un módulo va en la **página**, no en sus tarjetas. Dentro de un
+módulo todas las cajas son `--bg-raised` —una sola superficie— y lo que
+distingue el módulo es un velo bajo sobre `--bg-base` (`body.pantalla-*`).
+Siete tarjetas con siete tonos se leen como un carnaval, y un color que lo lleva
+todo deja de significar algo.
+
+La **portada es la excepción y va al revés**: es una pantalla de resumen donde
+cada bloque es un módulo distinto, así que ahí el tono sí distingue y vive en
+`.widget.tinte-*`. Sin él, cuatro de las seis tarjetas eran el mismo `#1C1C1E` y
+una pantalla donde todas las cajas valen lo mismo no tiene jerarquía.
 
 No son colores nuevos: cada uno es un `color-mix` de un token con el fondo, así
 que el tema oscuro los resuelve solo.
 
-| Token | Definición | Resultado claro | Resultado oscuro | Uso |
-| --- | --- | --- | --- | --- |
 | Token | Definición | Resultado claro | Resultado oscuro | Uso |
 | --- | --- | --- | --- | --- |
 | `--tinte-acento` | `color-mix(in srgb, var(--accent) 10%, var(--bg-base))` | `#E6F2FF` | `#192C40` | Bloque que debe tener presencia |
@@ -140,6 +143,79 @@ El tinte no sustituye al estado: el color de estado sigue yendo en el borde, en
 el punto o en la marca. Y el tinte es bajo a propósito: distingue bloques, no
 compite con el contenido. Si un bloque necesita destacar de verdad, eso lo hace
 el tamaño y el peso, no el fondo.
+
+### El velo de un módulo
+
+| Pantalla | Color del velo | Claro (6 %) | Oscuro (12 %) |
+| --- | --- | --- | --- |
+| Cartera | `--color-success` | `#F3FCF5` | `#06180B` |
+| Clima | `--cielo-sol` | `#FEF9F1` | `#1D1708` |
+| Análisis, Gastos, Lector, Bandeja, Designer, Opciones | `--accent` | sigue al preset | sigue al preset |
+| Portada | ninguno | `--bg-base` | `--bg-base` |
+
+`--velo-modulo` está declarado en `:root` (6 %) y **en los dos bloques oscuros**
+(12 %). En oscuro el velo mezcla sobre negro: al 6 % no se vería. Es el mismo
+error que ya se pagó con los tintes —con «tema: sistema» el `<html>` no lleva
+`data-theme`— y por eso hay un test que exige que los dos bloques oscuros
+declaren el mismo porcentaje.
+
+El velo es bajo porque el texto que no va dentro de una tarjeta —`h1`, `h2`, un
+`.meta` suelto— se apoya en él. `tests/test_tokens_contraste.py` mide el peor
+caso ya resuelto: los tres colores de módulo y **los ocho acentos elegibles**,
+en los dos temas, con `--text-primary` y `--text-secondary` encima. `--text-tertiary`
+no se mide ahí porque vive dentro de las tarjetas, sobre `--bg-raised`.
+
+### El cielo de la portada
+
+La portada es la única pantalla sin módulo, así que su fondo puede decir algo:
+el estado del cielo y si es de noche. Es **decoración**, no información —la
+descripción, la probabilidad y las temperaturas las da el bloque del clima— y
+por eso es un degradado bajo que muere al 58 % de la página: las tarjetas son
+opacas, así que lo que se ve es el aire entre ellas, no el contenido.
+
+| `data-cielo` | Tono | Claro (14 %) | Oscuro (30 %) |
+| --- | --- | --- | --- |
+| `sol` | `--cielo-sol` | `#FCF2DF` | `#4A3A14` |
+| `nubes` | `--text-secondary` | gris | gris |
+| `lluvia` | `--cielo-lluvia` | `#E2EDF7` | `#1C3246` |
+| `nieve` | `--cielo-nieve` | `#EDF3F7` | `#323C44` |
+| `data-noche` | `--cielo-lluvia` | `#E2EDF7` | `#1C3246` |
+
+La noche **manda por orden**: `body[data-noche]` va después de los cuatro
+estados y tiene la misma especificidad, así que un cielo de sol a las once de la
+noche se pinta azul. Se calcula con el amanecer y el atardecer que ya trae el
+día (comparación de texto, mismo formato) y, si faltan, por la hora: antes de
+las 7 o después de las 21.
+
+**Sin previsión no hay `data-cielo`** y la portada se queda en `--bg-base`. No
+se inventa un cielo despejado cuando no hay dato: eso sería afirmar algo que no
+se sabe, el mismo error que pintar un 0 donde falta un número.
+
+### Iconos
+
+Un icono por módulo, en línea, en `ui/templates/_iconos.html` (macro
+`icono(nombre)`). SVG a mano de 16 px, `stroke: currentColor`, sin fuente de
+iconos, sin CDN y sin JavaScript: es una app local-first y un icono no justifica
+añadir una dependencia.
+
+El color sale de `--tono`, el mismo token que tiñe el velo del módulo, así que
+un módulo tiene **un** color y no dos. En el menú y en los títulos de la portada
+el icono es `var(--tono)`.
+
+Los iconos son **decorativos** (`aria-hidden="true"`, `focusable="false"`): el
+texto de al lado ya nombra el módulo, y un lector de pantalla no tiene que oír
+«gráfico de líneas, Cartera». Portada y Opciones no llevan icono porque no son
+módulos.
+
+| Módulo | Icono |
+| --- | --- |
+| Cartera | maletín |
+| Análisis | gráfico de líneas |
+| Clima | sol |
+| Finance | recibo |
+| Lector | libro abierto |
+| Notas | lápiz |
+| Proyectos | rejilla de cuatro |
 
 ### Texto
 
