@@ -68,6 +68,41 @@ def test_un_enlace_por_telegram_se_guarda_con_su_url(vault):
     assert "https://example.com/articulo" in lista
 
 
+# --- El origen de cada canal (A6) -------------------------------------------
+
+def test_una_nota_por_el_bot_se_marca_como_telegram(vault):
+    """La nota dice de dónde vino en su frontmatter, que es donde ya lo decía."""
+    registro = bot.registro_de([Captura((_vault(vault),))])
+
+    registro.despachar("/nota comprar pan")
+
+    nota = (vault / "Bandeja" / "notas" / "comprar-pan.md").read_text(encoding="utf-8")
+    assert "fuente: telegram" in nota
+
+
+def test_lo_que_el_bot_deja_para_ver_lleva_su_origen_y_su_marca(vault):
+    """El origen va antes de «para ver»: la marca sigue cerrando la línea."""
+    registro = bot.registro_de([Captura((_vault(vault),))])
+
+    registro.despachar("/ver https://example.com/video")
+
+    lista = (vault / "Bandeja" / "para-leer.md").read_text(encoding="utf-8")
+    linea = next(l for l in lista.splitlines() if l.startswith("- "))
+    assert "· telegram · para ver" in linea
+    assert linea.endswith("· para ver")
+
+
+def test_una_url_suelta_se_marca_como_enlace(vault):
+    """Compartir un enlace pelado es el caso que el usuario llama «una URL»."""
+    registro = bot.registro_de([Captura((_vault(vault),))])
+
+    registro.despachar("https://example.com/articulo")
+
+    lista = (vault / "Bandeja" / "para-leer.md").read_text(encoding="utf-8")
+    linea = next(l for l in lista.splitlines() if l.startswith("- "))
+    assert "· enlace" in linea
+
+
 # --- Sin vault ---------------------------------------------------------------
 
 def test_sin_vault_los_dos_comandos_contestan_el_motivo_y_no_escriben(tmp_path):

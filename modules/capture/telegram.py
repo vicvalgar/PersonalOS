@@ -169,9 +169,16 @@ def manejar_suelto(modulo, texto: str, update_id: int | None = None) -> str | No
     El bot ya descartó los comandos, así que acá sólo hay texto suelto: si trae
     una URL es un enlace, y si no es una nota. La respuesta dice como qué se
     guardó, para que el usuario vea que el bot entendió lo que era.
+
+    El origen distingue los dos casos que la pantalla enseña por separado (A6):
+    lo que llegó como enlace pelado se marca `enlace`, y el resto `telegram`.
     """
     clase = service.clase_de_suelto(texto)
-    return _respuesta(modulo.capturar(texto, clase=clase), clase)
+    origen = (
+        service.ORIGEN_ENLACE if clase == service.CLASE_ENLACE
+        else service.ORIGEN_TELEGRAM
+    )
+    return _respuesta(modulo.capturar(texto, clase=clase, origen=origen), clase)
 
 
 def comandos(modulo) -> tuple[Comando, ...]:

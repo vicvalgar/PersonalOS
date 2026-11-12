@@ -7,7 +7,16 @@ Cuatro tipos, con destinos distintos porque son cosas distintas:
 | Libro pendiente | `/libro` | `Bandeja/libros.md` (lista) | Es una entrada de una lista |
 | Enlace para leer | `/enlace` o **una URL pelada** | `Bandeja/para-leer.md` (lista) | También es una lista |
 | Algo para ver después | `/ver` | `Bandeja/para-leer.md` (lista, con `· para ver`) | Es lo mismo, pendiente de consumir |
-| Nota | `/nota` o **texto suelto** | `Bandeja/notas/<slug>.md` (un archivo) | Una nota crece y se enlaza; una lista no |
+| Nota | `/nota`, **texto suelto** o la pantalla | `Bandeja/notas/<slug>.md` (un archivo) | Una nota crece y se enlaza; una lista no |
+
+Un tercer eje: **`en_vault`**. Una nota puede quedarse sólo en VictorIA
+(`Bandeja/.victoria/notas/`, oculta para Obsidian) cuando lo que se guarda es un
+enlace de leer una vez y no crece (A6). Sólo la pantalla lo elige, y por defecto
+la nota **sí** va al vault: escribir en el vault es lo que no se deshace.
+
+Cada entrada lleva además su **`origen`** —`telegram`, `manual` o `enlace`—, que
+es lo que la pantalla enseña en cada fila: la nota lo guarda en su `fuente:` y
+la línea de una lista en un segmento más.
 
 Dos ejes, y conviene no confundirlos:
 
@@ -30,7 +39,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -42,6 +51,29 @@ LISTAS: dict[str, tuple[tuple[str, ...], str]] = {
 COMANDO_NOTA = "/nota"
 COMANDO_VER = "/ver"
 CARPETA_NOTAS = "Bandeja/notas"
+
+# Donde vive la nota que el usuario decidió **no** mandar a Obsidian (A6).
+#
+# La carpeta empieza por punto a propósito: Obsidian no indexa ni enseña las
+# carpetas ocultas, así que un enlace de leer una vez no aparece en el vault. Y
+# sigue siendo un archivo dentro del vault, que es lo que exige el ADR 001: el
+# markdown es la fuente de verdad y una nota no puede vivir sólo en una base que
+# se reconstruye. Cuelga de `Bandeja/` porque es la carpeta que el módulo posee
+# (regla dura 3).
+CARPETA_SIN_VAULT = "Bandeja/.victoria/notas"
+
+# De dónde llegó lo capturado. Es lo que la pantalla enseña en cada fila (A6) y
+# viaja con la entrada hasta el archivo: la nota lo dice en su `fuente:` y la
+# línea de una lista en un segmento más.
+ORIGEN_TELEGRAM = "telegram"
+ORIGEN_MANUAL = "manual"
+ORIGEN_ENLACE = "enlace"
+
+ETIQUETA_ORIGEN = {
+    ORIGEN_TELEGRAM: "Telegram",
+    ORIGEN_MANUAL: "Manual",
+    ORIGEN_ENLACE: "Enlace",
+}
 
 # Los géneros que el usuario distingue cuando manda algo por Telegram. `clase`
 # viaja en la `Entrada` y es lo único que hay que añadir para saber qué es: el
@@ -85,6 +117,12 @@ class Entrada:
     # Qué es, no dónde cae. Vacío significa «lo mismo que el tipo», que es el
     # caso de todo lo que no sea `/ver`.
     clase: str = ""
+    # De dónde llegó: `telegram`, `manual` o `enlace`. Vacío es «no se dijo», y
+    # entonces el archivo se queda con lo que era verdad hasta hoy: el bot.
+    origen: str = ""
+    # Si la nota se escribe en la carpeta que Obsidian ve. Por defecto sí, que es
+    # lo que hacía antes de que existiera la elección (A6).
+    en_vault: bool = True
 
 
 @dataclass(frozen=True)
@@ -277,9 +315,11 @@ def destino_lista(raiz_vault: Path, tipo: str) -> Path:
     return raiz_vault / LISTAS[tipo][1]
 
 
-def destino_nota(raiz_vault: Path, titulo: str) -> Path:
+def destino_nota(raiz_vault: Path, titulo: str, *, en_vault: bool = True) -> Path:
+    """El archivo de la nota: el que ve Obsidian, o el que se queda en VictorIA."""
     base = normalizar(titulo).replace(" ", "-")[:60] or "nota"
-    return raiz_vault / CARPETA_NOTAS / f"{base}.md"
+    carpeta = CARPETA_NOTAS if en_vault else CARPETA_SIN_VAULT
+    return raiz_vault / carpeta / f"{base}.md"
 
 
 def _clave_de_linea(linea: str, tipo: str) -> str:
@@ -327,6 +367,10 @@ def formatear(entrada: Entrada, cuando: date | None = None) -> str:
         if entrada.url and entrada.titulo and entrada.titulo != entrada.url:
             partes.append(f"— {entrada.titulo}")
         partes.append(f"· {cuando.isoformat()}")
+        # El origen va antes de la marca para que «para ver» siga cerrando la
+        # línea: es la última palabra de lo que hay que hacer con ella.
+        if entrada.origen:
+            partes.append(f"· {entrada.origen}")
         # La marca es lo que deja distinguir en la lista lo que es para ver de lo
         # que es un enlace: el archivo es el mismo, la línea dice cuál es cuál.
         if entrada.clase == CLASE_VER:
@@ -337,6 +381,8 @@ def formatear(entrada: Entrada, cuando: date | None = None) -> str:
     if entrada.autor:
         partes.append(f"— {entrada.autor}")
     partes.append(f"· {cuando.isoformat()}")
+    if entrada.origen:
+        partes.append(f"· {entrada.origen}")
     if entrada.nota:
         partes.append(f"· {entrada.nota}")
     return " ".join(partes)
@@ -350,7 +396,10 @@ def nota_markdown(entrada: Entrada, cuando: date | None = None) -> str:
         "---\n"
         "tipo: nota\n"
         "clasificacion: internal\n"
-        "fuente: telegram\n"
+        # El origen es el `fuente:` del frontmatter (04_VAULT_OBSIDIAN.md §5).
+        # Sin origen se escribe `telegram`, que es lo que decía antes de que la
+        # pantalla pudiera crear notas y lo que era verdad: las escribía el bot.
+        f"fuente: {entrada.origen or ORIGEN_TELEGRAM}\n"
         f"fecha: {cuando.isoformat()}\n"
         "---\n\n"
         f"# {entrada.titulo}\n\n"
@@ -366,12 +415,19 @@ def capturar(
     *,
     cuando: date | None = None,
     clase: str | None = None,
+    origen: str = ORIGEN_TELEGRAM,
+    en_vault: bool = True,
 ) -> Resultado:
     """Guarda la entrada en el vault. Idempotente en listas, por título.
 
     `clase` es el género que ya decidió quien llama —el bot, para lo que llega
     sin comando—. Sin él, el género sale del comando o de la URL, y un texto
     suelto no se captura: la captura no adivina por su cuenta.
+
+    `origen` dice de dónde llegó y `en_vault` si la nota se escribe donde
+    Obsidian la ve. Los dos valores por defecto son los de siempre: lo que entra
+    por el bot viene de Telegram y se guarda en la bandeja del vault. La pantalla
+    es la única que pasa `manual` y `en_vault=False` (A6).
     """
     tipo = _tipo_de(clase) if clase else detectar_tipo(texto)
     if tipo is None:
@@ -380,6 +436,7 @@ def capturar(
     entrada = parsear(texto, clase=clase)
     if entrada is None:
         return Resultado(ok=False, tipo=tipo, error="falta el contenido")
+    entrada = replace(entrada, origen=origen, en_vault=en_vault)
 
     if not raiz_vault.is_dir():
         return Resultado(
@@ -408,7 +465,7 @@ def _capturar_lista(raiz_vault: Path, entrada: Entrada, cuando: date | None) -> 
 
 
 def _capturar_nota(raiz_vault: Path, entrada: Entrada, cuando: date | None) -> Resultado:
-    ruta = destino_nota(raiz_vault, entrada.titulo)
+    ruta = destino_nota(raiz_vault, entrada.titulo, en_vault=entrada.en_vault)
     if ruta.is_file():
         # Una nota es un archivo: si ya existe, no se pisa. Se avisa.
         return Resultado(ok=True, tipo="nota", ruta=ruta, duplicado=True, entrada=entrada)
@@ -418,7 +475,49 @@ def _capturar_nota(raiz_vault: Path, entrada: Entrada, cuando: date | None) -> R
     return Resultado(ok=True, tipo="nota", ruta=ruta, entrada=entrada)
 
 
+def anadir_nota(
+    raiz_vault: Path,
+    titulo: str,
+    contenido: str = "",
+    *,
+    cuando: date | None = None,
+    en_vault: bool = False,
+) -> Resultado:
+    """Crea una nota desde la pantalla, sin pasar por un mensaje (A7).
+
+    `en_vault` viene apagado a propósito: escribir en el vault es lo que no se
+    puede deshacer, así que sólo se hace cuando el usuario lo marca. Sin marcar,
+    la nota se guarda en `Bandeja/.victoria/notas/`, que Obsidian no ve.
+
+    El título es lo único obligatorio: una nota sin título no tiene nombre de
+    archivo y no se inventa uno.
+    """
+    limpio = " ".join((titulo or "").split())[:80]
+    if not limpio:
+        return Resultado(ok=False, tipo="nota", error="falta el título")
+
+    entrada = Entrada(
+        tipo="nota",
+        clase=CLASE_NOTA,
+        titulo=limpio,
+        nota=(contenido or "").strip(),
+        crudo=(contenido or "").strip(),
+        origen=ORIGEN_MANUAL,
+        en_vault=en_vault,
+    )
+    if not raiz_vault.is_dir():
+        return Resultado(
+            ok=False, tipo="nota", entrada=entrada,
+            error=f"el vault no está en este equipo: {raiz_vault}",
+        )
+    return _capturar_nota(raiz_vault, entrada, cuando)
+
+
 # --- Lectura de la bandeja ---------------------------------------------------
+
+FECHA_EN_LINEA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+URL_EN_TEXTO = re.compile(r"https?://\S+", re.IGNORECASE)
+
 
 def _entradas_de_lista(ruta: Path) -> list[str]:
     """Devuelve las líneas de una lista, sin la cabecera."""
@@ -431,22 +530,139 @@ def _entradas_de_lista(ruta: Path) -> list[str]:
     ]
 
 
-def listar_bandeja(raiz_vault: Path) -> dict:
-    """Lo que hay pendiente en la bandeja, para mostrarlo en el dashboard."""
-    libros = _entradas_de_lista(destino_lista(raiz_vault, "libro"))
-    enlaces = _entradas_de_lista(destino_lista(raiz_vault, "enlace"))
+def etiqueta_origen(origen: str) -> str:
+    """El texto que se pinta para un origen.
 
-    notas = []
-    carpeta = raiz_vault / CARPETA_NOTAS
-    if carpeta.is_dir():
-        for f in sorted(carpeta.glob("*.md")):
-            texto = f.read_text(encoding="utf-8", errors="replace")
-            titulo = f.stem
-            for linea in texto.splitlines():
-                if linea.startswith("# "):
-                    titulo = linea[2:].strip()
-                    break
-            notas.append({"titulo": titulo, "archivo": f.name})
+    Un origen que no es un canal se enseña tal cual: el `fuente:` del frontmatter
+    admite una ruta o una URL (04_VAULT_OBSIDIAN.md §5), y si la nota declara la
+    suya, ése es su origen y no hay nada que traducir. Sin origen se dice
+    Telegram, que es lo que era verdad hasta hoy: el bot era el único que
+    escribía en la bandeja.
+    """
+    limpio = (origen or "").strip()
+    if not limpio:
+        return ETIQUETA_ORIGEN[ORIGEN_TELEGRAM]
+    return ETIQUETA_ORIGEN.get(limpio, limpio)
+
+
+def _origen_de(segmentos: list[str]) -> str:
+    """El origen de una línea ya guardada, buscado entre sus segmentos."""
+    for segmento in segmentos:
+        if segmento in ETIQUETA_ORIGEN:
+            return segmento
+    return ORIGEN_TELEGRAM
+
+
+def _partes_de_linea(cuerpo: str, tipo: str) -> dict:
+    """Una línea de lista, separada en lo que la pantalla pinta.
+
+    El texto entero viaja en `texto`: es lo que `/api/bandeja` devolvía antes de
+    que existieran los orígenes, y lo que sigue devolviendo.
+    """
+    segmentos = [s.strip() for s in cuerpo.split(" · ")]
+    cabecera, resto = segmentos[0], segmentos[1:]
+    origen = _origen_de(resto)
+    fecha = next((s for s in resto if FECHA_EN_LINEA.match(s)), "")
+    sobran = [s for s in resto if s and s != fecha and s != origen]
+
+    if tipo == "enlace":
+        hallado = URL_EN_TEXTO.search(cabecera)
+        url = hallado.group(0) if hallado else ""
+        descripcion = cabecera
+        if hallado:
+            descripcion = (
+                cabecera[: hallado.start()] + " " + cabecera[hallado.end():]
+            ).strip(" ·-—|")
+        return {
+            "texto": cuerpo,
+            "url": url,
+            "titulo": descripcion or url,
+            "descripcion": descripcion,
+            "fecha": fecha,
+            "para_ver": MARCA_VER in sobran,
+            "origen": etiqueta_origen(origen),
+        }
+
+    titulo, _, autor = cabecera.partition(" — ")
+    nota = " · ".join(s for s in sobran if s != MARCA_VER)
+    return {
+        "texto": cuerpo,
+        "url": "",
+        "titulo": titulo.strip().strip("*").strip(),
+        "descripcion": " · ".join(p for p in (autor.strip(), nota) if p),
+        "fecha": fecha,
+        "para_ver": MARCA_VER in sobran,
+        "origen": etiqueta_origen(origen),
+    }
+
+
+def _url_del_cuerpo(lineas: list[str]) -> str:
+    """La URL de una nota cuyo cuerpo es sólo un enlace, o nada.
+
+    Es el caso de «un enlace de leer una vez»: la nota guarda la dirección y la
+    pantalla la pinta como enlace en vez de como texto muerto.
+    """
+    texto = " ".join(" ".join(lineas).split())
+    return texto if es_url(texto) else ""
+
+
+def _leer_nota(ruta: Path, *, en_vault: bool) -> dict:
+    """Lo que la pantalla necesita de una nota: título, origen y dónde vive.
+
+    El origen sale del `fuente:` del frontmatter, que es el campo que la nota ya
+    llevaba, así que las notas de antes se leen sin migrar nada.
+    """
+    texto = ruta.read_text(encoding="utf-8", errors="replace")
+    titulo, fuente = "", ""
+    cuerpo: list[str] = []
+    en_frontmatter = False
+    for numero, linea in enumerate(texto.splitlines()):
+        # El frontmatter sólo puede abrirse en la primera línea: un `---` suelto
+        # más abajo es una regla del cuerpo y no puede tragarse la nota entera.
+        if linea.strip() == "---" and (en_frontmatter or numero == 0):
+            en_frontmatter = not en_frontmatter
+            continue
+        if en_frontmatter:
+            clave, _, valor = linea.partition(":")
+            if clave.strip() == "fuente":
+                fuente = valor.strip()
+            continue
+        if not titulo and linea.startswith("# "):
+            titulo = linea[2:].strip()
+            continue
+        cuerpo.append(linea)
+
+    return {
+        "titulo": titulo or ruta.stem,
+        "archivo": ruta.name,
+        "origen": etiqueta_origen(fuente),
+        "en_vault": en_vault,
+        "url": _url_del_cuerpo(cuerpo),
+    }
+
+
+def listar_bandeja(raiz_vault: Path) -> dict:
+    """Lo que hay pendiente en la bandeja, para mostrarlo en el dashboard.
+
+    Las notas se leen de dos carpetas: la que Obsidian ve y la que se queda sólo
+    en VictorIA (`CARPETA_SIN_VAULT`). Cada nota dice en qué lado está, que es la
+    mitad de la decisión que el usuario tomó al crearla (A6).
+    """
+    libros = [
+        _partes_de_linea(cuerpo, "libro")
+        for cuerpo in _entradas_de_lista(destino_lista(raiz_vault, "libro"))
+    ]
+    enlaces = [
+        _partes_de_linea(cuerpo, "enlace")
+        for cuerpo in _entradas_de_lista(destino_lista(raiz_vault, "enlace"))
+    ]
+
+    notas: list[dict] = []
+    for carpeta, en_vault in ((CARPETA_NOTAS, True), (CARPETA_SIN_VAULT, False)):
+        raiz = raiz_vault / carpeta
+        if not raiz.is_dir():
+            continue
+        notas.extend(_leer_nota(f, en_vault=en_vault) for f in sorted(raiz.glob("*.md")))
 
     return {"libros": libros, "enlaces": enlaces, "notas": notas,
             "total": len(libros) + len(enlaces) + len(notas)}

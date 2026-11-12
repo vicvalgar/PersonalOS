@@ -253,6 +253,111 @@ def test_una_nota_no_toca_las_listas(vault):
     assert not (vault / "Bandeja" / "para-leer.md").exists()
 
 
+# --- Origen y decisión de guardar (A6) ---------------------------------------
+
+def test_la_linea_de_la_lista_lleva_el_origen(vault):
+    r = service.capturar(vault, "/libro Dune — Frank Herbert", cuando=date(2026, 11, 7))
+    assert "- **Dune** — Frank Herbert · 2026-11-07 · telegram" in r.ruta.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_el_origen_va_antes_de_la_marca_para_ver(vault):
+    """«para ver» sigue cerrando la línea: es lo último que hay que hacer con ella."""
+    r = service.capturar(vault, "/ver https://x.com/a", cuando=date(2026, 11, 7))
+    linea = next(
+        l for l in r.ruta.read_text(encoding="utf-8").splitlines() if l.startswith("- ")
+    )
+    assert linea == "- https://x.com/a · 2026-11-07 · telegram · para ver"
+
+
+def test_la_nota_manual_dice_manual_en_el_frontmatter(vault):
+    r = service.anadir_nota(vault, "Una idea", "el cuerpo")
+    assert r.ok
+    assert "fuente: manual" in r.ruta.read_text(encoding="utf-8")
+
+
+def test_anadir_sin_marcar_no_escribe_en_la_carpeta_que_ve_obsidian(vault):
+    r = service.anadir_nota(vault, "Leer una vez", "https://ejemplo.com/articulo")
+    assert r.ok
+    assert r.ruta == vault / "Bandeja" / ".victoria" / "notas" / "leer-una-vez.md"
+    assert not (vault / "Bandeja" / "notas").exists()
+
+
+def test_anadir_marcando_escribe_en_la_bandeja_del_vault(vault):
+    r = service.anadir_nota(vault, "Una idea", en_vault=True)
+    assert r.ruta == vault / "Bandeja" / "notas" / "una-idea.md"
+    assert not (vault / "Bandeja" / ".victoria").exists()
+
+
+def test_anadir_sin_titulo_falla_y_no_escribe(vault):
+    r = service.anadir_nota(vault, "   ", "cuerpo")
+    assert not r.ok
+    assert "falta el título" in r.error
+    assert not (vault / "Bandeja").exists()
+
+
+def test_anadir_dos_veces_la_misma_nota_no_pisa_la_primera(vault):
+    service.anadir_nota(vault, "Una idea", "primera versión")
+    r = service.anadir_nota(vault, "Una idea", "segunda versión")
+    assert r.duplicado
+    assert "primera versión" in r.ruta.read_text(encoding="utf-8")
+
+
+def test_anadir_sin_vault_avisa_y_no_rompe(tmp_path):
+    r = service.anadir_nota(tmp_path / "no-existe", "Una idea")
+    assert not r.ok
+    assert "vault no está" in r.error
+
+
+def test_listar_bandeja_dice_el_origen_de_cada_cosa(vault):
+    service.capturar(vault, "/libro Dune")
+    service.capturar(vault, "/nota Idea\ncuerpo")
+    service.anadir_nota(vault, "Manual", en_vault=True)
+
+    datos = service.listar_bandeja(vault)
+    assert datos["libros"][0]["origen"] == "Telegram"
+    assert [n["origen"] for n in datos["notas"]] == ["Telegram", "Manual"]
+
+
+def test_listar_bandeja_dice_cual_vive_solo_en_victoria(vault):
+    service.anadir_nota(vault, "Fuera", en_vault=False)
+    service.anadir_nota(vault, "Dentro", en_vault=True)
+
+    datos = service.listar_bandeja(vault)
+    assert {n["titulo"]: n["en_vault"] for n in datos["notas"]} == {
+        "Fuera": False, "Dentro": True,
+    }
+    assert datos["total"] == 2, "las dos carpetas de notas cuentan"
+
+
+def test_una_linea_guardada_antes_del_origen_se_lee_igual(vault):
+    """PRESERVE: lo que escribió la versión anterior no tiene marca y se lee."""
+    (vault / "Bandeja").mkdir()
+    (vault / "Bandeja" / "para-leer.md").write_text(
+        "# Para leer después\n\n- https://ejemplo.com/a — sobre RAG · 2026-11-07\n",
+        encoding="utf-8",
+    )
+
+    (enlace,) = service.listar_bandeja(vault)["enlaces"]
+    assert enlace["url"] == "https://ejemplo.com/a"
+    assert enlace["descripcion"] == "sobre RAG"
+    assert enlace["fecha"] == "2026-11-07"
+    assert enlace["origen"] == "Telegram"
+
+
+def test_el_origen_declarado_por_la_nota_se_ensena_tal_cual(vault):
+    """`fuente:` admite una ruta o una URL: ése es el origen y no se traduce."""
+    (vault / "Bandeja" / "notas").mkdir(parents=True)
+    (vault / "Bandeja" / "notas" / "de-un-pdf.md").write_text(
+        "---\ntipo: nota\nfuente: https://ejemplo.com/paper.pdf\n---\n\n# De un PDF\n",
+        encoding="utf-8",
+    )
+
+    (nota,) = service.listar_bandeja(vault)["notas"]
+    assert nota["origen"] == "https://ejemplo.com/paper.pdf"
+
+
 # --- Adjuntos: el PDF que llega por Telegram ---------------------------------
 
 def test_guarda_el_adjunto_en_su_carpeta(vault):

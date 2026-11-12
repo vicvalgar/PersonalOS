@@ -2,17 +2,59 @@
 {% block titulo %}Notas · VictorIA{% endblock %}
 
 {% block contenido %}
+{#- A6 y A7: la pantalla enseña de dónde vino cada cosa, deja decidir si la nota
+    se guarda en Obsidian o se queda sólo en VictorIA, y permite añadir una nota
+    sin pasar por el bot. El formulario es un `<form method="post">` de verdad,
+    como el del Lector y el de Papers: sin JavaScript, y con 303 a la vuelta para
+    que recargar no cree la nota dos veces.
+
+    La casilla va sin marcar a propósito: escribir en el vault es lo que no se
+    deshace, así que sólo se hace si el usuario lo pide. Por eso la pantalla dice
+    en cada nota dónde vive, y no al revés. -#}
 <h1>Notas</h1>
 <p class="sub">
-  Lo que anotaste y todavía no organizaste. El bot sólo añade aquí; mover las
-  cosas a su sitio es tuyo.
+  Lo que anotaste y todavía no organizaste. El bot añade aquí lo que le mandás, y
+  desde esta pantalla también podés añadir. Mover las cosas a su sitio es tuyo.
 </p>
+
+{% if aviso %}
+  <p class="aviso">{{ aviso }}</p>
+{% endif %}
+
+<section class="card panel" aria-labelledby="anadir">
+  <h2 id="anadir">Añadir una nota</h2>
+  <p class="ayuda">Se guarda en VictorIA. Si marcás la casilla, también en Obsidian.</p>
+
+  <form class="formulario" method="post" action="/modulo/captura/anadir">
+    <label>Título
+      <input type="text" name="titulo" required maxlength="80"
+             placeholder="De qué va, en una línea">
+    </label>
+    <label>Contenido
+      <textarea name="contenido" rows="4"
+                placeholder="Lo que quieras guardar. Si es un enlace, pegalo aquí."></textarea>
+    </label>
+    {#- La casilla es un chip, como las de Opciones: la real queda transparente
+        encima y el foco de teclado se ve en el cuerpo. -#}
+    <div class="opciones">
+      <label class="persona">
+        <input type="checkbox" name="en_vault" value="1">
+        <span class="cuerpo">Guardar en Obsidian</span>
+      </label>
+    </div>
+    <p class="ayuda">Sin marcar, la nota se queda sólo en VictorIA: no aparece en Obsidian.</p>
+    <div class="acciones">
+      <button class="btn primary" type="submit">Añadir nota</button>
+    </div>
+  </form>
+</section>
 
 {% if not datos or datos.total == 0 %}
   <div class="card">
     <div class="vacio">
       <strong>La bandeja está vacía</strong>
-      Mandá al bot <code>/libro</code>, <code>/nota</code> o un enlace pelado.
+      Mandá al bot <code>/libro</code>, <code>/nota</code> o un enlace pelado, o
+      añadí una nota aquí arriba.
     </div>
   </div>
 {% else %}
@@ -21,11 +63,14 @@
     <h2>Para leer después <span class="cuenta">{{ datos.enlaces|length }}</span></h2>
     <div class="card">
       {% for e in datos.enlaces %}
-        {% set url = e.split(' ')[0] %}
         <div class="fila">
-          <span class="dia"><a href="{{ url }}" rel="noopener noreferrer">{{ url }}</a></span>
-          <span class="desc">{{ e[url|length:]|trim(' ·-') }}</span>
-          <span class="temp"></span>
+          {% if e.url %}
+            <span class="dia"><a href="{{ e.url }}" rel="noopener noreferrer">{{ e.url }}</a></span>
+          {% else %}
+            <span class="dia">{{ e.titulo }}</span>
+          {% endif %}
+          <span class="desc">{{ e.descripcion }}{% if e.para_ver %} · para ver{% endif %}</span>
+          <span class="clase">{{ e.origen }}</span>
         </div>
       {% endfor %}
     </div>
@@ -36,9 +81,9 @@
     <div class="card">
       {% for l in datos.libros %}
         <div class="fila">
-          <span class="dia">{{ l }}</span>
-          <span class="desc"></span>
-          <span class="temp"></span>
+          <span class="dia">{{ l.titulo }}</span>
+          <span class="desc">{{ l.descripcion }}</span>
+          <span class="clase">{{ l.origen }}</span>
         </div>
       {% endfor %}
     </div>
@@ -49,9 +94,19 @@
     <div class="card">
       {% for n in datos.notas %}
         <div class="fila">
-          <span class="dia">{{ n.titulo }}</span>
-          <span class="desc">{{ n.archivo }}</span>
-          <span class="temp"></span>
+          {#- Una nota cuyo cuerpo es sólo una URL se abre desde aquí: es el caso
+              del enlace de leer una vez, que no necesita más contenido. -#}
+          <span class="dia">
+            {% if n.url %}
+              <a href="{{ n.url }}" rel="noopener noreferrer">{{ n.titulo }}</a>
+            {% else %}
+              {{ n.titulo }}
+            {% endif %}
+          </span>
+          <span class="desc">
+            {{ n.archivo }}{% if not n.en_vault %} · Sólo en VictorIA{% endif %}
+          </span>
+          <span class="clase">{{ n.origen }}</span>
         </div>
       {% endfor %}
     </div>
@@ -60,6 +115,7 @@
 {% endif %}
 
 <p class="meta">
-  Destino: <code>OBSIDIAN CEREBRO/Bandeja/</code> · sin modelo · nada sale del equipo
+  Destino: <code>OBSIDIAN CEREBRO/Bandeja/</code> · lo que no marcás se queda en
+  <code>Bandeja/.victoria/</code>, que Obsidian no ve · sin modelo · nada sale del equipo
 </p>
 {% endblock %}

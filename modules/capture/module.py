@@ -41,9 +41,11 @@ class Captura(ModuloBase):
         return self._vaults[0] if self._vaults else None
 
     def commands(self):
-        # Escritura idempotente: reenviar el mismo libro no duplica.
+        # Escritura idempotente: reenviar el mismo libro no duplica, y una nota
+        # con el mismo título tampoco: el archivo ya está y no se pisa.
         return {
             "capturar": self.capturar,
+            "anadir": self.anadir,
         }
 
     def comandos_telegram(self):
@@ -87,9 +89,37 @@ class Captura(ModuloBase):
             return {"libros": [], "enlaces": [], "notas": [], "total": 0}
         return service.listar_bandeja(vault.ruta)
 
-    def capturar(self, texto: str, *, clase: str | None = None) -> service.Resultado:
-        """Guarda el mensaje. `clase` es el género que ya decidió el bot, si lo hubo."""
+    def capturar(
+        self,
+        texto: str,
+        *,
+        clase: str | None = None,
+        origen: str = service.ORIGEN_TELEGRAM,
+        en_vault: bool = True,
+    ) -> service.Resultado:
+        """Guarda el mensaje. `clase` es el género que ya decidió el bot, si lo hubo.
+
+        `origen` y `en_vault` conservan lo de siempre por defecto: lo que entra
+        por el bot viene de Telegram y se escribe en la bandeja del vault. La
+        pantalla es la única que dice otra cosa (A6).
+        """
         vault = self._vault()
         if vault is None:
             return service.Resultado(ok=False, error="no hay vaults configurados")
-        return service.capturar(vault.ruta, texto, clase=clase)
+        return service.capturar(
+            vault.ruta, texto, clase=clase, origen=origen, en_vault=en_vault
+        )
+
+    def anadir(
+        self, titulo: str, contenido: str = "", *, en_vault: bool = False
+    ) -> service.Resultado:
+        """Crea una nota desde la pantalla de Notas (A7).
+
+        `en_vault` llega apagado: sin marcarlo, la nota se queda en VictorIA y no
+        aparece en Obsidian. Sin vault configurado contesta el motivo y no
+        escribe, igual que `capturar`.
+        """
+        vault = self._vault()
+        if vault is None:
+            return service.Resultado(ok=False, error="no hay vaults configurados")
+        return service.anadir_nota(vault.ruta, titulo, contenido, en_vault=en_vault)

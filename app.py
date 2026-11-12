@@ -597,6 +597,12 @@ def vista_clima(request: Request):
 
 @app.get("/modulo/captura", response_class=HTMLResponse)
 def vista_bandeja(request: Request):
+    """La bandeja de Notas, con el resultado de la última nota añadida.
+
+    El aviso viaja en la URL porque el POST que lo produce redirige: es la misma
+    forma que usan Papers y el Lector, y la única que deja la pantalla en una
+    dirección que se puede recargar sin repetir la escritura.
+    """
     captura = next((m for m in modulos if m.nombre == "captura"), None)
     if captura is None:
         return plantillas.TemplateResponse(
@@ -604,7 +610,57 @@ def vista_bandeja(request: Request):
         )
     return plantillas.TemplateResponse(
         request, "bandeja.html",
-        _contexto(request, activo="captura", datos=captura.queries()["bandeja"]()),
+        _contexto(
+            request,
+            activo="captura",
+            datos=captura.queries()["bandeja"](),
+            aviso=request.query_params.get("anadida", ""),
+        ),
+    )
+
+
+@app.post("/modulo/captura/anadir")
+async def anadir_nota(request: Request):
+    """Añade una nota desde la pantalla de Notas y vuelve con 303 (A7).
+
+    Redirige porque crear una nota no es idempotente en el sentido que importa:
+    un refresco del navegador sobre el POST volvería a escribirla. El resultado
+    —dónde quedó o por qué no se pudo— viaja en la URL y se lee en la pantalla
+    siguiente.
+
+    Los campos se leen con `_formulario`, como los demás POST de la app:
+    `request.form()` de Starlette pide `python-multipart`, que no está en
+    `requirements.txt`. La casilla de guardar en Obsidian se lee con `_marcado`,
+    así que ausente es apagada: es el lado seguro, el que no escribe en el vault.
+    Sin vault configurado el comando contesta el motivo y no es un 500 (S5).
+    """
+    captura = next((m for m in modulos if m.nombre == "captura"), None)
+    if captura is None:
+        # Sin módulo no hay dónde añadir: la vuelta cae en el estado vacío del
+        # shell, igual que el GET (ADR 003, regla 1).
+        return RedirectResponse("/modulo/captura", status_code=303)
+
+    campos = _formulario(await request.body())
+    resultado = captura.commands()["anadir"](
+        campos.get("titulo", ""),
+        campos.get("contenido", ""),
+        en_vault=_marcado(campos, "en_vault"),
+    )
+
+    if not resultado.ok:
+        aviso = f"no se añadió: {resultado.error}"
+    elif resultado.duplicado:
+        titulo = resultado.entrada.titulo if resultado.entrada else ""
+        aviso = f"ya estaba: {titulo}"
+    else:
+        titulo = resultado.entrada.titulo if resultado.entrada else ""
+        en_vault = bool(resultado.entrada and resultado.entrada.en_vault)
+        donde = "en el vault" if en_vault else "sólo en VictorIA"
+        aviso = f"añadida {donde}: {titulo}"
+
+    return RedirectResponse(
+        "/modulo/captura?" + urllib.parse.urlencode({"anadida": aviso}),
+        status_code=303,
     )
 
 
@@ -2290,10 +2346,22 @@ async def analizar_trading(request: Request):
 
 @app.get("/api/bandeja")
 def api_bandeja():
+    """La bandeja en JSON, con la forma de siempre.
+
+    `libros` y `enlaces` son listas de texto y lo siguen siendo: la pantalla usa
+    la versión con origen de cada línea, pero cambiar el contrato de un endpoint
+    que ya existía no lo pidió nadie. Lo que se añade —`origen`, `en_vault`— va
+    en `notas`, que ya era una lista de objetos.
+    """
     captura = next((m for m in modulos if m.nombre == "captura"), None)
     if captura is None:
         return {"error": "módulo no disponible"}
-    return captura.queries()["bandeja"]()
+    datos = captura.queries()["bandeja"]()
+    return {
+        **datos,
+        "libros": [linea["texto"] for linea in datos.get("libros") or []],
+        "enlaces": [linea["texto"] for linea in datos.get("enlaces") or []],
+    }
 
 
 @app.get("/api/clima")
