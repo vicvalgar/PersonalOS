@@ -299,31 +299,6 @@ def test_el_reparto_por_clase_agrupa_y_suma_en_euros():
     assert r.sin_precio == []
 
 
-def test_el_reparto_de_las_acciones_lleva_solo_acciones_y_su_propio_cien():
-    """El segundo corte es sólo de acciones, y pesa dentro de las acciones.
-
-    Un fondo que se come el 90 % de la cartera no aplasta el peso de cada acción:
-    el 100 % de este gráfico es la parte invertida en acciones, no la cartera.
-    """
-    comp = composicion_de(
-        [
-            op(instrumento="Fondo Grande", cant="1", precio="900"),
-            op(instrumento="Acción A", cant="1", precio="75", clase="accion"),
-            op(instrumento="Acción B", cant="1", precio="25", clase="accion"),
-        ],
-        {"Fondo Grande": Decimal("900"), "Acción A": Decimal("75"),
-         "Acción B": Decimal("25")},
-    )
-    r = s.reparto_por_clase(comp)
-
-    assert [f.instrumento for f in r.acciones] == ["Acción A", "Acción B"]
-    assert all(f.clase == "accion" for f in r.acciones), "el corte es sólo de acciones"
-    assert [f.peso for f in r.acciones] == [Decimal("75.0"), Decimal("25.0")]
-    assert r.total_acciones == Decimal("100.00"), "el 100 % es el de las acciones"
-    assert [f.ancho for f in r.acciones] == [Decimal("100.0"), Decimal("33.3")]
-    assert r.total_eur == Decimal("1000.00"), "el total de la cartera no cambia"
-
-
 # --- Validación --------------------------------------------------------------
 
 @pytest.mark.parametrize("kw,error", [
@@ -413,6 +388,92 @@ def test_actualizar_sugiere_un_ticker_parecido(conn, monkeypatch):
     assert "¿quisiste decir VWCE.DE?" in r["fallos"][0]
 
 
+# --- A9: el nombre legible del instrumento ----------------------------------
+#
+# «En cartera falta nombres de los fondos, no sus códigos». El nombre vive en
+# `markets_instrumento.nombre`. La base no trae nombres de fondos, así que la
+# migración copia lo que ya es un nombre y deja en NULL lo que es un código: un
+# nombre inventado sería peor que ninguno.
+
+def test_una_base_vieja_gana_la_columna_del_nombre_sin_inventar_nombres():
+    """Una base anterior a la columna se abre, se migra una vez y no adivina."""
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    c.executescript(
+        "CREATE TABLE markets_instrumento ("
+        "instrumento TEXT PRIMARY KEY, ticker TEXT NOT NULL, "
+        "clase TEXT NOT NULL DEFAULT 'accion', moneda TEXT NOT NULL DEFAULT 'EUR')"
+    )
+    c.executemany(
+        "INSERT INTO markets_instrumento (instrumento, ticker, clase, moneda) "
+        "VALUES (?,?,?,?)",
+        [
+            ("Revolut Robo-advisor", "", "gestionado", "EUR"),
+            ("IE00BYX5MX67", "", "fondo", "EUR"),
+            ("NVDA", "NVDA", "accion", "USD"),
+            ("OCI1", "OCI1.DE", "accion", "EUR"),
+        ],
+    )
+
+    mapa = s.mapeos(c)
+    s.mapeos(c)  # idempotente: la segunda lectura no vuelve a migrar
+
+    assert mapa["Revolut Robo-advisor"]["nombre"] == "Revolut Robo-advisor"
+    assert mapa["IE00BYX5MX67"]["nombre"] == "", "un ISIN no es un nombre"
+    assert mapa["NVDA"]["nombre"] == "", "un ticker no es un nombre"
+    assert mapa["OCI1"]["nombre"] == "", "el sufijo del mercado no lo vuelve un nombre"
+    assert mapa["NVDA"]["ticker"] == "NVDA", "el ticker sigue donde estaba"
+
+
+def test_mapear_guarda_el_nombre_y_no_lo_borra_al_reasignar(conn):
+    """Reasignar el ticker no puede perder el nombre que ya estaba guardado."""
+    s.mapear(conn, "IE00BYX5MX67", "", "fondo", "EUR", nombre="Vanguard Global Stock")
+    assert s.mapeos(conn)["IE00BYX5MX67"]["nombre"] == "Vanguard Global Stock"
+
+    s.mapear(conn, "IE00BYX5MX67", "VWCE.DE", "fondo", "EUR")
+
+    guardado = s.mapeos(conn)["IE00BYX5MX67"]
+    assert guardado["ticker"] == "VWCE.DE"
+    assert guardado["nombre"] == "Vanguard Global Stock"
+
+
+def test_mapear_no_convierte_un_codigo_en_nombre(conn):
+    s.mapear(conn, "IE00BYX5MX67", "", "fondo", "EUR")
+    s.mapear(conn, "NVDA", "NVDA", "accion", "USD")
+
+    assert s.mapeos(conn)["IE00BYX5MX67"]["nombre"] == ""
+    assert s.mapeos(conn)["NVDA"]["nombre"] == ""
+
+
+def test_mapear_copia_el_instrumento_cuando_ya_es_un_nombre(conn):
+    """Si el usuario ya lo registró con su nombre, ese nombre se guarda."""
+    s.mapear(conn, "MyInvestor Cartera Automatizada", "", "gestionado", "EUR")
+
+    assert s.mapeos(conn)["MyInvestor Cartera Automatizada"]["nombre"] == (
+        "MyInvestor Cartera Automatizada"
+    )
+
+
+def test_el_modulo_resuelve_el_nombre_y_el_codigo_de_cada_posicion(conn, monkeypatch):
+    """La plantilla recibe las dos etiquetas resueltas: nombre y código."""
+    from modules.markets import module as mod
+
+    monkeypatch.setattr(mod.fuente, "tipos_ecb",
+                        lambda transporte=None, timeout=4.0: {"EUR": Decimal("1")})
+    m = Cartera(lambda: nullcontext(conn))
+    m.commands()["registrar"]({
+        "fecha": "2026-01-10", "instrumento": "IE00BYX5MX67", "clase": "fondo",
+        "tipo": "compra", "cantidad": "10", "precio": "100",
+    })
+    s.mapear(conn, "IE00BYX5MX67", "", "fondo", "EUR",
+             nombre="Vanguard Global Stock")
+
+    posicion = m.queries()["cartera"]()["posiciones"][0]
+
+    assert posicion["nombre"] == "Vanguard Global Stock"
+    assert posicion["codigo"] == "IE00BYX5MX67", "el ISIN queda como contexto"
+
+
 def test_el_modulo_expone_la_composicion(conn, monkeypatch):
     """La plantilla recibe la composición ya calculada, en texto y sin aritmética."""
     from modules.markets import module as mod
@@ -432,7 +493,9 @@ def test_el_modulo_expone_la_composicion(conn, monkeypatch):
     assert comp["filas"] == [{
         "instrumento": "Fondo X", "ticker": "", "clase": "fondo",
         # El código se queda para la base y para comparar; el nombre es lo que
-        # se pinta, y lo pone el módulo, no la plantilla.
+        # se pinta, y lo pone el módulo, no la plantilla. Sin nombre guardado la
+        # etiqueta es el instrumento y el código no se repite.
+        "nombre": "Fondo X", "codigo": "",
         "clase_nombre": "Fondo",
         "valor_eur": "1200.00", "peso": "100.0", "ancho": "100.0",
     }]
@@ -603,9 +666,9 @@ def test_la_valoracion_por_fecha_sigue_leyendo_solo_el_cierre(conn):
 
 # --- El parser de Yahoo: máximo y mínimo viajan en `Cierre` ------------------
 
-def _crudo_yahoo(quote: dict) -> str:
+def _crudo_yahoo(quote: dict, meta: dict | None = None) -> str:
     return json.dumps({"chart": {"result": [{
-        "meta": {"regularMarketPrice": 11.0, "currency": "USD"},
+        "meta": {"regularMarketPrice": 11.0, "currency": "USD", **(meta or {})},
         "timestamp": [1767225600, 1767312000],
         "indicators": {"quote": [quote]},
     }]}})
@@ -641,6 +704,55 @@ def test_un_dia_sin_maximo_no_arrastra_el_de_al_lado():
     assert cot.cierres[1].precio == Decimal("11.0")
     assert cot.cierres[1].maximo is None
     assert cot.cierres[1].minimo == Decimal("10.5")
+
+
+# --- El nombre del instrumento viaja en la misma respuesta de Yahoo ----------
+#
+# No se pide nada más: `meta` ya trae el nombre largo del valor. Se guarda en
+# `markets_instrumento.nombre`, que es lo que la pantalla pinta en vez del
+# ticker. Si la respuesta no lo trae, el nombre queda vacío: no se inventa.
+
+def test_el_parser_de_yahoo_trae_el_nombre_del_instrumento():
+    cot = p.interpretar("AAPL", _crudo_yahoo(
+        {"close": [10.0, 11.0]}, meta={"longName": "Apple Inc."}))
+
+    assert cot.nombre == "Apple Inc."
+
+
+def test_el_parser_usa_el_nombre_corto_si_no_hay_largo():
+    cot = p.interpretar("AAPL", _crudo_yahoo(
+        {"close": [10.0]}, meta={"shortName": "Apple"}))
+
+    assert cot.nombre == "Apple"
+
+
+def test_sin_nombre_en_la_respuesta_el_nombre_queda_vacio():
+    cot = p.interpretar("AAPL", _crudo_yahoo({"close": [10.0]}))
+
+    assert cot.nombre == "", "un nombre inventado sería peor que ninguno"
+
+
+def test_actualizar_guarda_el_nombre_que_publica_yahoo(conn, monkeypatch):
+    """El nombre entra por donde ya entra el precio: la misma consulta."""
+    from modules.markets import module as mod
+
+    monkeypatch.setattr(mod.fuente, "tipos_ecb",
+                        lambda transporte=None, timeout=20.0: {})
+    s.mapear(conn, "AAPL", "AAPL", "accion", "USD")
+    m = Cartera(lambda: nullcontext(conn))
+
+    class Transporte:
+        def obtener(self, url, timeout=20.0):
+            return json.dumps({"chart": {"result": [{
+                "meta": {"regularMarketPrice": 100.0, "currency": "USD",
+                         "longName": "Apple Inc."},
+                "timestamp": [], "indicators": {"quote": [{}]},
+            }]}})
+
+    r = m.actualizar(transporte=Transporte())
+
+    assert r["ok"] is True, r
+    assert s.mapeos(conn)["AAPL"]["nombre"] == "Apple Inc."
 
 
 def test_un_dia_sin_cierre_se_sigue_saltando():

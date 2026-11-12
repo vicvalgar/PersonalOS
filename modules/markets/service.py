@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import difflib
 import sqlite3
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_FLOOR, ROUND_HALF_EVEN, localcontext
 
@@ -61,10 +61,6 @@ TABLAS = [
 CLASES = ("fondo", "accion", "cripto", "materia", "efectivo", "gestionado")
 TIPOS = ("compra", "venta")
 
-# El corte «sólo acciones» del reparto pregunta por esta clase. Se nombra una vez
-# en lugar de repetir la cadena: el día que cambie el vocabulario, cambia aquí.
-CLASE_ACCION = "accion"
-
 # El nombre que se lee para cada código. El código es lo que se guarda —una base
 # con operaciones no se migra por una etiqueta— y el nombre es lo que se pinta:
 # la pantalla no traduce, pregunta. Vive aquí, junto a `CLASES`, porque es el
@@ -82,6 +78,21 @@ NOMBRES_CLASE = {
 
 class ErrorMonetario(ValueError):
     """Un importe mal formado. Nunca se corrige en silencio."""
+
+
+COLUMNA_NOMBRE = "nombre"
+
+
+def es_nombre_legible(texto: str) -> bool:
+    """¿Lo guardado ya es un nombre que se lee, o es un código?
+
+    Un nombre lleva minúsculas o espacios —«Vanguard Global Stock», «Revolut
+    Robo-advisor»—; un código —un ISIN, un ticker— es mayúsculas, dígitos y
+    signos: `IE00BYX5MX67`, `NVDA`, `OCI1.DE`. La regla no inventa nada: sirve
+    para no escribir un código en la columna del nombre.
+    """
+    limpio = (texto or "").strip()
+    return bool(limpio) and any(c.islower() or c.isspace() for c in limpio)
 
 
 def nombre_clase(clase: str) -> str:
@@ -257,7 +268,12 @@ class Cartera:
 
 @dataclass(frozen=True)
 class FilaComposicion:
-    """Una posición que sí se puede valorar en euros, con su peso ya calculado."""
+    """Una posición que sí se puede valorar en euros, con su peso ya calculado.
+
+    `nombre` es lo que se lee del instrumento y llega vacío cuando la base no lo
+    conoce: quien pinte decide con qué sustituirlo, y nunca se rellena con el
+    código, que ya viaja en `ticker`.
+    """
 
     instrumento: str
     ticker: str
@@ -265,6 +281,7 @@ class FilaComposicion:
     valor_eur: Decimal
     peso: Decimal    # % del total valorado en euros
     ancho: Decimal   # % del mayor, para la barra
+    nombre: str = ""
 
 
 @dataclass(frozen=True)
@@ -361,6 +378,7 @@ def composicion(cartera: Cartera, precios: dict[str, Decimal],
             valor_eur=valor_eur,
             peso=peso,
             ancho=ancho,
+            nombre=str(info.get("nombre") or ""),
         ))
 
     return Composicion(filas=filas, total_eur=total,
@@ -383,50 +401,20 @@ class FilaClase:
 
 @dataclass(frozen=True)
 class Reparto:
-    """El peso por clase y, aparte, el peso de cada acción dentro de las acciones.
+    """El peso de cada clase sobre el total valorado en euros.
 
     Se calcula sobre una `Composicion` ya resuelta: la conversión a euros y las
     dos listas de lo que quedó fuera son las mismas, no se recalculan. `ocultas`
     son las clases que la pantalla pidió esconder; se aplican **antes** de
     repartir, así que el total y los pesos son los de lo que se está viendo y no
     los de la cartera entera.
-
-    `total_acciones` es el 100 % del segundo corte: el de las acciones, no el de
-    la cartera. Sin él, un fondo grande aplastaría el peso de cada acción.
     """
 
     clases: list[FilaClase]
-    acciones: list[FilaComposicion]
     total_eur: Decimal
-    total_acciones: Decimal
     ocultas: tuple[str, ...]
     sin_precio: list[str]
     sin_divisa: list[dict]
-
-
-def _peso_de_acciones(filas: list[FilaComposicion]) -> list[FilaComposicion]:
-    """El peso de cada acción dentro de las acciones, no sobre la cartera entera.
-
-    Es la misma pregunta que hace `composicion` con otro total, así que se reusa
-    `_repartir_pesos`: estas también suman 100.0 y ninguna se mueve más de una
-    décima.
-    """
-    acciones = [f for f in filas if f.clase == CLASE_ACCION]
-    total = a_centimos(sum((f.valor_eur for f in acciones), Decimal("0")))
-    if not acciones or total <= 0:
-        return []
-
-    acciones.sort(key=lambda f: (-f.valor_eur, f.instrumento.lower()))
-    mayor = acciones[0].valor_eur
-    pesos = _repartir_pesos([f.valor_eur for f in acciones], total)
-
-    pesadas: list[FilaComposicion] = []
-    for fila, peso in zip(acciones, pesos):
-        with localcontext() as ctx:
-            ctx.prec = 28
-            ancho = redondear(fila.valor_eur / mayor * 100, DECIMAS)
-        pesadas.append(replace(fila, peso=peso, ancho=ancho))
-    return pesadas
 
 
 def reparto_por_clase(comp: Composicion,
@@ -450,8 +438,7 @@ def reparto_por_clase(comp: Composicion,
     total = a_centimos(sum(por_clase.values(), Decimal("0")))
     if not por_clase or total <= 0:
         # Sin nada visible no hay reparto: ni un 0 % ni un 100 % de nada.
-        return Reparto(clases=[], acciones=[], total_eur=total,
-                       total_acciones=Decimal("0.00"), ocultas=tuple(ocultas),
+        return Reparto(clases=[], total_eur=total, ocultas=tuple(ocultas),
                        sin_precio=comp.sin_precio, sin_divisa=comp.sin_divisa)
 
     orden = sorted(por_clase.items(), key=lambda par: (-par[1], par[0]))
@@ -472,11 +459,7 @@ def reparto_por_clase(comp: Composicion,
             ancho=ancho,
         ))
 
-    acciones = _peso_de_acciones(visibles)
-    total_acciones = a_centimos(sum((f.valor_eur for f in acciones), Decimal("0")))
-
-    return Reparto(clases=clases, acciones=acciones, total_eur=total,
-                   total_acciones=total_acciones, ocultas=tuple(ocultas),
+    return Reparto(clases=clases, total_eur=total, ocultas=tuple(ocultas),
                    sin_precio=comp.sin_precio, sin_divisa=comp.sin_divisa)
 
 
@@ -622,7 +605,8 @@ TABLAS_PRECIOS = [
     """
     CREATE TABLE IF NOT EXISTS markets_instrumento (
         instrumento TEXT PRIMARY KEY,
-        ticker      TEXT NOT NULL,
+        ticker      TEXT NOT NULL DEFAULT '',
+        nombre      TEXT,                  -- lo que se lee; nulo mientras no se sepa
         clase       TEXT NOT NULL DEFAULT 'accion',
         moneda      TEXT NOT NULL DEFAULT 'EUR'
     );
@@ -659,16 +643,56 @@ TABLAS_PRECIOS = [
 TABLAS.extend(TABLAS_PRECIOS)
 
 
+def _asegurar_columna_nombre(conn: sqlite3.Connection) -> None:
+    """Añade `nombre` a una base creada antes de que existiera, y la siembra.
+
+    `CREATE TABLE IF NOT EXISTS` no toca una tabla que ya existe, así que una
+    base vieja se quedaría sin la columna y la pantalla sin nombre que pintar.
+    Se añade y se rellena **sólo** con lo que la fila ya tiene: cuando el
+    `instrumento` guardado ya es un nombre legible se copia; cuando es un código
+    —un ISIN, un ticker— se queda en NULL, que es la verdad: ese nombre no está
+    en la base y no se inventa.
+    """
+    columnas = {
+        fila[1]  # (cid, name, type, notnull, dflt_value, pk)
+        for fila in conn.execute("PRAGMA table_info(markets_instrumento)")
+    }
+    if not columnas:
+        return  # la tabla todavía no existe: la crea el DDL, ya con la columna
+    if COLUMNA_NOMBRE in columnas:
+        return
+    conn.execute(f"ALTER TABLE markets_instrumento ADD COLUMN {COLUMNA_NOMBRE} TEXT")
+    for instrumento, ticker in conn.execute(
+        "SELECT instrumento, ticker FROM markets_instrumento"
+    ):
+        if es_nombre_legible(instrumento) and instrumento.strip() != (ticker or "").strip():
+            conn.execute(
+                "UPDATE markets_instrumento SET nombre = ? WHERE instrumento = ?",
+                (instrumento.strip(), instrumento),
+            )
+
+
 def mapear(conn: sqlite3.Connection, instrumento: str, ticker: str,
-           clase: str = "accion", moneda: str = "EUR") -> None:
-    """Asocia el nombre que usa el usuario con el ticker de Yahoo."""
+           clase: str = "accion", moneda: str = "EUR", nombre: str = "") -> None:
+    """Asocia el nombre que usa el usuario con el ticker de Yahoo.
+
+    `nombre` es lo que se lee en la pantalla. Si no llega se copia el
+    `instrumento` cuando ya es un nombre legible; un código no se convierte en
+    nombre. Al reasignar el ticker **no se borra** el nombre que ya estaba: una
+    consulta de precios que no traiga nombre no puede perder el que había.
+    """
     if clase not in CLASES:
         raise ErrorMonetario(f"clase no válida: {clase!r}")
+    _asegurar_columna_nombre(conn)
+    nuevo = (nombre or "").strip() or (
+        instrumento.strip() if es_nombre_legible(instrumento) else ""
+    )
     conn.execute(
-        "INSERT INTO markets_instrumento (instrumento, ticker, clase, moneda) "
-        "VALUES (?,?,?,?) ON CONFLICT(instrumento) DO UPDATE SET "
-        "ticker=excluded.ticker, clase=excluded.clase, moneda=excluded.moneda",
-        (instrumento, ticker.strip(), clase, moneda),
+        "INSERT INTO markets_instrumento (instrumento, ticker, nombre, clase, moneda) "
+        "VALUES (?,?,?,?,?) ON CONFLICT(instrumento) DO UPDATE SET "
+        "ticker=excluded.ticker, clase=excluded.clase, moneda=excluded.moneda, "
+        "nombre=COALESCE(NULLIF(excluded.nombre, ''), markets_instrumento.nombre)",
+        (instrumento, ticker.strip(), nuevo, clase, moneda),
     )
 
 
@@ -723,9 +747,18 @@ def sugerencias_ticker(ticker: str, conocidos, limite: int = 3) -> list[str]:
 
 
 def mapeos(conn: sqlite3.Connection) -> dict[str, dict]:
+    """El ticker de cada instrumento y, si se conoce, el nombre que se lee."""
+    _asegurar_columna_nombre(conn)
     return {
-        f["instrumento"]: {"ticker": f["ticker"], "clase": f["clase"], "moneda": f["moneda"]}
-        for f in conn.execute("SELECT * FROM markets_instrumento")
+        f["instrumento"]: {
+            "ticker": f["ticker"],
+            "clase": f["clase"],
+            "moneda": f["moneda"],
+            "nombre": f["nombre"] or "",
+        }
+        for f in conn.execute(
+            "SELECT instrumento, ticker, clase, moneda, nombre FROM markets_instrumento"
+        )
     }
 
 

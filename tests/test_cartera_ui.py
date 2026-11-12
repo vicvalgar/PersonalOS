@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import tempfile
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -69,6 +70,17 @@ def _precio(instrumento: str, precio: str) -> None:
         mercados.guardar_precio(conn, instrumento, mercados.a_decimal(precio))
 
 
+def _nombre(instrumento: str, nombre: str, ticker: str = "",
+            clase: str = "fondo", moneda: str = "EUR") -> None:
+    """Deja el nombre legible de un instrumento, como lo deja la consulta de precios.
+
+    Un fondo no tiene ticker: su código es el ISIN, que es con lo que se guarda
+    la posición. El nombre va aparte, en `markets_instrumento.nombre`.
+    """
+    with shell.conexion() as conn:
+        mercados.mapear(conn, instrumento, ticker, clase, moneda, nombre=nombre)
+
+
 def test_la_pagina_explica_que_es_un_ticker(cliente):
     """Sin la explicación, «Asignar ticker» pide un dato que nadie sabe qué es."""
     _una_posicion_sin_ticker(cliente)
@@ -122,6 +134,75 @@ def test_la_composicion_y_la_tabla_ensenan_el_nombre_de_la_clase(cliente):
     assert '<span class="clase">Materia prima</span>' in html
     for codigo in (">accion<", ">materia<"):
         assert codigo not in html, f"la pantalla sigue enseñando el código {codigo}"
+
+
+# --- A9: el nombre del fondo, no su código -----------------------------------
+#
+# «En cartera falta nombres de los fondos, no sus códigos». El nombre vive en
+# `markets_instrumento.nombre`; la fila lo pinta como etiqueta principal y el
+# código —el ticker o, en un fondo, su ISIN— queda debajo como contexto, en el
+# `<small>` que ya existía.
+
+def test_la_composicion_pinta_el_nombre_del_fondo_y_el_isin_debajo(cliente):
+    _posicion(cliente, "IE00BYX5MX67", "10", "100")
+    _precio("IE00BYX5MX67", "100")
+    _nombre("IE00BYX5MX67", "Vanguard Global Stock")
+
+    html = cliente.get("/modulo/cartera").text
+    fila = re.search(r'<div class="composicion-fila">(.*?)</div>', html, re.S).group(1)
+
+    assert "Vanguard Global Stock" in fila, "la fila sigue pintando el código"
+    assert "<small>IE00BYX5MX67 · Fondo</small>" in fila, (
+        "el código va debajo del nombre, como contexto"
+    )
+    assert ">IE00BYX5MX67<" not in fila, "el ISIN es contexto, no la etiqueta"
+
+
+def test_la_tabla_de_posiciones_pinta_el_nombre_y_el_codigo_debajo(cliente):
+    _posicion(cliente, "IE00BYX5MX67", "10", "100")
+    _precio("IE00BYX5MX67", "100")
+    _nombre("IE00BYX5MX67", "Vanguard Global Stock")
+
+    fila = _filas_de_posiciones(cliente.get("/modulo/cartera").text)[0]
+
+    assert "Vanguard Global Stock" in fila
+    assert '<span class="clase">IE00BYX5MX67 · Fondo</span>' in fila
+    assert ">IE00BYX5MX67<br>" not in fila, "la posición sigue abriendo con el código"
+
+
+def test_un_instrumento_sin_nombre_se_pinta_con_su_codigo_y_no_lo_repite(cliente):
+    """Sin nombre guardado se pinta el código, que es lo único que se sabe.
+
+    Y no se lee dos veces: la etiqueta ya es el código, así que el pie de la
+    fila se queda con la clase. Un nombre inventado sería peor que ninguno.
+    """
+    _posicion(cliente, "NVDA", "10", "100", clase="accion")
+    _precio("NVDA", "100")
+    _nombre("NVDA", "", ticker="NVDA", clase="accion")
+
+    html = cliente.get("/modulo/cartera").text
+    fila = re.search(r'<div class="composicion-fila">(.*?)</div>', html, re.S).group(1)
+
+    assert ">NVDA" in fila
+    assert "<small>Acción</small>" in fila, "el código se lee dos veces en la misma fila"
+
+
+def test_un_fondo_con_nombre_y_sin_ticker_sigue_pidiendo_su_ticker(cliente):
+    """El nombre no es un ticker: el fondo sigue en la lista de asignar ticker.
+
+    Y la tarjeta de precios no lo cuenta como instrumento con ticker: contar
+    filas de `markets_instrumento` diría que sí y ofrecería pedir un precio que
+    no se puede pedir.
+    """
+    _posicion(cliente, "IE00BYX5MX67", "10", "100")
+    _precio("IE00BYX5MX67", "100")
+    _nombre("IE00BYX5MX67", "Vanguard Global Stock")
+
+    html = cliente.get("/modulo/cartera").text
+
+    assert "Asignar ticker" in html
+    assert "Vanguard Global Stock" in html[html.index("Asignar ticker"):]
+    assert "ninguno con ticker todavía" in html
 
 
 def test_el_codigo_de_la_clase_se_queda_en_la_base(cliente):
@@ -257,6 +338,47 @@ def test_esconder_una_clase_la_quita_del_grafico_y_del_total(cliente):
     assert "100.0 %" in oculto, "lo que queda se reparte sobre lo visible"
     assert "Sin Efectivo" in oculto, "el pie dice cuál se escondió"
     assert 'href="?"' in oculto, "el estado se puede deshacer"
+
+
+# --- A12: sobran dos bloques ------------------------------------------------
+#
+# «el cuadro de peso de cada accion y el recuadro de abajo con los gráficos
+# interactivos sobrarian». Se quedan Composición y Peso por clase: el peso de
+# cada acción y el gráfico del valor de la cartera se van enteros.
+
+def test_la_pantalla_ya_no_trae_el_peso_de_cada_accion(cliente):
+    _posicion(cliente, "Inditex", "5", "30", clase="accion")
+    _posicion(cliente, "Fondo Grande", "10", "100")
+    _precio("Inditex", "30")
+    _precio("Fondo Grande", "100")
+
+    html = cliente.get("/modulo/cartera").text
+
+    assert "Composición" in html, "el resumen de arriba se queda"
+    assert "Peso por clase" in html, "el reparto por clase se queda"
+    assert "Peso de cada acción" not in html
+    assert "Peso dentro de las acciones" not in html
+
+
+def test_la_pantalla_ya_no_trae_el_grafico_del_valor_de_la_cartera(cliente):
+    """El recuadro de abajo con los gráficos se va entero.
+
+    Se deja histórico de valoración guardado —dos días, que es lo que hace
+    falta para que la línea se dibuje— porque sin serie el bloque tampoco
+    aparecía y el test no probaría nada.
+    """
+    _posicion(cliente, "Fondo X", "10", "100")
+    _precio("Fondo X", "120")
+    with shell.conexion() as conn:
+        mercados.guardar_valoracion(conn, "2026-01-09", Decimal("1000"), Decimal("1000"))
+        mercados.guardar_valoracion(conn, "2026-01-10", Decimal("1200"), Decimal("1000"))
+
+    html = cliente.get("/modulo/cartera").text
+
+    assert "Valor de la cartera" not in html
+    assert 'class="card grafico"' not in html
+    assert "<polyline" not in html
+    assert "Composición" in html, "el resumen de arriba se queda"
 
 
 def test_cada_posicion_dice_si_va_arriba_o_abajo_de_su_coste(cliente):
@@ -436,7 +558,9 @@ def test_los_graficos_nuevos_no_traen_javascript(cliente, monkeypatch):
     assert "Peso por clase" in html
 
     desde = html.index("Peso por clase")
-    hasta = html.index("Peso de cada acción") if "Peso de cada acción" in html else len(html)
+    # El reparto por clase termina donde empieza la tabla de posiciones: lo que
+    # venga después (precios, alta de operación) ya traía su `<script>` de antes.
+    hasta = html.index('<div class="card tabla-posiciones">')
     seccion = html[desde:hasta]
     assert "<script" not in seccion, (
         "los gráficos nuevos metieron JavaScript: quitar una clase tiene que ser "

@@ -28,7 +28,7 @@
         <p class="cifra">{{ comp.total_eur }} EUR</p>
         <p class="detalle">
           {{ datos.posiciones|length }} {{ 'posición' if datos.posiciones|length == 1 else 'posiciones' }}
-          · {{ datos.posiciones | selectattr('instrumento', 'in', datos.mapeos) | list | length }} con ticker
+          · {{ datos.con_ticker }} con ticker
         </p>
       </div>
     </div>
@@ -42,10 +42,12 @@
       {% for f in comp.filas %}
         <div class="composicion-fila">
           <span class="composicion-nombre">
-            {{ f.instrumento }}
-            {#- El nombre de la clase lo pone el módulo, que es quien tiene el
-                vocabulario: acá se pinta lo que llega, no se traduce. -#}
-            <small>{% if f.ticker %}{{ f.ticker }} · {% endif %}{{ f.clase_nombre }}</small>
+            {#- El nombre del instrumento es la etiqueta; su código —el ticker o,
+                en un fondo, el ISIN— va debajo como contexto. El nombre de la
+                clase lo pone el módulo, que es quien tiene el vocabulario: acá
+                se pinta lo que llega, no se traduce. -#}
+            {{ f.nombre }}
+            <small>{% if f.codigo %}{{ f.codigo }} · {% endif %}{{ f.clase_nombre }}</small>
           </span>
           {# La barra es decorativa: el peso real va en texto al lado. #}
           <span class="composicion-carril" aria-hidden="true">
@@ -77,10 +79,9 @@
     </div>
   {% endif %}
 
-  {#- Dos cortes más del reparto, que es lo que el usuario pidió: el peso por
-      clase y, de las acciones, el peso de cada una. Los dos salen de la misma
+  {#- Un corte más del reparto: el peso por clase. Sale de la misma
       `Composicion` que la tabla de arriba —el servicio no vuelve a convertir a
-      euros ni a decidir qué quedó fuera— y llegan ya resueltos: acá no hay
+      euros ni a decidir qué quedó fuera— y llega ya resuelto: acá no hay
       aritmética de dinero.
 
       El enlace «Quitar» es un enlace de verdad, con su `href`, y la clase
@@ -135,37 +136,6 @@
         {% endif %}
       </p>
     </div>
-
-    {% if vista.acciones %}
-      {#- El segundo corte reusa la geometría de la composición: el mismo carril,
-          la misma escala contra el mayor y el peso en texto al lado. Lo que
-          cambia es el 100 %: acá es la parte invertida en acciones. -#}
-      <h2>Peso de cada acción</h2>
-      <div class="card composicion">
-        <div class="composicion-fila composicion-encabezado">
-          <span>Acción</span>
-          <span class="composicion-etiqueta-peso">Peso</span>
-          <span class="composicion-pct">%</span>
-          <span class="composicion-valor">Valor</span>
-        </div>
-        {% for f in vista.acciones %}
-          <div class="composicion-fila">
-            <span class="composicion-nombre">
-              {{ f.instrumento }}
-              {% if f.ticker %}<small>{{ f.ticker }}</small>{% endif %}
-            </span>
-            <span class="composicion-carril" aria-hidden="true">
-              <span style="width: {{ f.ancho }}%"></span>
-            </span>
-            <span class="composicion-pct"><span class="etiqueta-campo">Peso</span>{{ f.peso }} %</span>
-            <span class="composicion-valor"><span class="etiqueta-campo">Valor</span>{{ f.valor_eur }} EUR</span>
-          </div>
-        {% endfor %}
-        <p class="composicion-pie">
-          <span>Peso dentro de las acciones: {{ vista.total_acciones_eur }} EUR</span>
-        </p>
-      </div>
-    {% endif %}
   {% endif %}
 
   {#- La clase `tabla-posiciones` acota la densidad de 600 px a esta tabla: `.fila`
@@ -179,7 +149,10 @@
     </div>
     {% for p in datos.posiciones %}
       <div class="fila">
-        <span class="dia">{{ p.instrumento }}<br><span class="clase">{{ p.clase_nombre }}</span></span>
+        {#- El nombre del instrumento abre la fila; su código queda debajo, junto
+            al nombre de la clase. Sin nombre guardado la etiqueta es el código y
+            no se repite. -#}
+        <span class="dia">{{ p.nombre }}<br><span class="clase">{% if p.codigo %}{{ p.codigo }} · {% endif %}{{ p.clase_nombre }}</span></span>
         {#- Las etiquetas de columna: en escritorio no se pintan —las pone la
             cabecera— y por debajo de 600 px la fila se apila y las lleva cada
             valor, porque la cabecera desaparece. -#}
@@ -217,26 +190,6 @@
   </div>
 {% endif %}
 
-{% if datos.grafico and datos.grafico.puntos %}
-  <h2>Valor de la cartera</h2>
-  <div class="card grafico">
-    <svg viewBox="0 0 {{ datos.grafico.ancho }} {{ datos.grafico.alto }}"
-         preserveAspectRatio="none" role="img"
-         aria-label="Valor de la cartera desde {{ datos.grafico.primero }} hasta {{ datos.grafico.ultimo }}">
-      <polyline points="{{ datos.grafico.puntos }}" fill="none"
-                stroke="{% if datos.grafico.sube %}var(--color-success){% else %}var(--color-danger){% endif %}"
-                stroke-width="2" stroke-linejoin="round" stroke-linecap="round"
-                vector-effect="non-scaling-stroke"/>
-    </svg>
-    <div class="pie">
-      <span>{{ datos.grafico.primero }} → {{ datos.grafico.ultimo }}</span>
-      <span class="{% if datos.grafico.sube %}sube{% else %}baja{% endif %}">
-        {{ datos.grafico.variacion }}
-      </span>
-    </div>
-  </div>
-{% endif %}
-
 <h2>Precios</h2>
 <div class="card formulario">
   <div class="acciones">
@@ -253,7 +206,7 @@
       <p class="edad-precios {{ 'aviso' if edad.aviso else 'meta' }}" id="precios-edad">{{ edad.texto }}</p>
     {% endif %}
     <span id="estado-precios" class="meta">
-      {% if datos.mapeos %}{{ datos.mapeos|length }} instrumento(s) con ticker{% else %}ninguno con ticker todavía{% endif %}
+      {% if datos.con_ticker %}{{ datos.con_ticker }} instrumento(s) con ticker{% else %}ninguno con ticker todavía{% endif %}
     </span>
   </div>
   <p class="meta" style="margin:0">
@@ -262,7 +215,7 @@
 </div>
 
 {% if datos.posiciones %}
-  {% set sin_ticker = datos.posiciones | rejectattr('instrumento', 'in', datos.mapeos) | list %}
+  {% set sin_ticker = datos.sin_ticker %}
   {% if sin_ticker %}
     <h2>Asignar ticker</h2>
     <p class="sub">
@@ -276,7 +229,7 @@
     <div class="card formulario">
       {% for p in sin_ticker %}
         <div class="dos">
-          <label>{{ p.instrumento }}
+          <label>{{ p.nombre }}
             <input name="ticker-{{ loop.index }}" data-instrumento="{{ p.instrumento }}"
                    placeholder="IWDA.AS · BTC-USD">
           </label>

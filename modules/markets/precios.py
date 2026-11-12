@@ -51,6 +51,10 @@ class Cotizacion:
     actual: Decimal
     cierres: list[Cierre] = field(default_factory=list)
     aviso: str = ""
+    # El nombre con el que la fuente conoce el valor —«Apple Inc.»—, que es lo
+    # que se lee en la cartera en vez del ticker. Vacío si no lo trae: no se
+    # rellena con el ticker, que ya se sabe y no es un nombre.
+    nombre: str = ""
 
 
 class Transporte(Protocol):
@@ -98,6 +102,7 @@ def interpretar(ticker: str, crudo: str) -> Cotizacion:
         raise ErrorDePrecio(f"{ticker}: la respuesta no trae precio actual")
 
     moneda = str(meta.get("currency") or "EUR")
+    nombre = str(meta.get("longName") or meta.get("shortName") or "").strip()
     marcas = bloque.get("timestamp") or []
     quote = ((bloque.get("indicators") or {}).get("quote") or [{}])[0]
     cierres_crudos = quote.get("close") or []
@@ -130,7 +135,8 @@ def interpretar(ticker: str, crudo: str) -> Cotizacion:
     if not cierres:
         aviso = "sin histórico: sólo se actualizó el precio actual"
 
-    return Cotizacion(ticker=ticker, moneda=moneda, actual=actual, cierres=cierres, aviso=aviso)
+    return Cotizacion(ticker=ticker, moneda=moneda, actual=actual, cierres=cierres,
+                      aviso=aviso, nombre=nombre)
 
 
 def obtener(ticker: str, transporte: Transporte | None = None,

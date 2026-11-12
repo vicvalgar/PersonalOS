@@ -56,8 +56,23 @@ def _variacion(pct) -> dict:
     return {"texto": f"{signo}{pct}", "palabra": palabra, "estado": estado}
 
 
+def _etiqueta(instrumento: str, info: dict | None) -> tuple[str, str]:
+    """El nombre que se pinta y el código que lo acompaña.
+
+    El nombre es lo que se lee; el código —el ticker o, en un fondo, su ISIN— va
+    debajo como contexto. Cuando no hay nombre guardado se pinta el código, que
+    es lo único que se sabe, y entonces no se repite en el pie: la misma cadena
+    dos veces en la misma fila no informa de nada. Un nombre inventado sería
+    peor que el código, así que aquí no se adivina ninguno.
+    """
+    info = info or {}
+    nombre = str(info.get("nombre") or "").strip() or instrumento
+    codigo = str(info.get("ticker") or "").strip() or instrumento
+    return nombre, ("" if codigo == nombre else codigo)
+
+
 def _reparto_texto(reparto) -> dict:
-    """El reparto por clase y por acción, ya en texto y sin aritmética pendiente."""
+    """El reparto por clase, ya en texto y sin aritmética pendiente."""
     return {
         "clases": [
             {
@@ -70,19 +85,7 @@ def _reparto_texto(reparto) -> dict:
             }
             for f in reparto.clases
         ],
-        "acciones": [
-            {
-                "instrumento": f.instrumento,
-                "ticker": f.ticker,
-                "clase": f.clase,
-                "valor_eur": str(f.valor_eur),
-                "peso": str(f.peso),
-                "ancho": str(f.ancho),
-            }
-            for f in reparto.acciones
-        ],
         "total_eur": str(reparto.total_eur),
-        "total_acciones_eur": str(reparto.total_acciones),
         # El nombre de la clase escondida, para que el pie pueda decir cuál es y
         # ofrecer la vuelta. Vacío cuando se ven todas.
         "oculta": service.nombre_clase(reparto.ocultas[0]) if reparto.ocultas else "",
@@ -299,6 +302,13 @@ class Cartera(ModuloBase):
             def _texto(valor, exponente: str) -> str:
                 return str(service.redondear(valor, exponente)) if valor is not None else ""
 
+            # El nombre que se lee y el código que lo acompaña, resueltos una vez
+            # por instrumento: la plantilla pinta y no decide etiquetas.
+            etiquetas = {
+                p.instrumento: _etiqueta(p.instrumento, mapa.get(p.instrumento))
+                for p in c.posiciones
+            }
+
             return {
                 # `clase` es el código que vive en la base y `clase_nombre` el
                 # nombre que se lee. Los dos viajan: la pantalla pinta el
@@ -307,6 +317,8 @@ class Cartera(ModuloBase):
                 "posiciones": [
                     {
                         "instrumento": p.instrumento,
+                        "nombre": etiquetas[p.instrumento][0],
+                        "codigo": etiquetas[p.instrumento][1],
                         "clase": p.clase,
                         "clase_nombre": service.nombre_clase(p.clase),
                         "cantidad": str(p.cantidad),
@@ -351,6 +363,8 @@ class Cartera(ModuloBase):
                         {
                             "instrumento": f.instrumento,
                             "ticker": f.ticker,
+                            "nombre": etiquetas[f.instrumento][0],
+                            "codigo": etiquetas[f.instrumento][1],
                             "clase": f.clase,
                             "clase_nombre": service.nombre_clase(f.clase),
                             "valor_eur": str(f.valor_eur),
@@ -363,11 +377,10 @@ class Cartera(ModuloBase):
                     "sin_precio": reparto.sin_precio,
                     "sin_divisa": reparto.sin_divisa,
                 },
-                # Dos cortes más del mismo reparto, ya resueltos: por clase y,
-                # dentro de las acciones, cuánto pesa cada una. Las variantes son
-                # el reparto con una clase escondida, precalculadas porque la
-                # ruta que leería `?sin=` vive en `app.py`, que este cambio no
-                # toca: la pantalla elige la variante por su clave y no hace
+                # El reparto por clase, ya resuelto. Las variantes son el mismo
+                # reparto con una clase escondida, precalculadas porque la ruta
+                # que leería `?sin=` vive en `app.py`, que este cambio no toca:
+                # la pantalla elige la variante por su clave y no hace
                 # aritmética de dinero.
                 "reparto": {
                     "base": _reparto_texto(completo),
@@ -378,6 +391,19 @@ class Cartera(ModuloBase):
                         for f in completo.clases
                     },
                 },
+                # Cuántos instrumentos tienen ticker de verdad, y cuáles no: un
+                # instrumento puede tener nombre y ningún ticker —un fondo, que
+                # se valora por ISIN—, y contarlo como mapeado ofrecería pedir
+                # un precio que no se puede pedir.
+                "con_ticker": sum(
+                    1 for info in mapa.values()
+                    if str(info.get("ticker") or "").strip()
+                ),
+                "sin_ticker": [
+                    {"instrumento": p.instrumento, "nombre": etiquetas[p.instrumento][0]}
+                    for p in c.posiciones
+                    if not str((mapa.get(p.instrumento) or {}).get("ticker") or "").strip()
+                ],
             }
         return self._con(_hacer)
 
@@ -510,6 +536,10 @@ class Cartera(ModuloBase):
             conocidos = [info["ticker"] for info in mapa.values()]
             actualizados, fallos, avisos = [], [], []
             for instrumento, info in mapa.items():
+                if not str(info.get("ticker") or "").strip():
+                    # Un instrumento con nombre y sin ticker no tiene precio que
+                    # pedir a Yahoo: se queda como está, no se cuenta como fallo.
+                    continue
                 try:
                     cot = fuente.obtener(info["ticker"], transporte=transporte)
                 except fuente.ErrorDePrecio as exc:
@@ -518,7 +548,11 @@ class Cartera(ModuloBase):
                     )
                     continue
                 service.guardar_precio(conn, instrumento, cot.actual, cot.moneda)
-                service.mapear(conn, instrumento, info["ticker"], info["clase"], cot.moneda)
+                # El nombre que publica la fuente se guarda con el precio, en la
+                # misma consulta: es lo que la pantalla pinta en vez del ticker.
+                # Sin nombre en la respuesta, `mapear` conserva el que hubiera.
+                service.mapear(conn, instrumento, info["ticker"], info["clase"],
+                               cot.moneda, nombre=cot.nombre)
                 service.guardar_cierres(conn, instrumento, cot.cierres)
                 actualizados.append({
                     "instrumento": instrumento, "ticker": info["ticker"],
