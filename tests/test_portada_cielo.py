@@ -41,6 +41,13 @@ def _dia(descripcion: str, **extra) -> clima.Dia:
     )
 
 
+def _hora(hora: int, descripcion: str | None) -> clima.Hora:
+    """Una hora de mentira con lo mínimo que pide `Hora`."""
+    return clima.Hora(
+        hora=hora, temperatura=18.0, prob_lluvia=0, descripcion=descripcion
+    )
+
+
 def test_sin_prevision_no_hay_cielo():
     """Sin previsión, `{}`: no se inventa un cielo despejado.
 
@@ -75,6 +82,35 @@ def test_el_aguanieve_pinta_nieve_y_no_lluvia():
     lo que se ve en la calle es nieve.
     """
     assert shell._cielo_portada(_dia("Aguanieve"))["estado"] == "nieve"
+
+
+def test_la_hora_manda_sobre_el_resumen_del_dia():
+    """S4: el día dice «Nublado» y la hora actual, «Despejado». Manda la hora.
+
+    El resumen del día es un promedio: si dice «Nublado», el fondo se quedaba
+    gris toda la jornada aunque a esta hora el cielo esté despejado. El usuario
+    lo pidió así: «el fondo del día cambiará también conforme a las horas, no en
+    base a un resumen del día».
+    """
+    dia = _dia("Nublado", horas=(_hora(3, "Nublado"), _hora(12, "Despejado")))
+
+    fondo = shell._cielo_portada(dia, datetime(2026, 11, 6, 12, 0))
+
+    assert fondo["estado"] == "sol", "la hora 12 se pinta con su condición"
+
+
+def test_sin_horas_el_cielo_se_cae_al_resumen_del_dia():
+    """Sin dato horario —caché vieja— se pinta el día, que es lo que había."""
+    dia = _dia("Nublado")
+
+    assert shell._cielo_portada(dia, datetime(2026, 11, 6, 12, 0))["estado"] == "nubes"
+
+
+def test_una_hora_sin_descripcion_se_cae_al_resumen_del_dia():
+    """Una caché anterior al código horario no inventa la condición de la hora."""
+    dia = _dia("Nublado", horas=(_hora(12, None),))
+
+    assert shell._cielo_portada(dia, datetime(2026, 11, 6, 12, 0))["estado"] == "nubes"
 
 
 def test_de_dia_dentro_de_la_ventana_del_sol_no_es_de_noche():

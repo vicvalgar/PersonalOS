@@ -196,13 +196,24 @@ Encima del degradado va la **escena** (`.cielo-fondo`): nubes de dos trazos —u
 masa suave y un contorno—, sol con rayos, luna y estrellas, lluvia y nieve. Un
 solo trazo fino se leía como clip-art. La escena es `aria-hidden` y se dibuja con
 JavaScript leyendo `data-cielo` y `data-noche` del `body`: sin JS no hay nubes,
-pero la condición y la temperatura siguen escritas en la minisla.
+pero la condición y la temperatura siguen escritas en el bloque del tiempo.
+
+El cielo **vive en un solo sitio** (`ui/templates/_cielo.html`): la capa del
+degradado, la definición de la nube y el script que dibuja la escena. Lo
+incluyen la Portada y la pantalla del Clima, así que las dos enseñan el mismo
+fondo y no pueden divergir.
+
+El estado sale de la **condición de la hora actual**, no del resumen del día
+(S4): el resumen es un promedio, y con él el fondo se quedaba gris toda la
+jornada aunque a esta hora el cielo esté despejado. Sin dato horario —caché
+vieja, `horas` vacío o `descripcion` en `None`— se cae a la descripción del día,
+que es lo que había: el cielo no se inventa.
 
 La noche **manda por orden**: `body[data-noche]` va después de los cuatro
 estados y tiene la misma especificidad, así que un cielo de sol a las once de la
-noche se pinta azul. Se calcula con el amanecer y el atardecer que ya trae el
-día (comparación de texto, mismo formato) y, si faltan, por la hora: antes de
-las 7 o después de las 21.
+noche se pinta azul. Y manda también por encima de la condición de la hora. Se
+calcula con el amanecer y el atardecer que ya trae el día (comparación de texto,
+mismo formato) y, si faltan, por la hora: antes de las 7 o después de las 21.
 
 **Sin previsión no hay `data-cielo`** y la portada se queda en `--bg-base`. No
 se inventa un cielo despejado cuando no hay dato: eso sería afirmar algo que no
@@ -224,13 +235,14 @@ texto de al lado ya nombra el módulo, y un lector de pantalla no tiene que oír
 «gráfico de líneas, Cartera». Portada y Opciones no llevan icono porque no son
 módulos.
 
-### La minisla
+### El bloque del tiempo
 
-La tarjeta del tiempo de la portada tiene proporción de móvil: `.isla`, ancho
-máximo 340 px, `aspect-ratio: 9 / 17`, notch arriba e indicador abajo. **No es un
-mockup de móvil** —no lleva barra de estado ni iconos de app— sino una ventana
-con esa forma, para que el cielo de adentro se lea como cielo y no como fondo de
-tarjeta. El cielo de la minisla es el mismo del día: no pueden contradecirse.
+El tiempo de la Portada es **una tarjeta más** de la rejilla (S2): la misma
+`card widget`, el mismo título con icono y enlace al módulo, y el mismo sitio en
+el orden que se configura en Opciones. No lleva tinte propio: el cielo ya es el
+fondo de la página y un tinte encima lo ensuciaría. Dentro usa las clases de sus
+hermanos —`.cifra` para la cifra grande, `.detalle` y `.pie` para lo secundario—
+para que se lea como ellos.
 
 La cifra grande es el **máximo** del día, no la temperatura de ahora: es el dato
 que trae la previsión diaria, y decir otra cosa sería inventar.

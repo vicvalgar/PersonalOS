@@ -289,7 +289,10 @@ def test_cada_dia_se_abre_en_su_sitio_con_su_nombre_en_la_cara_y_su_detalle(clie
 
     assert rejilla.count("<details") == 6, "los seis días siguientes se abren en su sitio"
     assert rejilla.count("</details>") == 6
-    assert "<script" not in html, "la tarjeta se abre sin JavaScript"
+    assert "<script" not in rejilla, "la tarjeta se abre sin JavaScript"
+    # El único script de la pantalla es el del cielo, que es decoración: sin él
+    # no hay nubes, pero los días se siguen abriendo y leyendo igual.
+    assert html.count("<script") == 1, "un script nuevo, y no el del cielo"
 
     for tarjeta in tarjetas:
         assert re.search(r"<summary[^>]*>", tarjeta), "cada tarjeta tiene su cara pulsable"
@@ -570,6 +573,27 @@ def test_la_pantalla_del_clima_lleva_el_cielo_de_su_propia_condición(cliente):
 
     assert re.search(r'<body[^>]*data-cielo="lluvia"', html), (
         "con lluvia el fondo cambia: es el cielo de su condición, no un color fijo"
+    )
+
+
+def test_la_pantalla_del_clima_dibuja_la_escena_del_cielo(cliente):
+    """S3: el fondo del Clima es el de la Portada, con su escena dibujada.
+
+    El usuario lo pidió así: «el fondo de clima será como el de la portada». El
+    bloque vive en `_cielo.html` y lo incluyen las dos pantallas, así que no
+    pueden divergir: el degradado, la definición de la nube y la capa donde el
+    script dibuja van juntos.
+    """
+    _sembrar()
+
+    html = _pagina(cliente)
+
+    assert 'class="cielo-capa"' in html, "falta la capa del degradado"
+    assert '<svg class="cielo-fondo"' in html, "falta la capa de la escena"
+    assert 'id="cielo-nube"' in html, "la nube va en su propio SVG"
+    assert "'.cielo-fondo'" in html, "el script dibuja sólo en la capa del fondo"
+    assert html.index('class="cielo-fondo"') < html.index("<h1>Clima</h1>"), (
+        "la escena va arriba del todo, dentro del contenido"
     )
 
 

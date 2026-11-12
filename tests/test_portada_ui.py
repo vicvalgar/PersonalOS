@@ -102,9 +102,8 @@ def _pagina(cliente) -> str:
 def _bloques(html: str) -> list[str]:
     """Los bloques de la rejilla, en el orden en que se pintan.
 
-    La minisla queda fuera: va arriba del todo, fuera de las columnas, así que no
-    forma parte del orden configurable. Se recorta el HTML en la rejilla para no
-    contarla.
+    Los seis son tarjetas de la rejilla: el del tiempo también, desde que dejó de
+    ser una minisla con forma de móvil fuera de las columnas (S2).
     """
     rejilla = re.search(r'<div class="portada(?:\s+portada-una)?">', html)
     assert rejilla, "la portada no tiene rejilla"
@@ -123,10 +122,20 @@ def _seccion(html: str, ident: str) -> str:
     return encontrado.group(0)
 
 
-def _sembrar_clima() -> None:
-    """Deja la previsión en la caché del módulo: el camino real, sin red."""
+def _sembrar_clima(hoy: int | None = None) -> None:
+    """Deja la previsión en la caché del módulo: el camino real, sin red.
+
+    `hoy` cambia el código WMO del primer día, que es el que dibuja la tarjeta
+    del tiempo y decide el cielo del fondo.
+    """
+    payload = PAYLOAD
+    if hoy is not None:
+        payload = {**PAYLOAD, "daily": {
+            **PAYLOAD["daily"],
+            "weather_code": [hoy] + PAYLOAD["daily"]["weather_code"][1:],
+        }}
     with shell.conexion() as conn:
-        clima.guardar_cache(conn, clima.celda(), PAYLOAD)
+        clima.guardar_cache(conn, clima.celda(), payload)
 
 
 def _posicion(cliente, instrumento: str, cantidad: str, precio: str) -> None:
@@ -194,15 +203,12 @@ def test_sin_preferencia_guardada_la_portada_es_la_de_hoy(cliente):
 
     html = _pagina(cliente)
 
-    # La minisla va fuera de la rejilla, así que no entra en el orden
-    # configurable; los demás bloques conservan el suyo en las dos columnas.
+    # El tiempo es un bloque más: entra en la rejilla en el orden guardado, que
+    # por defecto lo pone justo después de «Ahora».
     assert _bloques(html) == [
-        "portada-ahora", "portada-dias",
+        "portada-ahora", "portada-clima", "portada-dias",
         "portada-cartera", "portada-notas", "portada-pendientes",
     ]
-    isla = re.search(r'<div class="portada-isla">.*?</section>', html, re.S)
-    assert isla, "la minisla no está fuera de la rejilla"
-    assert 'id="portada-clima"' in isla.group(0)
     assert html.count('class="portada-columna"') == 2, "la rejilla perdió una columna"
     assert "portada-una" not in html
 
@@ -286,6 +292,103 @@ def test_sin_prevision_el_bloque_del_tiempo_no_dibuja_los_dias(cliente):
     html = _pagina(cliente)
 
     assert "id=\"portada-dias\"" not in html
+
+
+def _icono_del_tiempo(html: str) -> str:
+    """El SVG del icono del tiempo dentro de la tarjeta."""
+    escena = re.search(r'<svg class="clima-escena".*?</svg>',
+                       _seccion(html, "portada-clima"), re.S)
+    assert escena, "la tarjeta del tiempo no dibuja el icono"
+    return escena.group(0)
+
+
+def test_el_icono_del_tiempo_sigue_al_dia_y_no_pinta_sol_siempre(cliente):
+    """A1: un día nublado no lleva sol en el icono.
+
+    La macro de la Portada era una copia de la del Clima y se quedó con el sol
+    fijo: dibujaba sol y nube para «Nublado», con la palabra al lado. El usuario
+    lo reportó: «veo soleado por aquí, no nublado».
+    """
+    _sembrar_clima(hoy=3)  # 3 = Nublado
+
+    html = _pagina(cliente)
+    icono = _icono_del_tiempo(html)
+
+    assert "Nublado" in _seccion(html, "portada-clima")
+    assert "--cielo-sol" not in icono, "un día nublado no lleva sol"
+    assert "--text-primary" in icono, "la nube sigue siendo trazo de tinta"
+
+
+def test_el_icono_del_tiempo_pinta_el_sol_cuando_lo_hace(cliente):
+    """El sol se dibuja cuando el día lo dice, y sólo entonces."""
+    _sembrar_clima(hoy=0)  # 0 = Despejado
+
+    assert "--cielo-sol" in _icono_del_tiempo(_pagina(cliente))
+
+
+def test_el_icono_del_tiempo_pinta_la_lluvia_y_no_el_sol(cliente):
+    _sembrar_clima(hoy=63)  # 63 = lluvia moderada
+
+    icono = _icono_del_tiempo(_pagina(cliente))
+
+    assert "--cielo-lluvia" in icono
+    assert "--cielo-sol" not in icono, "un día de lluvia no lleva sol"
+
+
+def test_el_tiempo_es_una_tarjeta_mas_de_la_rejilla(cliente):
+    """S2: mismo recuadro, mismo título con icono y enlace que los demás bloques.
+
+    El usuario lo pidió así: «en la portada el clima, su recuadro debe de estar
+    como el resto». Se va la forma de móvil y el bloque entra en la rejilla, en
+    el orden que se configura en Opciones, con las clases de sus hermanos.
+    """
+    _sembrar_clima()
+
+    html = _pagina(cliente)
+    bloque = _seccion(html, "portada-clima")
+
+    assert re.search(
+        r'<section class="card widget" id="portada-clima" data-tono="clima"', html
+    ), "el tiempo no es una tarjeta como las demás"
+    assert '<h2 id="w-clima"><a href="/modulo/clima">' in bloque, (
+        "el título no es la puerta al módulo, como en Cartera y los días"
+    )
+    assert "El tiempo" in bloque
+    assert 'class="cifra"' in bloque, "la cifra grande usa la clase de la cartera"
+    assert 'class="detalle"' in bloque, "lo secundario usa `.detalle`"
+    assert "24" in bloque, "la cifra grande sigue siendo el máximo de hoy"
+
+
+def test_no_queda_rastro_de_la_minisla(cliente):
+    """S1 y S2: ni la forma de móvil, ni el notch, ni sus reglas de CSS.
+
+    La escena que iba dentro de la minisla desaparece con ella: la Portada se
+    queda con la capa del fondo, que es de la página entera.
+    """
+    _sembrar_clima()
+
+    html = _pagina(cliente)
+
+    for marca in ("portada-isla", "isla-notch", "isla-home", "isla-temp",
+                  "isla-estado", "isla-sub", "isla-lugar"):
+        assert marca not in html, f"la portada todavía pinta {marca}"
+    assert "cielo-escena" not in html, "la escena de la minisla se fue con ella"
+    for regla in (".isla", ".portada-isla", "--notch"):
+        assert regla not in CSS, f"tokens.css todavía tiene {regla}"
+
+
+def test_la_portada_dibuja_la_escena_del_cielo(cliente):
+    """S3: la escena vive en `_cielo.html` y la comparten la Portada y el Clima.
+
+    La definición de la nube va en su propio SVG: el script hace `innerHTML`
+    sobre `.cielo-fondo` y borraría el `<symbol>` antes de dibujar.
+    """
+    html = _pagina(cliente)
+
+    assert 'class="cielo-capa"' in html, "falta la capa del degradado"
+    assert '<svg class="cielo-fondo"' in html, "falta la capa de la escena"
+    assert 'id="cielo-nube"' in html, "la nube va en su propio SVG"
+    assert "'.cielo-fondo'" in html, "el script dibuja sólo en la capa del fondo"
 
 
 # --- La cartera --------------------------------------------------------------
@@ -504,6 +607,7 @@ def test_una_cache_vieja_se_ensena_con_su_fecha(cliente):
     bloque = _seccion(_pagina(cliente), "portada-clima")
 
     assert "Previsión del" in bloque
+    assert 'class="pie"' in bloque, "la fecha de la previsión va en el pie de la tarjeta"
     assert "Hoy," not in bloque, "una previsión de hace una semana no es hoy"
     assert "24" in bloque, "el dato sigue ahí: es viejo, no ausente"
 

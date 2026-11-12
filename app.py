@@ -35,6 +35,7 @@ from modules.designer import service as dsp
 from modules.finance import service as fin
 from modules.reader import service as lectura
 from modules.tutor import service as tutoria
+from modules.weather import service as tiempo
 from modules import registry
 
 RAIZ = Path(__file__).resolve().parent
@@ -233,32 +234,6 @@ def _portada_clima() -> dict:
     }
 
 
-# El cielo de la portada: cuatro estados y la noche aparte. El fondo sólo sabe
-# distinguir cuatro cielos, así que la descripción del día se resume a uno. El
-# orden importa: «aguanieve» lleva «nieve» y «lluvia helada» lleva «lluvia».
-_CIELOS = (
-    ("nieve", ("nieve", "aguanieve", "granos")),
-    ("lluvia", ("lluvia", "chubasco", "tormenta", "llovizna")),
-    ("sol", ("despejado", "soleado")),
-)
-
-
-def _es_de_noche(hoy, momento: datetime | None = None) -> bool:
-    """Si a esta hora ya es de noche, con el amanecer y el atardecer del día.
-
-    Los dos vienen de Open-Meteo como `2026-11-06T07:52`, en hora local y con el
-    mismo formato, así que la comparación es de texto y no hay que interpretar
-    fechas. Sin ellos se cae a la hora: antes de las 7 o después de las 21.
-    """
-    momento = momento or datetime.now()
-    ahora = momento.strftime("%Y-%m-%dT%H:%M")
-    amanecer = getattr(hoy, "amanecer", None)
-    atardecer = getattr(hoy, "atardecer", None)
-    if amanecer and atardecer:
-        return not (amanecer <= ahora <= atardecer)
-    return momento.hour < 7 or momento.hour >= 21
-
-
 def _cielo_portada(hoy, momento: datetime | None = None) -> dict:
     """El estado del cielo para pintar el fondo de la portada.
 
@@ -266,16 +241,14 @@ def _cielo_portada(hoy, momento: datetime | None = None) -> dict:
     temperaturas las da el bloque del clima. Sin previsión devuelve un
     diccionario vacío y la portada se queda en su fondo normal, porque inventar
     un cielo despejado cuando no hay dato es afirmar algo que no se sabe.
+
+    El resumen —cuatro cielos, la noche aparte y la condición de la hora actual
+    con caída al día— lo decide el servicio del clima: es el mismo que pinta la
+    pantalla del Clima, y con dos copias las dos pantallas podían discrepar.
     """
     if hoy is None:
         return {}
-    descripcion = (getattr(hoy, "descripcion", "") or "").lower()
-    estado = "nubes"
-    for nombre, pistas in _CIELOS:
-        if any(pista in descripcion for pista in pistas):
-            estado = nombre
-            break
-    return {"estado": estado, "noche": _es_de_noche(hoy, momento)}
+    return tiempo.cielo([hoy], momento)
 
 
 def _cambio_del_dia(serie: list[dict]) -> dict | None:

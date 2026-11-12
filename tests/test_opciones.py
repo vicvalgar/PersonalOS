@@ -303,9 +303,10 @@ def test_el_tema_elegido_llega_a_la_hoja_con_el_nombre_que_entiende(cliente):
 def _bloques(html: str) -> list[str]:
     """Los bloques de la rejilla, en el orden en que se pintan.
 
-    La minisla queda fuera: va arriba del todo, fuera de las columnas, así que no
-    forma parte del orden configurable. Se recorta el HTML en la rejilla para no
-    contarla.
+    Los seis son tarjetas de la rejilla, el del tiempo también: desde que dejó de
+    ser una minisla con forma de móvil fuera de las columnas (S2 de
+    `odd/tasks/portada-cielo.md`), entra en el orden configurable como cualquier
+    otro. Se recorta el HTML en la rejilla para no contar la cabecera.
     """
     rejilla = re.search(r'<div class="portada(?:\s+portada-una)?">', html)
     assert rejilla, "la portada no tiene rejilla"
@@ -382,14 +383,14 @@ def test_una_accion_guarda_redirige_y_ensena_el_resultado(cliente):
 def test_guardar_un_orden_cambia_el_orden_en_que_se_pinta_la_portada(cliente):
     """S6: lo guardado se lee en cada render y la portada lo respeta."""
     assert _bloques(_html(cliente)) == [
-        "portada-ahora", "portada-cartera",
-        "portada-notas", "portada-pendientes",
+        "portada-ahora", "portada-clima",
+        "portada-cartera", "portada-notas", "portada-pendientes",
     ]
 
     _ordenar(cliente, "subir", "notas")
 
     assert _bloques(_html(cliente)) == [
-        "portada-ahora", "portada-notas",
+        "portada-ahora", "portada-clima", "portada-notas",
         "portada-cartera", "portada-pendientes",
     ]
 
@@ -407,8 +408,8 @@ def test_ocultar_un_bloque_lo_quita_y_se_puede_mostrar(cliente):
 
     assert _ordenar(cliente, "mostrar", "clima").status_code == 303
     assert _bloques(_html(cliente)) == [
-        "portada-ahora", "portada-cartera",
-        "portada-notas", "portada-pendientes",
+        "portada-ahora", "portada-clima",
+        "portada-cartera", "portada-notas", "portada-pendientes",
     ]
 
 
@@ -459,7 +460,7 @@ def test_un_nombre_desconocido_en_el_orden_guardado_se_ignora(cliente):
     html = _html(cliente)
 
     assert _bloques(html) == [
-        "portada-ahora", "portada-notas",
+        "portada-ahora", "portada-clima", "portada-notas",
         "portada-cartera", "portada-pendientes",
     ]
 
@@ -470,7 +471,7 @@ def test_un_bloque_que_no_esta_en_el_orden_aparece_al_final(cliente):
         pref.escribir(conn, pref.CLAVE_ORDEN_PORTADA, "pendientes")
 
     assert _bloques(_html(cliente)) == [
-        "portada-ahora", "portada-pendientes",
+        "portada-ahora", "portada-clima", "portada-pendientes",
         "portada-cartera", "portada-notas",
     ]
 
@@ -499,7 +500,7 @@ def test_si_una_columna_se_queda_sin_bloques_la_otra_ocupa_el_ancho(cliente):
 
     html = _html(cliente)
 
-    assert _bloques(html) == ["portada-ahora"]
+    assert _bloques(html) == ["portada-ahora", "portada-clima"]
     assert 'class="portada portada-una"' in html
     assert html.count('class="portada-columna"') == 1, (
         "la columna vacía se sigue pintando y deja el hueco"

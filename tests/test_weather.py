@@ -74,6 +74,9 @@ def payload_completo() -> dict:
         "apparent_temperature": [13.6, 12.9, 12.4, 22.1, 23.8],
         "relative_humidity_2m": [78, 81, 84, 52, 48],
         "wind_gusts_10m": [8.4, 9.1, 10.3, 26.5, 28.9],
+        # El código WMO de cada hora: despejado, nublado y lluvia, para que la
+        # condición de la hora se distinga de la del día (hoy es despejado).
+        "weather_code": [0, 3, 63, 0, 0],
     }
     return p
 
@@ -102,6 +105,7 @@ def test_la_peticion_pide_la_probabilidad_diaria_y_las_horas():
         "apparent_temperature",
         "relative_humidity_2m",
         "wind_gusts_10m",
+        "weather_code",
     ]
 
 
@@ -319,6 +323,65 @@ def test_una_lista_de_horas_mas_corta_que_el_tiempo_no_corre_las_demas():
 
     assert [h.prob_lluvia for h in dias[0].horas] == [0, None, None]
     assert [h.temperatura for h in dias[0].horas] == [14.2, 13.8, 13.5]
+
+
+def test_el_codigo_del_tiempo_de_cada_hora_llega_a_su_hora():
+    dias = service.interpretar(payload_completo())
+
+    assert [(h.hora, h.descripcion) for h in dias[0].horas] == [
+        (0, "Despejado"),
+        (1, "Nublado"),
+        (2, "Lluvia"),
+    ]
+    assert [h.descripcion for h in dias[1].horas] == ["Despejado", "Despejado"]
+
+
+def test_una_hora_sin_codigo_queda_sin_descripcion_y_no_corre_las_demas():
+    p = payload_completo()
+    p["hourly"]["weather_code"][1] = None
+
+    dias = service.interpretar(p)
+
+    assert [h.descripcion for h in dias[0].horas] == ["Despejado", None, "Lluvia"], (
+        "sin código no hay condición: `None`, no una cadena vacía"
+    )
+    assert [h.temperatura for h in dias[0].horas] == [14.2, 13.8, 13.5]
+
+
+def test_un_payload_sin_codigo_por_hora_queda_sin_descripcion():
+    p = payload_completo()
+    del p["hourly"]["weather_code"]
+
+    dias = service.interpretar(p)
+
+    assert [h.descripcion for h in dias[0].horas] == [None, None, None], (
+        "una caché anterior a pedir el código no inventa la condición"
+    )
+    assert [h.prob_lluvia for h in dias[0].horas] == [0, 10, 20]
+
+
+# --- El cielo del fondo: la hora manda sobre el resumen del día -------------
+
+def test_el_cielo_de_la_hora_manda_sobre_el_resumen_del_dia():
+    """S4: el día dice «Despejado» y la hora actual, «Nublado». Manda la hora."""
+    dias = service.interpretar(payload_completo())
+    momento = datetime.fromisoformat(f"{dias[0].fecha}T01:00")
+
+    fondo = service.cielo(dias, momento)
+
+    assert dias[0].descripcion == "Despejado", "el resumen del día no cambió"
+    assert fondo["estado"] == "nubes", "la condición de la hora es la que se pinta"
+    assert fondo["noche"] is True, "la noche sigue mandando por encima"
+
+
+def test_sin_dato_horario_el_cielo_se_cae_al_resumen_del_dia():
+    """Una caché vieja no trae horas: se pinta el día, que es lo que había."""
+    dias = service.interpretar(payload_falso())
+
+    assert dias[0].horas == ()
+    assert service.cielo(dias, datetime.fromisoformat(f"{dias[0].fecha}T12:00"))[
+        "estado"
+    ] == "sol"
 
 
 def test_un_payload_viejo_sin_los_campos_nuevos_sigue_parseando():

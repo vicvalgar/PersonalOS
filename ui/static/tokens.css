@@ -1820,7 +1820,7 @@ body[data-noche] { --cielo-peso: 3; }
 
 /* --- La escena del cielo (A1, A3) ---------------------------------------------
    Nubes, sol, luna, lluvia y nieve, dibujadas en SVG. Es decoración: va
-   `aria-hidden` y la condición está escrita al lado en la minisla. Las nubes
+   `aria-hidden` y la condición está escrita al lado en el bloque del tiempo. Las nubes
    llevan dos trazos —una masa suave y un contorno— porque un solo trazo fino se
    leía como clip-art. */
 .cielo-fondo {
@@ -1852,89 +1852,6 @@ body[data-noche] { --cielo-peso: 3; }
 @keyframes cielo-deriva {
   from { transform: translateX(-10px); }
   to   { transform: translateX(10px); }
-}
-
-/* --- La minisla (A2) ---------------------------------------------------------
-   La tarjeta del tiempo con forma de móvil: 9/17, notch arriba, indicador
-   abajo. No es un mockup de móvil —no hay barra de estado ni iconos de app—
-   sino una ventana con la proporción de una, para que el cielo de adentro se
-   lea como cielo y no como fondo de tarjeta. */
-.isla {
-  position: relative;
-  /* Compacta: con 340 px y 9/17 medía 604 px de alto y se comía la página. A
-     200 px mide 356 px, que es una tarjeta de verdad y no un móvil pegado
-     arriba. */
-  width: min(200px, 100%);
-  aspect-ratio: 9 / 17;
-  border-radius: calc(var(--radius-sheet) * 2);
-  overflow: hidden;
-  box-shadow: var(--shadow-md);
-  border: 1px solid var(--separator);
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: var(--space-6) var(--space-6) var(--space-8);
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--cielo-fondo, var(--cielo-nubes)) calc(var(--velo-cielo) * 2), var(--cielo-base)),
-    color-mix(in srgb, var(--cielo-fondo, var(--cielo-nubes)) var(--velo-cielo), var(--cielo-base))
-  );
-}
-.isla > svg { position: absolute; left: 0; top: var(--space-12); width: 100%; }
-.isla-notch {
-  position: absolute;
-  top: var(--space-3);
-  left: 50%;
-  transform: translateX(-50%);
-  width: 88px;
-  height: 24px;
-  border-radius: 12px;
-  background: var(--separator);
-}
-.isla-home {
-  position: absolute;
-  bottom: var(--space-2);
-  left: 50%;
-  transform: translateX(-50%);
-  width: 96px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--text-tertiary);
-}
-
-/* La minisla va arriba del todo y centrada, como protagonista de la página, no
-   como una tarjeta más de la rejilla: «yo lo quiero arriba del todo de la
-   página no que sea un cuadrado más». */
-.portada-isla {
-  display: flex;
-  justify-content: center;
-  padding: var(--space-2) var(--space-6) var(--space-6);
-}
-.isla-lugar {
-  position: relative;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-.isla-temp {
-  position: relative;
-  font-size: var(--text-2xl);
-  font-weight: 300;
-  line-height: 1;
-  letter-spacing: -0.03em;
-}
-.isla-estado {
-  position: relative;
-  font-size: var(--text-md);
-  font-weight: 600;
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-}
-.isla-sub {
-  position: relative;
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2014,6 +1931,11 @@ main > .card + .card { margin-top: var(--space-6); }
   margin-top: var(--space-2);
 }
 .clima-escena { width: 88px; height: 66px; flex: 0 0 auto; }
+/* En la tarjeta de la Portada el dibujo y la condición son una sola pieza, así
+   que el SVG va en línea con la palabra. Apoyado en la línea base —lo que hace
+   por defecto— el texto quedaba colgando del borde de abajo del dibujo; se
+   alinea por el centro y se le da el aire del `gap` de los títulos. */
+.portada .clima-escena { vertical-align: middle; margin-right: var(--space-2); }
 .grados {
   margin: 0;
   font-family: var(--font-mono);

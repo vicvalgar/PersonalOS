@@ -63,18 +63,21 @@ class Clima(ModuloBase):
             `viento_kmh` (viento sostenido), o `None`.
           - `horas`: las horas de ese día, en orden, cada una un
             `service.Hora(hora, temperatura, prob_lluvia, sensacion, humedad,
-            racha_kmh, lluvia_mm)` con `hora` de 0 a 23, la sensación térmica
-            en grados, la humedad en porcentaje, la racha de esa hora en km/h
-            y los milímetros que caen en esa hora. Vacío si no hay dato
-            horario.
+            racha_kmh, lluvia_mm, descripcion)` con `hora` de 0 a 23, la
+            sensación térmica en grados, la humedad en porcentaje, la racha de
+            esa hora en km/h, los milímetros que caen en esa hora y la
+            condición de esa hora en español (`None` si el payload no trae el
+            código). Vacío si no hay dato horario.
 
         Y dos cosas más, derivadas de esos mismos días y sin una segunda
         consulta, para que la pantalla no decida reglas:
 
           - `cielo`: `{"estado": ..., "noche": ...}` para pintar el fondo, con
             el mismo estado de cuatro cielos que usa la portada (`sol`,
-            `nubes`, `lluvia`, `nieve`). Vacío si no hay previsión: un cielo
-            inventado afirmaría un tiempo que no consta.
+            `nubes`, `lluvia`, `nieve`), decidido por la condición de la hora
+            actual y con caída a la del día cuando no hay dato horario. Vacío
+            si no hay previsión: un cielo inventado afirmaría un tiempo que no
+            consta.
           - `resumen`: las frases de la semana —«Coge paraguas el miércoles.»,
             «Ojo con el viento el viernes.»—, la lluvia antes que el viento y
             ninguna si no hay nada que contar. Los umbrales son del servicio

@@ -117,6 +117,10 @@ class Hora:
     racha_kmh: float | None = None
     # Milímetros que caen en esa hora. `None`, no 0: sin dato no es «no llueve».
     lluvia_mm: float | None = None
+    # La condición de esa hora, ya en español («Despejado», «Lluvia»). `None` si
+    # el payload no trae el código —una caché anterior a pedirlo—: sin código no
+    # se sabe la condición, y quien pinta decide qué hacer con el hueco.
+    descripcion: str | None = None
 
 
 @dataclass(frozen=True)
@@ -159,6 +163,21 @@ def es_de_noche(hoy: Dia, momento: datetime | None = None) -> bool:
     return momento.hour < 7 or momento.hour >= 21
 
 
+def _descripcion_de_la_hora(hoy: Dia, momento: datetime | None) -> str:
+    """La condición de esta hora, o la del día si no hay dato horario.
+
+    El resumen del día es un promedio: si dice «Nublado», el fondo se quedaba
+    gris toda la jornada aunque a esta hora el cielo esté despejado. La hora
+    manda; sin ella —caché vieja, `horas` vacío o `descripcion` en `None`— se cae
+    al día, que es lo que había: el cielo no se inventa.
+    """
+    momento = momento or datetime.now()
+    for hora in hoy.horas:
+        if hora.hora == momento.hour and hora.descripcion:
+            return hora.descripcion
+    return hoy.descripcion or ""
+
+
 def cielo(dias: list[Dia], momento: datetime | None = None) -> dict:
     """El estado del cielo para pintar el fondo de la pantalla del clima.
 
@@ -167,13 +186,16 @@ def cielo(dias: list[Dia], momento: datetime | None = None) -> dict:
     fondo. Sin previsión devuelve un diccionario vacío, porque inventar un cielo
     despejado cuando no hay dato es afirmar algo que no se sabe.
 
+    La condición sale de la hora actual y no del resumen del día (S4), con la
+    caída al día cuando no hay dato horario. La noche sigue mandando por encima.
+
     Los cuatro estados y la noche son los mismos que usa la portada, así que las
     dos pantallas pintan el mismo cielo con el mismo degradado.
     """
     if not dias:
         return {}
     hoy = dias[0]
-    descripcion = (hoy.descripcion or "").lower()
+    descripcion = _descripcion_de_la_hora(hoy, momento).lower()
     estado = "nubes"
     for nombre, pistas in CIELOS:
         if any(pista in descripcion for pista in pistas):
@@ -260,13 +282,29 @@ def _texto(valor) -> str | None:
     return valor if isinstance(valor, str) and valor else None
 
 
+def _descripcion(valor) -> str | None:
+    """La condición de un código WMO, o `None` si falta o no es un número.
+
+    `None`, no «Sin dato»: sin código no consta la condición, y es quien pinta
+    el cielo quien decide qué hacer con el hueco. Nunca levanta, igual que
+    `_probabilidad` y `_temperatura`.
+    """
+    if valor is None:
+        return None
+    try:
+        return describir(valor)[0]
+    except (TypeError, ValueError):
+        return None
+
+
 def _horas(payload: dict) -> dict[str, tuple[Hora, ...]]:
     """Agrupa las horas por fecha: `{"2026-11-06": (Hora(0, ...), ...)}`.
 
     `time`, `temperature_2m`, `precipitation_probability`, `precipitation`,
-    `apparent_temperature`, `relative_humidity_2m` y `wind_gusts_10m` son
-    arrays paralelos: se recorren por índice, así que un nulo se queda en su
-    hora y no desplaza a las siguientes. Una marca de tiempo ilegible se salta.
+    `apparent_temperature`, `relative_humidity_2m`, `wind_gusts_10m` y
+    `weather_code` son arrays paralelos: se recorren por índice, así que un nulo
+    se queda en su hora y no desplaza a las siguientes. Una marca de tiempo
+    ilegible se salta.
     """
     horario = payload.get("hourly")
     if not isinstance(horario, dict):
@@ -278,6 +316,7 @@ def _horas(payload: dict) -> dict[str, tuple[Hora, ...]]:
     sensaciones = _lista(horario.get("apparent_temperature"))
     humedades = _lista(horario.get("relative_humidity_2m"))
     rachas = _lista(horario.get("wind_gusts_10m"))
+    codigos = _lista(horario.get("weather_code"))
 
     por_fecha: dict[str, list[Hora]] = {}
     for i, marca in enumerate(tiempos):
@@ -298,6 +337,7 @@ def _horas(payload: dict) -> dict[str, tuple[Hora, ...]]:
                 humedad=_probabilidad(_en(humedades, i)),
                 racha_kmh=_temperatura(_en(rachas, i)),
                 lluvia_mm=_temperatura(_en(lluvias, i)),
+                descripcion=_descripcion(_en(codigos, i)),
             )
         )
     return {fecha: tuple(horas) for fecha, horas in por_fecha.items()}
@@ -312,7 +352,8 @@ def _url(lat: float, lon: float) -> str:
                  "wind_speed_10m_max,sunrise,sunset,uv_index_max,"
                  "wind_gusts_10m_max",
         "hourly": "temperature_2m,precipitation_probability,precipitation,"
-                  "apparent_temperature,relative_humidity_2m,wind_gusts_10m",
+                  "apparent_temperature,relative_humidity_2m,wind_gusts_10m,"
+                  "weather_code",
         "timezone": "Europe/Madrid",
         "forecast_days": "7",
     }

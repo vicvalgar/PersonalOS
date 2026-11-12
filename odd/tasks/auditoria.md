@@ -24,6 +24,12 @@ forma de móvil (iPhone o Android) con lo del tiempo adentro.
 > «El fondo del clima también es un poquito feo y las nubes No me gustan del
 > todo»
 
+**A1, A2 y A3 se trabajan en `odd/tasks/portada-cielo.md`, con un cambio de
+rumbo**: la minisla con forma de móvil se descarta. El bloque del tiempo pasa a
+ser una tarjeta más de la rejilla, el notch desaparece, el fondo del Clima se ve
+como el de la Portada y el cielo del fondo sigue la condición de la hora actual
+en vez del resumen del día. Cita literal en L1 de ese documento.
+
 **A4 — Nada de minúsculas.** El texto de la portada, al menos el del día de hoy,
 sale en minúsculas y ya lo había pedido antes.
 > «Aparte de que tiene minúsculas al menos del día de hoy que ya te he dicho que
