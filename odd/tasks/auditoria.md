@@ -45,6 +45,14 @@ tiene por qué acabar en el vault: hay que poder elegir.
 **A7 — Falta poder añadir desde la pantalla.**
 > «Y también la posibilidad de añadir que no tiene ahora mismo.»
 
+**A19 — Después de leer, decidir qué hacer con la nota.** Las de «para leer
+después» no pueden quedarse ahí para siempre: una vez leídas hay que poder
+elegir entre integrarlas en Obsidian, procesarlas para conocimiento (RAG), o
+quitarlas.
+> «Las notas en para leer después una vez leidas debo decidir que hacer con
+> ellas, si integrarlas en Obsdian, hacer rag/procesamiento y para conocimiento o
+> quitarlas.»
+
 ## Proyectos
 
 **A8 — Que el modelo local ayude a crearlo.** A partir del input del usuario y
@@ -90,6 +98,11 @@ la URL vieja responde 302)*
 
 **A14 — Faltan gráficos.** *(hecho: `2fe7ac6` — gasto por categoría, tendencia del
 gasto y quién puso el dinero en lo compartido)*
+
+**A20 — Las categorías se ponen solas.** Al registrar un gasto, la categoría
+debería deducirse por palabras clave, con la opción de editarla después.
+> «Las categorias de de finance quizas deberia hacerce solas en base a key words
+> y dar opcion a editarlas después.»
 
 **A15 — Refrescar Telegram desde la pantalla.** Por si entró algo, aunque después
 lo reclasifique él. Quizá también para Notas.
@@ -172,6 +185,14 @@ nada que reparar. La prescripción nativa es partir. Con las rebanadas hechas,
 `assess` dice **`reviewDue: false`** en las dos que se midieron —la más chica y la
 más grande— porque cada una queda por debajo del presupuesto. O sea: el corte no
 sólo desbloquea la revisión, la vuelve innecesaria.
+
+## Fallos vistos en vivo
+
+**El debate se quedaba sin tokens.** Al pulsar «actualizar» en Análisis: «el
+argumento alcista (ronda 1): el proveedor devolvió una respuesta vacía y los 1200
+tokens de salida se fueron en razonamiento». `max_tokens` es un techo, no un
+gasto: subirlo no cuesta más en una llamada que sale bien. Pasa de 1.200 a 4.096
+en `modules/trading/debate.py`.
 
 ## Decisiones cerradas
 

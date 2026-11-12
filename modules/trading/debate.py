@@ -90,6 +90,13 @@ VEREDICTOS = ("comprar", "mantener", "vender")
 
 # S1: lo único que sale es dato público. No hay ninguna posición, cantidad ni
 # importe en estos prompts, y la clasificación lo declara en el punto de origen.
+# `max_tokens` es un techo, no un gasto: una llamada que sale bien termina cuando
+# el modelo termina, y subir el techo no cuesta un token más. Con 1.200 el modelo
+# se quedaba sin margen después de razonar y devolvía vacío —el usuario lo vio en
+# vivo: «el argumento alcista (ronda 1): el proveedor devolvió una respuesta vacía
+# y los 1200 tokens de salida se fueron en razonamiento»—. 4.096 deja aire para el
+# razonamiento más la respuesta sin cambiar el coste de las llamadas que ya
+# funcionaban.
 CLASIFICACION = "public"
 
 # S2: Mistral por el router que ya existe. `grande` es la clave lógica; el
@@ -568,7 +575,7 @@ def _router_por_defecto() -> Router:
 
 
 def debate(informes: dict, *, router: Any = None, rondas: int = 1,
-           max_tokens: int = 1200) -> dict:
+           max_tokens: int = 4096) -> dict:
     """Corre el debate sobre los cuatro informes y devuelve la forma de siempre.
 
     `informes` es `{"tecnico", "fundamentales", "noticias", "sentimiento"}`, y
@@ -687,7 +694,7 @@ def debate(informes: dict, *, router: Any = None, rondas: int = 1,
 
 
 def debate_lote(lotes: Mapping[str, Mapping], *, router: Any = None,
-                rondas: int = 1, max_tokens: int = 1200) -> dict:
+                rondas: int = 1, max_tokens: int = 4096) -> dict:
     """El mismo debate, sobre N instrumentos, con un veredicto por ticker.
 
     `lotes` es `{ticker: informes}`, y `informes` es exactamente lo que consume

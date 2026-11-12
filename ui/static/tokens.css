@@ -1800,6 +1800,11 @@ body[data-cielo] {
   background: linear-gradient(to bottom, var(--cielo-alto) 0%, var(--cielo-bajo) 100%);
   background-attachment: fixed;
 }
+/* El velo está calibrado para tonos saturados: el sol, la lluvia y la nieve se
+   ven al 14 %. Un gris desaturado no: al 14 % sobre blanco queda casi blanco, y
+   el usuario lo reportó dos veces («sigue gris»). Encapotado necesita más de sí
+   mismo para registrarse, así que lleva su propio peso. */
+body[data-cielo="nubes"] { --cielo-peso: 3; }
 body[data-noche] { --cielo-peso: 3; }
 
 /* --- La escena del cielo (A1, A3) ---------------------------------------------
