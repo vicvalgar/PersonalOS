@@ -12,33 +12,19 @@ lo único que falta es la síntesis.
 El resumen (T4) no habla con ningún proveedor: arma el pedido, lo declara
 `internal` y se lo pasa al router, que es quien decide si puede salir y deja
 constancia de la llamada (ADR 002, reglas 1 y 5).
+
+La nota (T5) va al vault, en una carpeta que el módulo posee y no el usuario
+(regla dura 3). Los vaults llegan por el constructor, como en Captura y en el
+Designer: el módulo no lee `vaults.yaml` por su cuenta (ADR 005).
 """
 
 from __future__ import annotations
 
-import json
 from typing import Callable
 
 from core.module import ModuloBase
 
 from . import service
-
-
-def _autores(crudo) -> list[str]:
-    """Los autores de la columna JSON, o una lista vacía.
-
-    La tabla guarda los nombres como JSON porque una lista no cabe en una
-    columna, y la plantilla no puede leer JSON sin un filtro que la app no tiene.
-    Un JSON roto no puede tumbar el feed: la tarjeta se pinta sin autores, igual
-    que una fila que no los trae.
-    """
-    try:
-        nombres = json.loads(crudo or "[]")
-    except (TypeError, ValueError):
-        return []
-    if not isinstance(nombres, list):
-        return []
-    return [str(nombre) for nombre in nombres if str(nombre).strip()]
 
 
 class Papers(ModuloBase):
@@ -58,7 +44,17 @@ class Papers(ModuloBase):
         "el motivo en la misma pantalla."
     )
 
-    def __init__(self, conn_provider: Callable[[], object]) -> None:
+    def __init__(
+        self, conn_provider: Callable[[], object], vaults: tuple = ()
+    ) -> None:
+        """`vaults` con valor por defecto para que `Papers(conn_provider)` siga.
+
+        Es la misma forma que Captura y el Designer: la tupla de vaults la pasa
+        el registro desde `config.vaults`. Sin vaults el módulo funciona igual y
+        sólo la nota (T5) contesta con el motivo, que es lo que mantiene la
+        propiedad de S6: borrar la línea del registro no rompe nada, y un módulo
+        que se puede construir sin vaults tampoco.
+        """
         super().__init__(
             nombre="papers",
             titulo="Papers",
@@ -68,6 +64,14 @@ class Papers(ModuloBase):
             prefijo_tablas="papers",
         )
         self._conn_provider = conn_provider
+        self._vaults = vaults
+
+    def _vault(self):
+        """El vault general, que es el cerebro y el destino de la nota (ADR 005)."""
+        for v in self._vaults:
+            if v.nombre == "general":
+                return v
+        return self._vaults[0] if self._vaults else None
 
     def queries(self):
         return {
@@ -75,6 +79,7 @@ class Papers(ModuloBase):
             "tarjetas": self.tarjetas,
             "estado": self.estado,
             "resumen": self.resumen,
+            "notas": self.notas,
         }
 
     def commands(self):
@@ -87,8 +92,15 @@ class Papers(ModuloBase):
         paper deje una fila y no dos verdades sobre él. Lo que no es idempotente
         es la llamada al modelo —cuesta y puede decir otra cosa—, y por eso el
         botón es explícito y no se dispara solo.
+
+        `guardar_nota` lo es por el nombre del archivo, que sale del id del
+        paper: guardar dos veces el mismo paper deja una nota, no dos.
         """
-        return {"refrescar": self.refrescar, "resumir": self.resumir}
+        return {
+            "refrescar": self.refrescar,
+            "resumir": self.resumir,
+            "guardar_nota": self.guardar_nota,
+        }
 
     def feed(self) -> list[dict]:
         """Los papers guardados, el más nuevo primero.
@@ -127,7 +139,7 @@ class Papers(ModuloBase):
                 "id": fila["id"],
                 "titulo": fila["titulo"],
                 "url": fila["url"],
-                "autores": _autores(fila["autores"]),
+                "autores": service.autores_de(fila),
                 "publicado": service._fecha(fila["publicado"]),
                 "abstract": fila["abstract"],
                 "fuente": fila["fuente"],
@@ -174,6 +186,34 @@ class Papers(ModuloBase):
         """
         with self._conn_provider() as conn:
             return service.resumir(conn, paper_id, router=router)
+
+    def notas(self) -> dict:
+        """Qué papers ya tienen su nota en el vault, por id y con su ruta.
+
+        Lo decide el servicio: sin vault, o con un vault que no está en este
+        equipo, es un diccionario vacío y no un error (S5). La tarjeta lo usa
+        para enseñar la marca y para saber si el botón guarda o actualiza.
+        """
+        vault = self._vault()
+        with self._conn_provider() as conn:
+            return service.notas_guardadas(conn, vault.ruta if vault else None)
+
+    def guardar_nota(self, paper_id: int) -> dict:
+        """Escribe la nota del paper en la carpeta que el módulo posee (S4).
+
+        Idempotente: el nombre del archivo sale del id del paper, así que dos
+        llamadas dejan una nota con la última síntesis en vez de dos.
+
+        Nunca levanta. Sin vault configurado, con el vault ausente o con un
+        disco que no deja escribir, devuelve el motivo y la ruta sigue
+        respondiendo (S5, ADR 003 regla 1). La raíz se pasa al servicio tal cual
+        aunque el vault no esté: el motivo tiene que decir cuál falta, y «no hay
+        vaults configurados» sería mentira si lo que pasa es que no está el
+        disco.
+        """
+        vault = self._vault()
+        with self._conn_provider() as conn:
+            return service.guardar_nota(conn, vault.ruta if vault else None, paper_id)
 
     def refrescar(self, transporte=service.obtener_remoto) -> dict:
         """Pide el feed a arXiv y lo guarda en la caché.

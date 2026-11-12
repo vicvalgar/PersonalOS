@@ -1,6 +1,6 @@
-"""Papers: la fuente arXiv y su caché (T2). El feed es T3 y el resumen, T4.
+"""Papers: la fuente arXiv (T2), su caché, el resumen (T4) y la nota (T5).
 
-Lo que este archivo decide y todavía no hace:
+Lo que este archivo decide:
 
   - **La fuente es arXiv, y sólo arXiv.** Se consulta su API pública por temas
     —una semilla de categorías, no una lista que el usuario edite: seguir temas
@@ -12,9 +12,10 @@ Lo que este archivo decide y todavía no hace:
     puede salir y a quién; acá no se elige proveedor ni se llama a una API. La
     llamada se registra con `conn` porque una salida de datos que no deja rastro
     no se puede auditar después (ADR 002, regla 5).
-  - **La nota del vault es T5.** `CARPETA_VAULT` ya está declarada porque la
-    carpeta es del módulo y no del usuario (regla dura 3): se escribe sólo en
-    archivos que el módulo posee, y para eso hay que saber cuáles son.
+  - **La nota vive en una carpeta que el módulo posee (T5).** `CARPETA_VAULT`
+    es del módulo y no del usuario (regla dura 3): se escribe sólo ahí y sólo en
+    archivos que llevan su marca, y el nombre sale del id del paper para que
+    guardar dos veces actualice la misma nota en vez de dejar una segunda.
 
 Sin FastAPI y sin Jinja: este archivo se prueba solo, y por eso se prueba.
 """
@@ -27,7 +28,8 @@ import sqlite3
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from pathlib import Path
 
 from core.router import Peticion
 
@@ -561,9 +563,13 @@ def leer_paper(conn: sqlite3.Connection, paper_id: int) -> dict | None:
     viaja, y el título y el abstract que se resumen son los guardados. Confiar
     en el resto del formulario dejaría que la pantalla eligiera qué se manda
     afuera.
+
+    Trae también los autores y la fecha de publicación porque la nota del vault
+    (T5) los lleva: son las dos columnas que hacen que la nota sirva dentro de
+    Obsidian, y leerlas en la misma consulta evita una segunda pasada.
     """
     fila = conn.execute(
-        "SELECT id, fuente, id_externo, titulo, abstract, url "
+        "SELECT id, fuente, id_externo, titulo, abstract, autores, publicado, url "
         "FROM papers_paper WHERE id = ?",
         (paper_id,),
     ).fetchone()
@@ -703,3 +709,238 @@ def resumir(conn: sqlite3.Connection, paper_id: int, *, router=None) -> dict:
         "modelo": modelo,
         "motivo": "",
     }
+
+
+# --- La nota en el vault (T5) -------------------------------------------------
+#
+# S4: el resumen se integra en el cerebro, que en esta app es el vault de
+# Obsidian. `CARPETA_VAULT` está declarada arriba y es del módulo, no del
+# usuario: acá se decide el nombre del archivo, qué lleva dentro y qué se niega
+# a tocar (regla dura 3).
+
+# La marca de que una nota la escribió este módulo. Antes de pisar un archivo se
+# comprueba, y un archivo que no la lleva no se toca: la carpeta es del módulo,
+# pero un nombre puede chocar con algo que puso el usuario a mano.
+TIPO_NOTA = "paper"
+FUENTE_NOTA = "victoria-papers"
+
+# Lo que cabe en un nombre de archivo en Windows y en Linux. El id de arXiv trae
+# dos puntos (`arXiv:2401.01234`) y los ids viejos una barra
+# (`hep-th/9901001`): los dos rompen el nombre, y ninguno se pierde porque se
+# cambian por un guion.
+_NOMBRE_PERMITIDO = re.compile(r"[^A-Za-z0-9._-]+")
+
+# Nombres que Windows no deja usar como archivo, con extensión o sin ella. Un id
+# de arXiv nunca cae aquí, pero el nombre se deriva de un dato de fuera y no
+# cuesta nada cerrarlo.
+_RESERVADOS = {
+    "con", "prn", "aux", "nul",
+    *(f"com{n}" for n in range(1, 10)),
+    *(f"lpt{n}" for n in range(1, 10)),
+}
+
+
+def autores_de(paper: dict) -> list[str]:
+    """Los autores de la columna JSON, o una lista vacía.
+
+    La tabla guarda los nombres como JSON porque una lista no cabe en una
+    columna, y ni la plantilla ni la nota pueden leer JSON sin un filtro que la
+    app no tiene. Un JSON roto no puede tumbar el feed ni la nota: se pinta sin
+    autores, igual que una fila que no los trae.
+    """
+    try:
+        nombres = json.loads(paper.get("autores") or "[]")
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(nombres, list):
+        return []
+    return [str(nombre) for nombre in nombres if str(nombre).strip()]
+
+
+def nombre_nota(id_externo) -> str:
+    """El nombre del archivo de una nota, derivado del id del paper.
+
+    Del id y no del título: el id es único y ya viene normalizado, así que
+    guardar dos veces el mismo paper pisa su propia nota en vez de dejar una
+    segunda. Del título saldrían dos archivos para el mismo paper en cuanto
+    arXiv corrigiera una mayúscula, y el título puede traer barras, dos puntos o
+    comillas.
+
+    Lo que no cabe en un nombre de archivo se cambia por un guion, y los puntos y
+    guiones de los extremos se caen: un nombre que empieza por punto es un
+    archivo oculto, y `..` es la carpeta de arriba.
+    """
+    limpio = _NOMBRE_PERMITIDO.sub("-", str(id_externo or "")).strip(" .-")
+    limpio = limpio[:80].strip(" .-")
+    if not limpio:
+        return "paper.md"
+    if limpio.lower() in _RESERVADOS:
+        limpio = f"paper-{limpio}"
+    return f"{limpio}.md"
+
+
+def _dentro_de(carpeta: Path, destino: Path) -> bool:
+    """Si `destino` cuelga de `carpeta`. La casa no tenía este ayudante.
+
+    Se compara la ruta ya resuelta y no el texto: un `..` o un enlace simbólico
+    que apunte afuera se ven en la resolución y no en la cadena. Es la única
+    comprobación que impide que un id raro escriba fuera de la carpeta del módulo
+    (regla dura 3), y por eso se hace antes de crear nada.
+    """
+    try:
+        destino.resolve().relative_to(carpeta.resolve())
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def _es_del_modulo(ruta: Path) -> bool:
+    """Si la nota que ya está en el destino la escribió papers.
+
+    La marca es el `tipo` y la `fuente` del frontmatter. Sin esta comprobación un
+    id raro podría pisar una nota del usuario que se llame igual (regla dura 3).
+    Un archivo que no se puede leer no se toca: no saber qué es ya es motivo.
+    """
+    try:
+        cabecera = ruta.read_text(encoding="utf-8", errors="replace")[:600]
+    except OSError:
+        return False
+    return f"tipo: {TIPO_NOTA}" in cabecera and f"fuente: {FUENTE_NOTA}" in cabecera
+
+
+def nota_markdown(paper: dict, resumen: dict, cuando: date | None = None) -> str:
+    """La nota de un paper: su frontmatter y su síntesis, listos para Obsidian.
+
+    El frontmatter es el de la casa —`tipo`, `clasificacion`, `fuente`, `fecha`,
+    como la nota de Captura y el brief del Designer— y no un segundo convenio:
+    Obsidian consulta esas claves igual en todas las notas del vault. Los datos
+    del paper van ahí también, porque son lo que se filtra desde una consulta, y
+    se repiten en el cuerpo porque es lo que se lee.
+
+    El modelo que escribió la síntesis va en el frontmatter y en la ceja del
+    cuerpo: un resumen no puede leerse como si lo hubiera escrito el paper.
+    """
+    cuando = cuando or date.today()
+    autores = autores_de(paper)
+    publicado = _fecha(paper.get("publicado"))
+    modelo = str(resumen.get("modelo") or "").strip()
+
+    return (
+        "---\n"
+        f"tipo: {TIPO_NOTA}\n"
+        "clasificacion: internal\n"
+        f"fuente: {FUENTE_NOTA}\n"
+        f"paper: {paper.get('id_externo') or ''}\n"
+        f"publicado: {publicado}\n"
+        f"url: {paper.get('url') or ''}\n"
+        f"modelo: {modelo}\n"
+        f"fecha: {cuando.isoformat()}\n"
+        "---\n\n"
+        f"# {paper.get('titulo') or ''}\n\n"
+        # En lista y no en líneas sueltas: Markdown junta dos líneas seguidas en
+        # un párrafo, y los tres datos se leerían como una frase corrida.
+        f"- **Autores:** {', '.join(autores) if autores else 'sin datos'}\n"
+        f"- **Publicado:** {publicado or 'sin datos'}\n"
+        f"- **Fuente:** {paper.get('url') or 'sin datos'}\n\n"
+        "## Resumen\n\n"
+        f"{str(resumen.get('texto') or '').strip()}\n"
+    )
+
+
+def guardar_nota(
+    conn: sqlite3.Connection,
+    raiz_vault: Path | None,
+    paper_id: int,
+    *,
+    cuando: date | None = None,
+) -> dict:
+    """Escribe la nota de un paper en la carpeta que el módulo posee (S4).
+
+    **Nunca levanta.** Sin vault configurado, con la raíz que no existe, con un
+    paper que no está en la caché, sin resumen que guardar o con un disco que no
+    deja escribir, devuelve el motivo en español y la ruta que lo llama sigue
+    respondiendo (S5, ADR 003 regla 1).
+
+    **Sólo dentro de `CARPETA_VAULT`** y **sólo archivos que llevan la marca del
+    módulo**: si en el destino hay una nota que no escribió papers, no se toca
+    (regla dura 3). El nombre sale del id del paper, así que guardar dos veces la
+    misma nota la actualiza en vez de dejar una segunda.
+
+    Devuelve `{"ok", "ruta", "relativa", "motivo"}`. `ruta` es el archivo de
+    verdad y `relativa` la misma ruta dentro del vault —`Papers/<id>.md`—, que es
+    lo que la pantalla puede enseñar sin publicar la ruta del equipo.
+    """
+    salida = {"ok": False, "ruta": None, "relativa": "", "motivo": ""}
+
+    if raiz_vault is None:
+        return {**salida, "motivo": "no hay vaults configurados"}
+
+    raiz_vault = Path(raiz_vault)
+    if not raiz_vault.is_dir():
+        return {**salida, "motivo": f"el vault no está en este equipo: {raiz_vault}"}
+
+    paper = leer_paper(conn, paper_id)
+    if paper is None:
+        return {**salida, "motivo": f"No hay ningún paper guardado con el id {paper_id}"}
+
+    resumen = resumen_de(conn, paper_id)
+    if not resumen["texto"].strip():
+        return {
+            **salida,
+            "motivo": "Ese paper todavía no tiene resumen: no hay nada que guardar",
+        }
+
+    carpeta = raiz_vault / CARPETA_VAULT
+    destino = carpeta / nombre_nota(paper.get("id_externo") or paper_id)
+    if not _dentro_de(carpeta, destino):
+        return {
+            **salida,
+            "motivo": "El id de ese paper no cabe en un nombre de archivo seguro",
+        }
+    if destino.is_file() and not _es_del_modulo(destino):
+        return {
+            **salida,
+            "motivo": f"Ya hay una nota en {destino} que no escribió papers: no se toca",
+        }
+
+    try:
+        carpeta.mkdir(parents=True, exist_ok=True)
+        destino.write_text(
+            nota_markdown(paper, resumen, cuando), encoding="utf-8", newline="\n"
+        )
+    except OSError as exc:  # noqa: BLE001 - un disco lleno es un motivo, no un 500
+        return {**salida, "motivo": f"No se pudo escribir la nota: {exc}"}
+
+    return {
+        "ok": True,
+        "ruta": destino,
+        "relativa": destino.relative_to(raiz_vault).as_posix(),
+        "motivo": "",
+    }
+
+
+def notas_guardadas(conn: sqlite3.Connection, raiz_vault: Path | None) -> dict:
+    """Qué papers ya tienen su nota, por id, con la ruta que se puede enseñar.
+
+    Se resuelve por nombre y no leyendo cada archivo: el nombre sale del id, así
+    que basta con saber si existe. Un vault sin la carpeta es un diccionario
+    vacío y no un error (S5): la pantalla no puede distinguir «no hay vault» de
+    «no hay notas guardadas», y en los dos casos el botón sigue ahí.
+
+    Devuelve `{paper_id: "Papers/<id>.md"}`. Es un diccionario y no un conjunto
+    porque la tarjeta no sólo necesita saber si está: enseña dónde quedó.
+    """
+    if raiz_vault is None:
+        return {}
+    raiz_vault = Path(raiz_vault)
+    carpeta = raiz_vault / CARPETA_VAULT
+    if not carpeta.is_dir():
+        return {}
+
+    guardadas: dict[int, str] = {}
+    for fila in conn.execute("SELECT id, id_externo FROM papers_paper"):
+        nombre = nombre_nota(fila["id_externo"])
+        if (carpeta / nombre).is_file():
+            guardadas[int(fila["id"])] = f"{CARPETA_VAULT}/{nombre}"
+    return guardadas
+

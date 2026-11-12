@@ -38,7 +38,11 @@ def construir(conn_provider: Callable[[], object], config=None) -> list[Modulo]:
         # S1: papers va justo debajo del lector, que es donde se lee. El orden de
         # la barra es este, no el de la macro: `navegacion()` recorre el registro
         # y se pinta dos veces (escritorio y móvil) desde el mismo sitio.
-        Papers(conn_provider),
+        # Los vaults se pasan como a Captura y al Designer: sin ellos el módulo
+        # se construye igual y el botón de guardar contesta «no hay vaults
+        # configurados». Los tests no lo veían porque inyectan los vaults por
+        # constructor; en producción los pone esta línea.
+        Papers(conn_provider, config.vaults if config else ()),
     ]
 
     activos: list[Modulo] = []
