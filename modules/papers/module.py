@@ -12,11 +12,29 @@ lo único que falta es la síntesis.
 
 from __future__ import annotations
 
+import json
 from typing import Callable
 
 from core.module import ModuloBase
 
 from . import service
+
+
+def _autores(crudo) -> list[str]:
+    """Los autores de la columna JSON, o una lista vacía.
+
+    La tabla guarda los nombres como JSON porque una lista no cabe en una
+    columna, y la plantilla no puede leer JSON sin un filtro que la app no tiene.
+    Un JSON roto no puede tumbar el feed: la tarjeta se pinta sin autores, igual
+    que una fila que no los trae.
+    """
+    try:
+        nombres = json.loads(crudo or "[]")
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(nombres, list):
+        return []
+    return [str(nombre) for nombre in nombres if str(nombre).strip()]
 
 
 class Papers(ModuloBase):
@@ -49,15 +67,15 @@ class Papers(ModuloBase):
     def queries(self):
         return {
             "feed": self.feed,
+            "tarjetas": self.tarjetas,
             "estado": self.estado,
         }
 
     def commands(self):
         """Escrituras por el contrato del ADR 003: idempotentes o nada.
 
-        `refrescar` todavía no escribe: la fuente es T2. Cuando escriba, la clave
-        natural `(fuente, id_externo)` mantiene la misma propiedad, así que dos
-        refrescos seguidos dejan la tabla igual que uno.
+        `refrescar` escribe, pero la clave natural `(fuente, id_externo)` mantiene
+        la propiedad: dos refrescos seguidos dejan la tabla igual que uno.
         """
         return {"refrescar": self.refrescar}
 
@@ -71,20 +89,74 @@ class Papers(ModuloBase):
         with self._conn_provider() as conn:
             return service.leer_feed(conn)
 
+    def tarjetas(self) -> list[dict]:
+        """El feed listo para pintar: una tarjeta por paper, el más nuevo primero.
+
+        `feed()` devuelve las columnas de la tabla; la tarjeta es lo que la
+        plantilla puede enseñar. La conversión se hace acá y no en el shell
+        porque el formato de la columna es cosa del módulo: los autores están en
+        JSON y la fecha llega con la hora de arXiv. El día que cambie cómo se
+        guardan, cambia en un solo sitio.
+
+        La fecha se queda con el día —`service._fecha` ya resuelve ese recorte y
+        una fecha rota no levanta— porque la hora de arXiv no cambia ninguna
+        decisión. El orden es el de `leer_feed`, y el abstract se entrega entero:
+        recortarlo es cosa de la pantalla, que es quien sabe cuánto cabe.
+        """
+        with self._conn_provider() as conn:
+            filas = service.leer_feed(conn)
+        return [
+            {
+                "titulo": fila["titulo"],
+                "url": fila["url"],
+                "autores": _autores(fila["autores"]),
+                "publicado": service._fecha(fila["publicado"]),
+                "abstract": fila["abstract"],
+                "fuente": fila["fuente"],
+            }
+            for fila in filas
+        ]
+
     def estado(self) -> str:
         """Por qué el feed está como está, en una frase.
 
-        Hoy siempre es el motivo del vacío: el módulo no tiene fuente todavía.
-        El estado vacío lleva motivo (S5) porque una pantalla en blanco sin
-        explicación es indistinguible de un módulo roto.
+        Lo decide el servicio: con la caché vacía es el motivo del vacío (S5) y
+        con papers guardados dice cuántos hay y de cuándo son. El estado vacío
+        lleva motivo porque una pantalla en blanco sin explicación es
+        indistinguible de un módulo roto.
         """
-        return service.sin_red()["motivo"]
+        with self._conn_provider() as conn:
+            return service.estado(conn)
 
-    def refrescar(self) -> dict:
-        """Vuelve a pedir el feed. Por ahora no sale a la red: la fuente es T2.
+    def refrescar(self, transporte=service.obtener_remoto) -> dict:
+        """Pide el feed a arXiv y lo guarda en la caché.
 
-        Idempotente por construcción: no escribe nada, así que llamarlo dos veces
-        deja la tabla igual que una. Devuelve el estado vacío con su motivo, que
-        es la verdad de lo que hay guardado hoy.
+        `transporte` se inyecta para poder probar sin red, igual que el `buscador`
+        del Clima: recibe la URL y el plazo, y devuelve el Atom.
+
+        Idempotente: la clave natural `(fuente, id_externo)` convierte el segundo
+        refresco en una actualización, así que dos llamadas seguidas no duplican
+        filas. Devuelve lo justo para que la pantalla lo diga —cuántos vinieron,
+        cuántos eran nuevos y cuántos hay en total— o el motivo por el que no se
+        pudo. Sin red el módulo no se rompe: dice por qué (S5), y la caché se
+        queda como estaba.
         """
-        return {"ok": True, **service.sin_red()}
+        resultado = service.consultar(transporte=transporte)
+        if resultado["motivo"]:
+            with self._conn_provider() as conn:
+                return {
+                    "ok": False,
+                    "recibidos": 0,
+                    "nuevos": 0,
+                    "total": service.total(conn),
+                    "motivo": resultado["motivo"],
+                }
+
+        with self._conn_provider() as conn:
+            guardado = service.guardar(conn, resultado["papers"])
+        return {
+            "ok": True,
+            "recibidos": len(resultado["papers"]),
+            **guardado,
+            "motivo": "",
+        }

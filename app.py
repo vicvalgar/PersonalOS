@@ -1494,28 +1494,90 @@ def audio_lector(documento: str = "", parrafo: str = ""):
 
 # --- Papers -------------------------------------------------------------------
 #
-# T1: el módulo es el contrato y el esqueleto. La pantalla enseña su estado vacío
-# con el motivo, y nada más: el feed con tarjetas es T3. La ruta trata el módulo
-# ausente igual que las demás (ADR 003, regla 1): si falta, el dashboard sigue.
+# T1 dejó el contrato y el esqueleto; T3 trae el feed. La pantalla lee las dos
+# queries del módulo —las tarjetas y el estado— y no calcula nada: el orden, el
+# recorte de la fecha y los autores ya vienen resueltos. El refresco es un POST
+# de verdad, sin JavaScript, y redirige para que un refresco del navegador no
+# vuelva a pedirle la lista a arXiv. La ruta trata el módulo ausente igual que
+# las demás (ADR 003, regla 1): si falta, el dashboard sigue.
+
+
+def _datos_papers(papers, refresco: str = "") -> dict:
+    """Lo que pinta la pantalla: las tarjetas, el estado y el último refresco.
+
+    `refresco` llega de la URL y no de la base: el resultado del POST no se
+    guarda en ninguna parte, igual que el `?informe=` del Análisis, así que dos
+    pestañas no se pisan. Un fallo de red se lee en la pantalla siguiente en vez
+    de perderse (S5).
+    """
+    consultas = papers.queries()
+    return {
+        "papers": consultas["tarjetas"](),
+        "motivo": consultas["estado"](),
+        "refresco": refresco.strip(),
+    }
+
+
+def _resumen_refresco(resultado: dict) -> str:
+    """El resultado del refresco en una frase, para leerla a la vuelta.
+
+    El comando devuelve cuántos vinieron y cuántos eran nuevos, o el motivo por
+    el que no se pudo. La frase se arma acá y no en la plantilla porque la
+    plantilla no tiene por qué saber qué claves trae el comando.
+    """
+    if not resultado.get("ok"):
+        return resultado.get("motivo") or "No se pudo refrescar el feed"
+    recibidos = resultado.get("recibidos") or 0
+    nuevos = resultado.get("nuevos") or 0
+    return (
+        f"{recibidos} paper{'' if recibidos == 1 else 's'} de arXiv, "
+        f"{nuevos} nuevo{'' if nuevos == 1 else 's'}"
+    )
 
 
 @app.get("/modulo/papers", response_class=HTMLResponse)
-def vista_papers(request: Request):
+def vista_papers(request: Request, refresco: str = ""):
+    """El feed de papers, de uno en uno (S2).
+
+    `?refresco=` es el resultado del último POST: la pantalla lo enseña y no lo
+    guarda, así que abrir dos pestañas no se pisa.
+    """
     papers = _modulo("papers")
     if papers is None:
         return plantillas.TemplateResponse(
             request, "vacio.html", _contexto(request, activo="")
         )
 
-    consultas = papers.queries()
     return plantillas.TemplateResponse(
         request,
         "papers.html",
         _contexto(
-            request,
-            activo="papers",
-            datos={"papers": consultas["feed"](), "motivo": consultas["estado"]()},
+            request, activo="papers", datos=_datos_papers(papers, refresco)
         ),
+    )
+
+
+@app.post("/modulo/papers/refrescar")
+def refrescar_papers():
+    """Pide papers a arXiv y vuelve al feed con 303.
+
+    Redirige porque el refresco no es idempotente en el sentido que importa: un
+    refresco del navegador sobre el POST volvería a pedirle la lista a arXiv. El
+    resultado —cuántos vinieron o por qué no se pudo— viaja en la URL y se lee en
+    la pantalla siguiente. Sin red el módulo no se rompe y la caché se queda como
+    estaba (S5), así que el fallo se cuenta, no se convierte en un 500.
+    """
+    papers = _modulo("papers")
+    if papers is None:
+        # Sin módulo no hay nada que refrescar: la vuelta cae en el estado vacío
+        # del shell, igual que el GET (ADR 003, regla 1).
+        return RedirectResponse("/modulo/papers", status_code=303)
+
+    resultado = papers.commands()["refrescar"]()
+    return RedirectResponse(
+        "/modulo/papers?"
+        + urllib.parse.urlencode({"refresco": _resumen_refresco(resultado)}),
+        status_code=303,
     )
 
 

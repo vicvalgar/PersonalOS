@@ -1,21 +1,61 @@
 {% extends "base.html" %}
+{% from "_iconos.html" import icono %}
 {% block titulo %}Papers · VictorIA{% endblock %}
 
 {% block contenido %}
-<h1>Papers</h1>
+{#- S2: el feed se recorre de uno en uno. El título lleva el icono del módulo
+    delante —el mismo dibujo del menú, pintado con `--tono` desde el CSS— y al
+    lado va el único botón de la pantalla: un `<form method="post">` de verdad,
+    sin JavaScript. El refresco pide la lista a arXiv y redirige, así que el
+    resultado se lee en el render siguiente y no en un `alert`. -#}
+<div class="papers-cabeza">
+  <h1 class="papers-titulo">{{ icono("papers") }}<span>Papers</span></h1>
+  <form method="post" action="/modulo/papers/refrescar">
+    <button type="submit" class="btn">Refrescar</button>
+  </form>
+</div>
 
-{#- T1: el módulo todavía no tiene fuente (T2) ni tarjetas (T3), así que lo
-    único que hay que enseñar es el estado vacío con su motivo: un hueco sin
-    explicación se lee como un módulo roto (S5). El feed —una tarjeta por paper,
-    recorridas de una en una— llega en T3, y entonces este bloque deja de verse.
-    Se reusa `.card` y `.vacio` en vez de inventar estilo: el estado vacío de
-    toda la app es el mismo componente. -#}
+{#- El estado va pegado al botón porque es su respuesta: cuántos papers hay y de
+    cuándo son, o el motivo del vacío. Con la caché vacía el motivo es el mismo
+    que enseña el bloque `.vacio`, y no se repite a mano: lo dice el servicio.
+    `refresco` es el resultado del último POST y sólo existe en la vuelta. -#}
+{#- El motivo sólo se pinta aquí cuando HAY papers: con la caché vacía lo dice
+    el bloque `.vacio` de abajo, y escribirlo dos veces en la misma pantalla se
+    lee como un error. El resultado del refresco sí va siempre, porque es lo
+    único que confirma que el botón hizo algo. -#}
+<p class="meta papers-estado">
+  {% if datos.papers %}{{ datos.motivo }}{% endif %}{% if datos.refresco %}
+  {% if datos.papers %}·{% endif %} último refresco: {{ datos.refresco }}{% endif %}
+</p>
+
+{% if datos.papers %}
+{#- El carril. `tabindex="0"` no es adorno: sin él, quien navega con teclado no
+    puede moverse dentro de un contenedor con scroll propio, y el ajuste de
+    `scroll-snap` no sirve de nada. El `aria-label` nombra la región, porque un
+    `role="region"` sin nombre no se anuncia. -#}
+<div class="feed" tabindex="0" role="region" aria-label="Papers, de uno en uno">
+  {% for paper in datos.papers %}
+  {#- Una tarjeta por paper. El título es la puerta al paper y abre en otra
+      pestaña con `rel="noopener"`: el destino es un sitio de fuera y la pestaña
+      nueva no tiene por qué poder tocar la de la app. La fuente y el día van en
+      la ceja, en el orden en que se leen. -#}
+  <article class="card feed-tarjeta">
+    <p class="etiqueta">{{ paper.fuente }} · {{ paper.publicado }}</p>
+    <h2 class="feed-titulo"><a href="{{ paper.url }}" target="_blank" rel="noopener">{{ paper.titulo }}</a></h2>
+    {% if paper.autores %}<p class="feed-autores">{{ paper.autores|join(", ") }}</p>{% endif %}
+    {% if paper.abstract %}<p class="feed-abstract">{{ paper.abstract }}</p>{% endif %}
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+{#- Nunca una pantalla en blanco (S5): el estado vacío de toda la app, con el
+    motivo que da el módulo —falta refrescar, arXiv no contestó o la respuesta no
+    se entendió—, no una frase fija que la plantilla repita. -#}
 <div class="card">
   <div class="vacio">
     <strong>Todavía no hay papers</strong>
     {{ datos.motivo }}
   </div>
 </div>
-
-<p class="meta">Sin fuente conectada todavía</p>
+{% endif %}
 {% endblock %}
