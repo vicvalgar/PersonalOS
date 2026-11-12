@@ -2,13 +2,15 @@
 {% block titulo %}Análisis · VictorIA{% endblock %}
 
 {% block contenido %}
-{#- Dos pantallas en una plantilla, porque son dos preguntas del mismo módulo:
-    el informe de **un** instrumento y el consejo sobre **la cartera entera**.
-    Cero JavaScript en las dos: los formularios hacen POST y el servidor redirige
-    con 303 a lo que quedó guardado, y todo lo demás son enlaces. En el informe,
-    las auditorías van justo después del debate y no al pie: son la razón del
-    módulo (L10), y enterrarlas desperdicia lo único que este módulo hace que
-    TradingAgents no hacía. -#}
+{#- Tres modos y una sola pantalla, porque son las preguntas del mismo módulo:
+    el consejo sobre **la cartera entera** —que es lo principal y lo primero
+    (A13)—, el informe de **un** instrumento, que sigue en la misma página, y el
+    consejo solo, que es lo que se pinta cuando el POST que lo corre falla.
+    Cero JavaScript en los tres: los formularios hacen POST y el servidor
+    redirige con 303 a lo que quedó guardado, y todo lo demás son enlaces. En el
+    informe, las auditorías van justo después del debate y no al pie: son la
+    razón del módulo (L10), y enterrarlas desperdicia lo único que este módulo
+    hace que TradingAgents no hacía. -#}
 
 {#- Las dos lecturas de un ticker, cuando las dos existen. Un solo bloque para
     las dos pantallas: el informe y el consejo no se eligen, no se promedian y no
@@ -71,7 +73,15 @@
   </div>
 {% endif %}
 
-{% if datos.modo == "consejo" %}
+{#- El consejo de la cartera, entero, en un solo bloque: la foto, el reparto, los
+    veredictos, lo que no se pudo analizar y la lectura de redes. Se pinta en dos
+    modos —`analisis`, donde es lo primero de la pantalla, y `consejo`, donde va
+    solo porque el POST que lo corre acaba de fallar— y por eso es una macro: dos
+    copias del mismo bloque se arreglan una vez y se rompen dos.
+
+    `con_volver` es la única diferencia: en la pantalla principal no hay a dónde
+    volver, porque el consejo **es** la pantalla. -#}
+{% macro bloque_consejo(datos, con_volver) %}
   {#- T8: el consejo por posición. La pantalla lee la última corrida guardada
       (T7) y no corre nada al abrirse: mirar no cuesta dinero. Correr es un POST
       que redirige con 303, porque la corrida no es idempotente y dos POST son
@@ -84,7 +94,9 @@
       dejarlo abajo sobre lo que tengo.» Así que la pantalla abre con el consejo
       —la foto, el reparto y el botón— y «Mis posiciones» baja a ser la evidencia
       de lo que el consejo miró. -#}
-  <p class="volver"><a href="/modulo/trading">Los informes de un instrumento</a></p>
+  {% if con_volver %}
+    <p class="volver"><a href="/modulo/trading">Los informes de un instrumento</a></p>
+  {% endif %}
   <h1>El consejo de tu cartera</h1>
 
   {#- La cabecera dice de cuándo es la foto y ofrece actualizarla. El botón no
@@ -357,6 +369,94 @@
     {% endif %}
   </div>
 
+{% endmacro %}
+
+{#- El formulario de un instrumento y la lista de los informes guardados, en un
+    solo bloque porque se pinta en dos sitios: debajo del consejo en la pantalla
+    principal (A13) y en la pantalla del informe que no existe, donde no hay
+    consejo que enseñar. El título lo pone cada sitio: en la pantalla principal
+    el `h1` ya es el del consejo, y el formulario es lo segundo. -#}
+{% macro formulario_instrumento(datos) %}
+  <div class="card">
+    <form class="formulario" method="post" action="/modulo/trading/analizar">
+      {#- El aviso va antes del campo y del botón: el análisis tarda y cuesta, y
+          el usuario tiene que saberlo antes de pulsar, no después. -#}
+      <p class="trading-aviso">
+        <strong>Antes de pulsar:</strong> el análisis hace varias llamadas a un modelo de lenguaje, tarda alrededor de un minuto y cuesta dinero.
+      </p>
+      <label for="trading-ticker">Ticker
+        <input id="trading-ticker" type="text" name="ticker" value="{{ datos.ticker }}"
+               placeholder="AAPL" required>
+      </label>
+
+      {#- La cartera y el escalado. Son dos casillas y no una porque son dos
+          decisiones: incluir la posición y mandarla afuera. Las dos van
+          apagadas por defecto, así que quien pulsa sin tocar nada obtiene el
+          informe de sólo datos públicos. -#}
+      <div class="trading-cartera">
+        <label class="trading-casilla" for="trading-cartera">
+          <input id="trading-cartera" type="checkbox" name="incluir_cartera" value="1">
+          <span>Incluir mi posición en este ticker</span>
+        </label>
+
+        {#- El aviso, antes del botón y como texto visible: no es una nota al pie
+            ni un tooltip. Dice qué sale, a dónde va y qué queda registrado, en
+            ese orden, porque es el orden en que se necesita saberlo. -#}
+        <div class="trading-cartera-aviso">
+          <p><strong>Si marcás «Incluir mi posición», esto es lo que pasa:</strong></p>
+          <p><strong>Qué sale del equipo:</strong> la cantidad, el coste medio, el valor actual y el peso de tu posición. No es el ticker, que es público: es la posición — cuánto tenés, a cuánto te salió y cuánto pesa en tu cartera.</p>
+          <p><strong>A dónde va:</strong> a los servidores de Mistral, porque ahora mismo no hay un modelo local disponible. Si el modelo local está levantado, el pedido va ahí y nada de esto sale de tu equipo.</p>
+          <p><strong>Queda registrado:</strong> la corrida se anota en el registro con su modo y la clasificación que se sobrescribió, y el informe guarda que salió a Mistral — el campo se llama «escalado». Lo vas a ver en la cabecera del informe.</p>
+        </div>
+
+        <label class="trading-casilla trading-casilla-dependiente" for="trading-escalar">
+          <input id="trading-escalar" type="checkbox" name="escalar" value="1">
+          <span>Permitir que salga a Mistral si el modelo local no está</span>
+        </label>
+        <p class="trading-dependencia">
+          Incluir tu posición y mandarla afuera son dos decisiones distintas. Esta segunda casilla sólo cuenta si marcás la primera: sin la posición dentro no hay nada que enviar.
+        </p>
+      </div>
+
+      <div class="acciones">
+        <button class="btn primary" type="submit">Analizar</button>
+      </div>
+    </form>
+  </div>
+
+  {% if datos.informes %}
+    <h2>Los informes que ya tenés</h2>
+    <ul class="trading-lista">
+      {% for i in datos.informes %}
+        <li>
+          <a href="/modulo/trading?informe={{ i.id }}">{{ i.ticker or 'Sin ticker' }}</a>
+          <span class="trading-lista-meta">{{ i.fecha }} · {% if i.rating %}{{ i.rating }}{% else %}sin rating{% endif %} · {{ i.tokens }} tokens · {{ i.llamadas }} llamadas</span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="card trading-vacio">
+      <div class="vacio">
+        <strong>Todavía no hay ningún informe</strong>
+        Escribí un ticker arriba y el análisis lo genera. Tarda alrededor de un minuto y cuesta dinero.
+      </div>
+    </div>
+  {% endif %}
+{% endmacro %}
+
+{#- Tres modos, y el primero es el de la pantalla principal: el consejo de la
+    cartera —lo primero, sin clic y sin redirect (A13)— y debajo el formulario de
+    un instrumento, que no se va porque el usuario sigue queriendo analizar un
+    ticker. El modo `consejo` queda para el POST que falló: ahí se dice el error
+    con el consejo solo, sin el formulario, porque el usuario acaba de pulsar ese
+    botón y lo que quiere saber es qué pasó con la corrida. -#}
+{% if datos.modo == "consejo" %}
+  {{ bloque_consejo(datos, true) }}
+{% elif datos.modo == "analisis" %}
+  {{ bloque_consejo(datos, false) }}
+  <h2>Analizar un instrumento</h2>
+  <p class="sub">Un informe de mercado sobre datos públicos: cuatro analistas, un debate y dos auditorías que marcan lo que el debate afirma sin respaldo.</p>
+  {{ formulario_instrumento(datos) }}
 {% elif datos.informe %}
   {#- El informe: primero qué se analizó y cuánto costó, después el análisis en
       el orden en que se produjo, y al final las dos auditorías. -#}
@@ -493,77 +593,13 @@
   <p class="consejo-meta">las auditorías dicen «sin respaldo», nunca «falso»: no saben si una cifra es verdad, sólo si está en el material que se le dio al modelo</p>
 
 {% else %}
-  {#- Sin informe: el formulario y la lista de los que ya existen. -#}
+  {#- Sin informe: el formulario y la lista de los que ya existen. Es la pantalla
+      del `?informe=N` que no existe o que no es un número: el error se dice
+      arriba y acá sigue estando todo lo que el usuario puede hacer. El enlace al
+      consejo apunta a la pantalla principal, que es donde el consejo vive. -#}
   <h1>Análisis</h1>
   <p class="sub">Un informe de mercado sobre datos públicos: cuatro analistas, un debate y dos auditorías que marcan lo que el debate afirma sin respaldo.</p>
-  {#- La otra pantalla del módulo: el consejo sobre la cartera entera. Sin este
-      enlace sólo se llega escribiendo la dirección. -#}
-  <p class="volver"><a href="/modulo/trading/consejo">El consejo sobre tu cartera</a></p>
-
-  <div class="card">
-    <form class="formulario" method="post" action="/modulo/trading/analizar">
-      {#- El aviso va antes del campo y del botón: el análisis tarda y cuesta, y
-          el usuario tiene que saberlo antes de pulsar, no después. -#}
-      <p class="trading-aviso">
-        <strong>Antes de pulsar:</strong> el análisis hace varias llamadas a un modelo de lenguaje, tarda alrededor de un minuto y cuesta dinero.
-      </p>
-      <label for="trading-ticker">Ticker
-        <input id="trading-ticker" type="text" name="ticker" value="{{ datos.ticker }}"
-               placeholder="AAPL" required>
-      </label>
-
-      {#- La cartera y el escalado. Son dos casillas y no una porque son dos
-          decisiones: incluir la posición y mandarla afuera. Las dos van
-          apagadas por defecto, así que quien pulsa sin tocar nada obtiene el
-          informe de sólo datos públicos. -#}
-      <div class="trading-cartera">
-        <label class="trading-casilla" for="trading-cartera">
-          <input id="trading-cartera" type="checkbox" name="incluir_cartera" value="1">
-          <span>Incluir mi posición en este ticker</span>
-        </label>
-
-        {#- El aviso, antes del botón y como texto visible: no es una nota al pie
-            ni un tooltip. Dice qué sale, a dónde va y qué queda registrado, en
-            ese orden, porque es el orden en que se necesita saberlo. -#}
-        <div class="trading-cartera-aviso">
-          <p><strong>Si marcás «Incluir mi posición», esto es lo que pasa:</strong></p>
-          <p><strong>Qué sale del equipo:</strong> la cantidad, el coste medio, el valor actual y el peso de tu posición. No es el ticker, que es público: es la posición — cuánto tenés, a cuánto te salió y cuánto pesa en tu cartera.</p>
-          <p><strong>A dónde va:</strong> a los servidores de Mistral, porque ahora mismo no hay un modelo local disponible. Si el modelo local está levantado, el pedido va ahí y nada de esto sale de tu equipo.</p>
-          <p><strong>Queda registrado:</strong> la corrida se anota en el registro con su modo y la clasificación que se sobrescribió, y el informe guarda que salió a Mistral — el campo se llama «escalado». Lo vas a ver en la cabecera del informe.</p>
-        </div>
-
-        <label class="trading-casilla trading-casilla-dependiente" for="trading-escalar">
-          <input id="trading-escalar" type="checkbox" name="escalar" value="1">
-          <span>Permitir que salga a Mistral si el modelo local no está</span>
-        </label>
-        <p class="trading-dependencia">
-          Incluir tu posición y mandarla afuera son dos decisiones distintas. Esta segunda casilla sólo cuenta si marcás la primera: sin la posición dentro no hay nada que enviar.
-        </p>
-      </div>
-
-      <div class="acciones">
-        <button class="btn primary" type="submit">Analizar</button>
-      </div>
-    </form>
-  </div>
-
-  {% if datos.informes %}
-    <h2>Los informes que ya tenés</h2>
-    <ul class="trading-lista">
-      {% for i in datos.informes %}
-        <li>
-          <a href="/modulo/trading?informe={{ i.id }}">{{ i.ticker or 'Sin ticker' }}</a>
-          <span class="trading-lista-meta">{{ i.fecha }} · {% if i.rating %}{{ i.rating }}{% else %}sin rating{% endif %} · {{ i.tokens }} tokens · {{ i.llamadas }} llamadas</span>
-        </li>
-      {% endfor %}
-    </ul>
-  {% else %}
-    <div class="card trading-vacio">
-      <div class="vacio">
-        <strong>Todavía no hay ningún informe</strong>
-        Escribí un ticker arriba y el análisis lo genera. Tarda alrededor de un minuto y cuesta dinero.
-      </div>
-    </div>
-  {% endif %}
+  <p class="volver"><a href="/modulo/trading">El consejo sobre tu cartera</a></p>
+  {{ formulario_instrumento(datos) }}
 {% endif %}
 {% endblock %}

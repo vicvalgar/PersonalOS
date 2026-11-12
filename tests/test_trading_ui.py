@@ -556,8 +556,10 @@ def test_el_aviso_de_la_cartera_se_lee_antes_de_pulsar(cliente):
     # Que queda registrado, con su modo y la clasificación sobrescrita.
     for rastro in ("registro", "modo", "clasificación", "escalado"):
         assert rastro in aviso, f"el aviso no dice que queda {rastro}"
-    # Y va antes del botón, no después.
-    assert inicio < html.index('type="submit"')
+    # Y va antes del botón, no después. El botón que importa es el de **este**
+    # formulario: la pantalla principal abre con el del consejo (A13), y ese no
+    # es el que este aviso acompaña.
+    assert inicio < html.index('type="submit"', inicio)
 
 
 def test_las_dos_casillas_son_dos_decisiones_distintas(cliente):

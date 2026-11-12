@@ -2119,8 +2119,10 @@ def _datos_trading(informe_id: int | None = None) -> dict:
         "debate": [],
         "consejo": None,
         "auditorias": [],
-        # El consejo de la cartera entera es otra pantalla, con su propio
-        # `datos`: acá van en None para que la plantilla nunca lea un indefinido.
+        # El consejo de la cartera entera no sale de acá: lo arma
+        # `_datos_consejo()` y `_datos_analisis()` lo superpone cuando la pantalla
+        # principal pinta las dos cosas. Acá van en su forma vacía para que la
+        # plantilla nunca lea un indefinido.
         "corrida": None,
         "redes": {},
     }
@@ -2310,6 +2312,40 @@ def _agrupar_consejo(posiciones: list) -> tuple[list, list]:
     return bloques, sin_analizar
 
 
+def _datos_analisis() -> dict:
+    """La pantalla principal del módulo: el consejo primero y el instrumento debajo.
+
+    **El consejo de la cartera es lo que se viene a leer, así que es lo primero y
+    no un enlace a otra URL.** El usuario lo pidió con estas palabras: «falta el
+    poder analizar mi cartera facilmente del tiron, y debería de ser opcion
+    principal, no un enlace». La pantalla se arma con las dos formas que ya
+    existían —la del informe y la del consejo— sin inventar datos: lo que la
+    plantilla pinta en el consejo es exactamente lo que pinta `_datos_consejo()`.
+
+    **El formulario de un instrumento no se va.** Sigue en la misma pantalla, con
+    su lista de informes, porque el usuario sigue queriendo analizar un ticker;
+    lo que cambia es quién manda en la página.
+
+    El modo es `"analisis"`, distinto de `"consejo"` y de `"informe"`: la
+    plantilla necesita saber que tiene que pintar las dos cosas, y sobrecargar
+    uno de los dos modos que ya existen haría que la misma clave dijera dos cosas
+    según por dónde se entró.
+    """
+    datos = _datos_trading()
+    consejo = _datos_consejo()
+    datos.update({
+        clave: consejo[clave]
+        for clave in ("corrida", "redes", "composicion", "bloques",
+                      "sin_analizar", "posiciones", "hoy")
+    })
+    datos["modo"] = "analisis"
+    # El error del consejo se dice en la misma tarjeta que el del informe: la
+    # pantalla tiene una sola forma de decir «no se pudo», y no se duplica.
+    if not datos["error"]:
+        datos["error"] = consejo["error"]
+    return datos
+
+
 def _pantalla_consejo(request: Request, datos: dict):
     """La pantalla del consejo por posición, con lo que se haya podido leer."""
     return plantillas.TemplateResponse(
@@ -2317,19 +2353,24 @@ def _pantalla_consejo(request: Request, datos: dict):
     )
 
 
-@app.get("/modulo/trading/consejo", response_class=HTMLResponse)
-def vista_consejo(request: Request):
-    """El consejo de la cartera entera, leído de la última corrida guardada.
+@app.get("/modulo/trading/consejo")
+def vista_consejo():
+    """La URL vieja del consejo, que ahora vive en la pantalla principal (A13).
 
-    Un GET no corre nada: la corrida cuesta llamadas al modelo y la escribe el
-    POST. Sin corridas la pantalla dice que todavía no hay ninguna y ofrece
-    correrla, en vez de correrla sola al abrirla.
+    **Redirige con 302 y no se queda con el contenido.** El consejo es lo primero
+    de `/modulo/trading`, así que esta dirección ya no dice nada que la otra no
+    diga; mantenerla con una copia serían dos pantallas que hay que arreglar dos
+    veces. No se rompe la URL porque el usuario la tiene marcada: se redirige.
+
+    **302 y no 301.** Un 301 lo cachean el navegador y los intermediarios para
+    siempre, y esta decisión —dónde vive el consejo— es de la pantalla, no del
+    protocolo: si mañana el consejo vuelve a tener su propia dirección, un 301
+    dejaría a los navegadores yendo al sitio viejo sin poder preguntar.
+
+    No lee nada y no corre nada: el GET de la pantalla principal es el que lee la
+    última corrida guardada, y correr sigue siendo el POST.
     """
-    if _modulo_trading() is None:
-        return plantillas.TemplateResponse(
-            request, "vacio.html", _contexto(request, activo="")
-        )
-    return _pantalla_consejo(request, _datos_consejo())
+    return RedirectResponse("/modulo/trading", status_code=302)
 
 
 @app.post("/modulo/trading/consejo")
@@ -2356,18 +2397,24 @@ def correr_consejo(request: Request):
 
 @app.get("/modulo/trading", response_class=HTMLResponse)
 def vista_trading(request: Request, informe: str = ""):
-    """El formulario y la lista si no hay informe; el informe si lo hay.
+    """El consejo de la cartera y, debajo, el formulario; el informe si lo hay.
 
-    `?informe=N` es el único estado de la pantalla: no se guarda en ninguna
-    parte, así que abrir dos informes en dos pestañas no se pisa. Un id que no
-    es un número o que no existe se dice en la pantalla, no se convierte en 500.
+    Sin `?informe=N` la pantalla abre con el consejo de la cartera ya pintado y
+    el formulario de un instrumento debajo (A13). Con `?informe=N` se pinta el
+    informe y nada más: ese parámetro sigue siendo el único estado de la vista
+    del informe, no se guarda en ninguna parte, así que abrir dos informes en dos
+    pestañas no se pisa. Un id que no es un número o que no existe se dice en la
+    pantalla, no se convierte en 500.
+
+    Un GET no corre nada: la corrida del consejo cuesta llamadas al modelo y la
+    escribe el POST, igual que el análisis.
     """
     if _modulo_trading() is None:
         return plantillas.TemplateResponse(
             request, "vacio.html", _contexto(request, activo="")
         )
     if not informe.strip():
-        return _pantalla_trading(request, _datos_trading())
+        return _pantalla_trading(request, _datos_analisis())
     try:
         datos = _datos_trading(_entero(informe, "informe"))
     except lectura.ErrorLector as error:
