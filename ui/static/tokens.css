@@ -1539,6 +1539,11 @@ html[data-theme="dark"] .muestra {
 [data-tono="captura"] { --tono: var(--persona-4); }
 [data-tono="designer"] { --tono: var(--persona-3); }
 [data-tono="trading"] { --tono: var(--accent); }
+/* Papers es el octavo módulo y no quedaba ningún matiz libre: los siete
+   anteriores ya gastan el acento, el éxito, el sol, la lluvia y tres de las
+   cuatro personas. Se lleva `--persona-2`, el último medido que pasa AA sobre
+   los dos fondos (5,43:1 en claro y 7,03:1 en oscuro). */
+[data-tono="papers"] { --tono: var(--persona-2); }
 
 /* La portada lleva `data-tono="portada"`, que no está en el mapa: `--tono` se
    queda sin definir, `--bg-pantalla` sale inválido y entra el valor por defecto

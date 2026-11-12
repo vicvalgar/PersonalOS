@@ -151,6 +151,7 @@ el tamaño y el peso, no el fondo.
 | Cartera | `--color-success` | `#F3FCF5` | `#06180B` |
 | Clima | `--cielo-sol` | `#FEF9F1` | `#1D1708` |
 | Análisis, Gastos, Lector, Bandeja, Designer, Opciones | `--accent` | sigue al preset | sigue al preset |
+| Papers | `--persona-2` | `#F8F6F0` | `#150F00` |
 | Portada | ninguno | `--bg-base` | `--bg-base` |
 
 `--velo-modulo` está declarado en `:root` (6 %) y **en los dos bloques oscuros**
@@ -216,6 +217,7 @@ módulos.
 | Lector | libro abierto |
 | Notas | lápiz |
 | Proyectos | rejilla de cuatro |
+| Papers | documento con esquina doblada |
 
 ### Texto
 

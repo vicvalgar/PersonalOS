@@ -1492,6 +1492,33 @@ def audio_lector(documento: str = "", parrafo: str = ""):
     )
 
 
+# --- Papers -------------------------------------------------------------------
+#
+# T1: el módulo es el contrato y el esqueleto. La pantalla enseña su estado vacío
+# con el motivo, y nada más: el feed con tarjetas es T3. La ruta trata el módulo
+# ausente igual que las demás (ADR 003, regla 1): si falta, el dashboard sigue.
+
+
+@app.get("/modulo/papers", response_class=HTMLResponse)
+def vista_papers(request: Request):
+    papers = _modulo("papers")
+    if papers is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+
+    consultas = papers.queries()
+    return plantillas.TemplateResponse(
+        request,
+        "papers.html",
+        _contexto(
+            request,
+            activo="papers",
+            datos={"papers": consultas["feed"](), "motivo": consultas["estado"]()},
+        ),
+    )
+
+
 # --- Análisis: el informe, su coste y sus dos auditorías ----------------------
 #
 # T8. La pantalla lee las dos queries del módulo y no calcula nada: los textos ya

@@ -16,6 +16,7 @@ from .capture.module import Captura
 from .designer.module import Designer
 from .finance.module import Finance
 from .markets.module import Cartera
+from .papers.module import Papers
 from .reader.module import Lector
 from .trading.module import Analisis
 from .weather.module import Clima
@@ -34,6 +35,10 @@ def construir(conn_provider: Callable[[], object], config=None) -> list[Modulo]:
         Analisis(conn_provider),
         Finance(conn_provider),
         Lector(conn_provider),
+        # S1: papers va justo debajo del lector, que es donde se lee. El orden de
+        # la barra es este, no el de la macro: `navegacion()` recorre el registro
+        # y se pinta dos veces (escritorio y móvil) desde el mismo sitio.
+        Papers(conn_provider),
     ]
 
     activos: list[Modulo] = []

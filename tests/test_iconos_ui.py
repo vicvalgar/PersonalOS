@@ -37,7 +37,10 @@ CSS = (RAIZ / "ui" / "static" / "tokens.css").read_text(encoding="utf-8")
 
 # Los siete módulos del registro. Se escriben aquí y no se leen del registro
 # porque éste también prueba lo contrario: que ningún módulo se quede sin icono.
-NOMBRES = ("cartera", "trading", "clima", "finance", "lector", "captura", "designer")
+NOMBRES = (
+    "cartera", "trading", "clima", "finance", "lector", "captura", "designer",
+    "papers",
+)
 
 
 def _icono():
@@ -77,8 +80,8 @@ def test_cada_modulo_del_registro_tiene_icono():
     assert {m.nombre for m in registry.construir(lambda: None)} <= dibujados
 
 
-def test_la_macro_dibuja_los_siete_y_nada_si_el_nombre_no_existe():
-    """Un `<svg>` por cada uno de los siete nombres; un nombre inventado no pinta
+def test_la_macro_dibuja_los_ocho_y_nada_si_el_nombre_no_existe():
+    """Un `<svg>` por cada uno de los ocho nombres; un nombre inventado no pinta
     nada y tampoco revienta: la plantilla no puede caerse por un icono."""
     icono = _icono()
     for nombre in NOMBRES:
