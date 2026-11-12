@@ -1,21 +1,31 @@
-"""`/nota` y `/enlace` por Telegram: el mensaje entra en la bandeja del vault.
+"""Lo que llega por Telegram se clasifica por lo que es y entra en la bandeja.
 
 Notas no tiene bot propio: declara sus comandos y el bot compartido
 (`core/telegram.py`) los despacha. Así Notas no importa a nadie y el bot no
 importa a Notas (ADR 003).
 
-Dos comandos, los dos de escritura, y los dos pasan por **el mismo camino que la
-captura del módulo**: `Captura.capturar`, que escribe sólo bajo `Bandeja/` del
-vault general. Este archivo no inventa un destino nuevo para Telegram, no toca
-`Libros.md` ni ninguna nota del usuario (regla dura 3) y no sabe nada de rutas:
-si el vault no está, el módulo ya lo dice y acá se repite su motivo.
+Tres comandos y una puerta sin comando, todos de escritura, y todos pasan por
+**el mismo camino que la captura del módulo**: `Captura.capturar`, que escribe
+sólo bajo `Bandeja/` del vault general. Este archivo no inventa un destino nuevo
+para Telegram, no toca `Libros.md` ni ninguna nota del usuario (regla dura 3) y
+no sabe nada de rutas: si el vault no está, el módulo ya lo dice y acá se repite
+su motivo.
 
   - `/nota <texto>` guarda una nota, que es un archivo en `Bandeja/notas/`.
   - `/enlace <url>` apunta el enlace en la lista `Bandeja/para-leer.md`.
+  - `/ver <url o texto>` guarda algo para ver o leer después, en esa misma lista
+    y marcado con `· para ver`.
+  - **Sin comando**, el módulo decide qué es: si el mensaje trae una URL es un
+    enlace, y si es texto suelto es una nota. Es la detección que evita que el
+    usuario tenga que recordar comandos; `/ver` queda para cuando quiere decir
+    que algo es para después.
 
-Sin LLM: reconocer un comando y separar una URL no necesita modelo (regla dura
-7). `/papers` y la clasificación no están acá todavía: qué significa «clasificar»
-es una decisión abierta, y el registro queda listo para cuando se tome.
+La detección vive acá y no en `core/telegram.py`: el bot despacha y no sabe qué
+es una nota; el módulo decide qué es su propio contenido (`destino_de` ya manda
+a captura todo lo que no es un gasto).
+
+Sin LLM: reconocer un comando, separar una URL y ver que un texto no la tiene no
+necesita modelo (regla dura 7).
 """
 
 from __future__ import annotations
@@ -27,23 +37,41 @@ from . import service
 __all__ = [
     "COMANDO_NOTA",
     "COMANDO_ENLACE",
+    "COMANDO_VER",
     "USO_NOTA",
     "USO_ENLACE",
+    "USO_VER",
     "DESCRIPCION_NOTA",
     "DESCRIPCION_ENLACE",
+    "DESCRIPCION_VER",
     "es_nota",
     "es_enlace",
+    "es_ver",
     "manejar_nota",
     "manejar_enlace",
+    "manejar_ver",
+    "manejar_suelto",
+    "recibir",
     "comandos",
 ]
 
 COMANDO_NOTA = service.COMANDO_NOTA
 COMANDO_ENLACE = "/enlace"
+COMANDO_VER = service.COMANDO_VER
 USO_NOTA = "uso: /nota <texto>"
 USO_ENLACE = "uso: /enlace <url>"
+USO_VER = "uso: /ver <url o texto>"
 DESCRIPCION_NOTA = "guarda una nota en la bandeja del vault"
 DESCRIPCION_ENLACE = "guarda un enlace para leerlo después"
+DESCRIPCION_VER = "guarda algo para verlo o leerlo después"
+
+# Cómo se cuenta lo guardado cuando el género lo decidió el módulo. La voz de los
+# comandos explícitos no cambia: «capturado» ya está en uso y en los tests.
+COMO_SE_GUARDO = {
+    service.CLASE_NOTA: "Guardado como nota",
+    service.CLASE_ENLACE: "Guardado como enlace",
+    service.CLASE_VER: "Guardado para ver después",
+}
 
 
 def es_nota(texto: str) -> bool:
@@ -60,6 +88,11 @@ def es_enlace(texto: str) -> bool:
     return abre_con(texto, COMANDO_ENLACE)
 
 
+def es_ver(texto: str) -> bool:
+    """True si el mensaje abre con `/ver` y límite de palabra."""
+    return abre_con(texto, COMANDO_VER)
+
+
 def _cuerpo(texto: str, comando: str) -> str:
     """Lo que queda del mensaje al quitarle el comando."""
     limpio = (texto or "").strip()
@@ -68,11 +101,13 @@ def _cuerpo(texto: str, comando: str) -> str:
     return limpio
 
 
-def _respuesta(resultado) -> str:
+def _respuesta(resultado, clase: str | None = None) -> str:
     """La confirmación en la voz del módulo, o el motivo por el que no se guardó.
 
-    «capturado» es la palabra que ya usa la captura, y el nombre del archivo es
-    el que el usuario va a buscar en el vault.
+    Con `clase`, la respuesta dice qué se guardó **y como qué** («Guardado como
+    enlace»), que es lo que el usuario pidió no tener que recordar. Sin ella se
+    queda «capturado», la palabra de los comandos explícitos, y el nombre del
+    archivo es el que el usuario va a buscar en el vault.
     """
     if not resultado.ok:
         return f"no se guardó: {resultado.error}"
@@ -80,7 +115,8 @@ def _respuesta(resultado) -> str:
     if resultado.duplicado:
         return f"ya estaba: {titulo}"
     archivo = resultado.ruta.name if resultado.ruta else ""
-    return f"capturado: {titulo} -> {archivo}"
+    como = COMO_SE_GUARDO.get(clase or "", "capturado")
+    return f"{como}: {titulo} -> {archivo}"
 
 
 def manejar_nota(modulo, texto: str, update_id: int | None = None) -> str | None:
@@ -112,6 +148,32 @@ def manejar_enlace(modulo, texto: str, update_id: int | None = None) -> str | No
     return _respuesta(modulo.capturar(texto))
 
 
+def manejar_ver(modulo, texto: str, update_id: int | None = None) -> str | None:
+    """Guarda lo que queda para ver o leer después y dice que es eso.
+
+    Acepta una URL o sólo texto: no todo lo que uno se deja para después es un
+    enlace. Devuelve `None` si el mensaje no es un `/ver`.
+    """
+    if not es_ver(texto):
+        return None
+    if not _cuerpo(texto, COMANDO_VER):
+        return USO_VER
+    return _respuesta(
+        modulo.capturar(texto, clase=service.CLASE_VER), service.CLASE_VER
+    )
+
+
+def manejar_suelto(modulo, texto: str, update_id: int | None = None) -> str | None:
+    """Lo que llega sin comando: el módulo decide qué es y lo guarda.
+
+    El bot ya descartó los comandos, así que acá sólo hay texto suelto: si trae
+    una URL es un enlace, y si no es una nota. La respuesta dice como qué se
+    guardó, para que el usuario vea que el bot entendió lo que era.
+    """
+    clase = service.clase_de_suelto(texto)
+    return _respuesta(modulo.capturar(texto, clase=clase), clase)
+
+
 def comandos(modulo) -> tuple[Comando, ...]:
     """Lo que Notas le declara al bot: nombre, ayuda y manejador de cada uno.
 
@@ -125,7 +187,24 @@ def comandos(modulo) -> tuple[Comando, ...]:
     def enlace(texto: str, update_id: int | None = None) -> str | None:
         return manejar_enlace(modulo, texto, update_id=update_id)
 
+    def ver(texto: str, update_id: int | None = None) -> str | None:
+        return manejar_ver(modulo, texto, update_id=update_id)
+
     return (
         Comando(nombre="nota", descripcion=DESCRIPCION_NOTA, manejar=nota),
         Comando(nombre="enlace", descripcion=DESCRIPCION_ENLACE, manejar=enlace),
+        Comando(nombre="ver", descripcion=DESCRIPCION_VER, manejar=ver),
     )
+
+
+def recibir(modulo):
+    """El mensaje suelto, atado al módulo: lo que el bot enruta a captura.
+
+    El bot no sabe qué es una nota: pregunta quién atiende lo que no es comando y
+    le pasa el texto. La decisión de qué es vive acá, en el módulo.
+    """
+
+    def suelto(texto: str, update_id: int | None = None) -> str | None:
+        return manejar_suelto(modulo, texto, update_id=update_id)
+
+    return suelto

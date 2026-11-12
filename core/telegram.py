@@ -12,10 +12,15 @@ El reparto es este:
     reacciona al mensaje con 👀, se contesta y se publica el menú del bot.
   - **En cada módulo** se declara qué comandos tiene, cómo se llaman, qué se
     cuenta de ellos en la ayuda y qué hacen. `Finance` declara `/gasto` y
-    `/debe`; Notas declara `/nota` y `/enlace`.
+    `/debe`; Notas declara `/nota`, `/enlace` y `/ver`.
 
 `/ayuda` y `setMyCommands` se construyen **del registro**, no de una lista
 escrita a mano: un comando nuevo aparece en la ayuda sin tocar este archivo.
+
+Un mensaje **sin** comando no es de nadie en particular: `destino_de` dice a qué
+módulo pertenece y el registro busca quién lo atiende, porque sólo el módulo
+sabe qué es su propio contenido. Notas declara `recibir_telegram` y decide que
+un texto suelto es una nota y una URL es un enlace; el bot no opina.
 
 La regla que hace que esto escale es la misma del dashboard (ADR 003, regla 1):
 un módulo comentado en `modules/registry.py` se lleva sus comandos y el bot
@@ -135,6 +140,7 @@ class Registro:
 
     def __init__(self) -> None:
         self._comandos: dict[str, Comando] = {}
+        self._receptores: dict[str, Callable[..., str | None]] = {}
 
     def anadir(self, comando: Comando) -> None:
         """Suma un comando. Dos módulos no pueden reclamar el mismo nombre.
@@ -153,6 +159,21 @@ class Registro:
     def comandos(self) -> tuple[Comando, ...]:
         """Los comandos de los módulos, sin `/ayuda`, que es del bot."""
         return tuple(self._comandos.values())
+
+    def anadir_receptor(self, nombre: str, manejar: Callable[..., str | None]) -> None:
+        """Suma un módulo que atiende lo que **no** es un comando.
+
+        El nombre es el del módulo, que es lo que devuelve `destino_de`: un
+        mensaje suelto no tiene nombre de comando que buscar en el registro. Dos
+        módulos no pueden reclamar el mismo nombre, por el mismo motivo que dos
+        comandos no pueden llamarse igual.
+        """
+        limpio = (nombre or "").strip().lower()
+        if not limpio:
+            raise ValueError("un receptor sin nombre no se registra")
+        if limpio in self._receptores:
+            raise ValueError(f"el módulo {limpio} ya tiene receptor")
+        self._receptores[limpio] = manejar
 
     def ayuda(self) -> str:
         """La ayuda, armada del registro: un comando nuevo aparece solo."""
@@ -177,10 +198,11 @@ class Registro:
     def despachar(self, texto: str, update_id: int | None = None) -> str | None:
         """A quién le toca el mensaje, y qué contesta.
 
-        Devuelve `None` cuando nadie lo atiende y no hay nada que decir: un texto
-        suelto no es un comando y el bot no contesta a todo lo que le llega. Un
+        Devuelve `None` cuando nadie lo atiende y no hay nada que decir. Un
         mensaje que abre con barra y no es de nadie sí se contesta, para que el
-        usuario sepa que el bot está vivo y cómo pedir ayuda.
+        usuario sepa que el bot está vivo y cómo pedir ayuda. Un texto suelto va
+        al módulo que `destino_de` señala; si ese módulo no declaró receptor, el
+        bot no contesta, como antes de que existiera esa puerta.
         """
         limpio = (texto or "").strip()
         if not limpio:
@@ -198,7 +220,26 @@ class Registro:
                 return f"/{comando.nombre} falló: {type(error).__name__}: {error}"
             return None if respuesta is None else str(respuesta)
 
-        return DESCONOCIDO if limpio.startswith("/") else None
+        if limpio.startswith("/"):
+            return DESCONOCIDO
+        return self._atender_suelto(limpio, update_id)
+
+    def _atender_suelto(self, texto: str, update_id: int | None) -> str | None:
+        """Un mensaje sin comando: `destino_de` dice a qué módulo va.
+
+        El bot no sabe qué es una nota: pregunta quién se hace cargo de ese
+        mensaje y le pasa el texto. Un módulo que no declaró receptor deja el
+        mensaje sin contestar, como antes de que existiera esta puerta.
+        """
+        destino = destino_de(texto)
+        manejar = self._receptores.get(destino)
+        if manejar is None:
+            return None
+        try:
+            respuesta = manejar(texto, update_id=update_id)
+        except Exception as error:  # noqa: BLE001 - un módulo no tumba el bucle
+            return f"{destino} falló: {type(error).__name__}: {error}"
+        return None if respuesta is None else str(respuesta)
 
     def __len__(self) -> int:
         return len(self._comandos)
@@ -226,16 +267,22 @@ def registro_de(modulos: Iterable[object]) -> Registro:
 
     Un módulo que no declara `comandos_telegram` no aporta ninguno, y eso no es
     un error: el bot no conoce a ningún módulo por su nombre (ADR 003, regla 1).
+    Lo mismo vale para `recibir_telegram`, que es la puerta de lo que llega sin
+    comando.
     Si un módulo se comenta en `modules/registry.py`, sus comandos desaparecen
     con él y el bot sigue arrancando.
     """
     registro = Registro()
     for modulo in modulos:
         declarar = getattr(modulo, "comandos_telegram", None)
-        if declarar is None:
-            continue
-        for comando in declarar():
-            registro.anadir(comando)
+        if declarar is not None:
+            for comando in declarar():
+                registro.anadir(comando)
+        # Un módulo puede además hacerse cargo de lo que llega sin comando. El
+        # nombre es el del módulo porque es lo que resuelve `destino_de`.
+        recibir = getattr(modulo, "recibir_telegram", None)
+        if recibir is not None:
+            registro.anadir_receptor(getattr(modulo, "nombre", ""), recibir())
     return registro
 
 
