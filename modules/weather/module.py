@@ -68,6 +68,19 @@ class Clima(ModuloBase):
             y los milímetros que caen en esa hora. Vacío si no hay dato
             horario.
 
+        Y dos cosas más, derivadas de esos mismos días y sin una segunda
+        consulta, para que la pantalla no decida reglas:
+
+          - `cielo`: `{"estado": ..., "noche": ...}` para pintar el fondo, con
+            el mismo estado de cuatro cielos que usa la portada (`sol`,
+            `nubes`, `lluvia`, `nieve`). Vacío si no hay previsión: un cielo
+            inventado afirmaría un tiempo que no consta.
+          - `resumen`: las frases de la semana —«Coge paraguas el miércoles.»,
+            «Ojo con el viento el viernes.»—, la lluvia antes que el viento y
+            ninguna si no hay nada que contar. Los umbrales son del servicio
+            (`service.UMBRAL_LLUVIA` y `service.UMBRAL_VIENTO`), no de la
+            plantilla.
+
         Ningún dato que falte se convierte en cero: es `None`, para que la
         pantalla distinga «no consta» de «cero UV» o «sin rachas». Una caché
         anterior a estos campos se lee igual y los deja todos en `None`.

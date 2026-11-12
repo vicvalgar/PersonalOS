@@ -70,6 +70,23 @@ WMO: dict[int, tuple[str, bool]] = {
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
+# Los umbrales del resumen de la semana. Son decisión del usuario, no del
+# servicio: pidió «deberías coger paraguas el miércoles» y «ojo con el viento el
+# viernes», y aprobó estos dos números cuando se le preguntaron. Por debajo no
+# se dice nada: una frase que se cumple a medias enseña a no hacerle caso.
+UMBRAL_LLUVIA = 50  # % de probabilidad máxima del día
+UMBRAL_VIENTO = 40  # km/h de viento sostenido máximo del día
+
+# El cielo del fondo: cuatro estados y la noche aparte, los mismos que pinta la
+# portada. El fondo sólo sabe distinguir cuatro cielos, así que la descripción
+# del día se resume a uno. El orden importa: «aguanieve» lleva «nieve» y «lluvia
+# helada» lleva «lluvia».
+CIELOS = (
+    ("nieve", ("nieve", "aguanieve", "granos")),
+    ("lluvia", ("lluvia", "chubasco", "tormenta", "llovizna")),
+    ("sol", ("despejado", "soleado")),
+)
+
 
 def celda(lat: float = LATITUD, lon: float = LONGITUD) -> str:
     """Redondea a ~11 km. La previsión no cambia; la ubicación deja de ser exacta."""
@@ -126,6 +143,78 @@ class Dia:
     racha_kmh: float | None = None
     # Las horas de este día, en orden. Vacío si no hay dato horario.
     horas: tuple[Hora, ...] = ()
+
+
+def es_de_noche(hoy: Dia, momento: datetime | None = None) -> bool:
+    """Si a esta hora ya es de noche, con el amanecer y el atardecer del día.
+
+    Los dos vienen de Open-Meteo como `2026-11-06T07:52`, en hora local y con el
+    mismo formato, así que la comparación es de texto y no hay que interpretar
+    fechas. Sin ellos se cae a la hora: antes de las 7 o después de las 21.
+    """
+    momento = momento or datetime.now()
+    ahora = momento.strftime("%Y-%m-%dT%H:%M")
+    if hoy.amanecer and hoy.atardecer:
+        return not (hoy.amanecer <= ahora <= hoy.atardecer)
+    return momento.hour < 7 or momento.hour >= 21
+
+
+def cielo(dias: list[Dia], momento: datetime | None = None) -> dict:
+    """El estado del cielo para pintar el fondo de la pantalla del clima.
+
+    Es decoración, no información: la descripción, la probabilidad y las
+    temperaturas ya las dice la pantalla, y esto sólo repite su color en el
+    fondo. Sin previsión devuelve un diccionario vacío, porque inventar un cielo
+    despejado cuando no hay dato es afirmar algo que no se sabe.
+
+    Los cuatro estados y la noche son los mismos que usa la portada, así que las
+    dos pantallas pintan el mismo cielo con el mismo degradado.
+    """
+    if not dias:
+        return {}
+    hoy = dias[0]
+    descripcion = (hoy.descripcion or "").lower()
+    estado = "nubes"
+    for nombre, pistas in CIELOS:
+        if any(pista in descripcion for pista in pistas):
+            estado = nombre
+            break
+    return {"estado": estado, "noche": es_de_noche(hoy, momento)}
+
+
+def _enumerar(dias: list[str]) -> str:
+    """Los días en español: «el miércoles», «el miércoles y el jueves»,
+    «el domingo, el lunes y el martes». Una lista de comas no es una frase."""
+    partes = [f"el {dia}" for dia in dias]
+    if len(partes) == 1:
+        return partes[0]
+    return ", ".join(partes[:-1]) + " y " + partes[-1]
+
+
+def resumen(dias: list[Dia]) -> list[str]:
+    """Las frases del resumen de la semana, por reglas y sin modelo.
+
+    Una frase por aviso y en este orden: primero la lluvia y después el viento.
+    Un día sin dato no cuenta —`None` no es cero: no consta que llueva, y
+    tampoco consta que no llueva—, y una semana sin nada que contar no produce
+    ninguna frase: «todo bien» sería una frase inventada.
+    """
+    lluvia = [
+        dia.dia_semana
+        for dia in dias
+        if dia.prob_lluvia is not None and dia.prob_lluvia >= UMBRAL_LLUVIA
+    ]
+    viento = [
+        dia.dia_semana
+        for dia in dias
+        if dia.viento_kmh is not None and dia.viento_kmh >= UMBRAL_VIENTO
+    ]
+    frases: list[str] = []
+    if lluvia:
+        frases.append(f"Coge paraguas {_enumerar(lluvia)}.")
+    if viento:
+        frases.append(f"Ojo con el viento {_enumerar(viento)}.")
+    return frases
 
 
 def _lista(valor) -> list:
@@ -313,6 +402,20 @@ def interpretar(payload: dict) -> list[Dia]:
     return dias
 
 
+def _derivados(resultado: dict) -> dict:
+    """Añade a la respuesta lo que se deriva de sus días: el cielo del fondo y el
+    resumen de la semana.
+
+    Un solo sitio, para que las cuatro salidas de `previsión` no puedan
+    discrepar: sin días, las dos cosas quedan vacías y la pantalla no pinta ni
+    cielo ni frase.
+    """
+    dias = resultado.get("dias") or []
+    resultado["cielo"] = cielo(dias)
+    resultado["resumen"] = resumen(dias)
+    return resultado
+
+
 def previsión(
     conn: sqlite3.Connection,
     *,
@@ -344,26 +447,30 @@ def previsión(
         payload, obtenido = guardado
         fresco = datetime.now(timezone.utc) - obtenido <= TTL
         if fresco or not refrescar:
-            return {"lugar": NOMBRE_LUGAR, "celda": clave, "desde_cache": True,
-                    "desactualizado": not fresco,
-                    "obtenido_en": obtenido.isoformat(),
-                    "dias": interpretar(payload)}
+            return _derivados(
+                {"lugar": NOMBRE_LUGAR, "celda": clave, "desde_cache": True,
+                 "desactualizado": not fresco,
+                 "obtenido_en": obtenido.isoformat(),
+                 "dias": interpretar(payload)})
 
     if not refrescar:
-        return {"lugar": NOMBRE_LUGAR, "celda": clave, "desde_cache": False,
-                "desactualizado": False, "obtenido_en": "",
-                "error": "Sin previsión guardada", "dias": []}
+        return _derivados(
+            {"lugar": NOMBRE_LUGAR, "celda": clave, "desde_cache": False,
+             "desactualizado": False, "obtenido_en": "",
+             "error": "Sin previsión guardada", "dias": []})
 
     try:
         payload = buscador(lat, lon)
     except Exception as exc:  # noqa: BLE001 - sin red, se dice y se sigue
-        return {"lugar": NOMBRE_LUGAR, "celda": clave, "desde_cache": False,
-                "desactualizado": False, "obtenido_en": "",
-                "error": f"No se pudo consultar el tiempo: {type(exc).__name__}",
-                "dias": []}
+        return _derivados(
+            {"lugar": NOMBRE_LUGAR, "celda": clave, "desde_cache": False,
+             "desactualizado": False, "obtenido_en": "",
+             "error": f"No se pudo consultar el tiempo: {type(exc).__name__}",
+             "dias": []})
 
     guardar_cache(conn, clave, payload)
-    return {"lugar": NOMBRE_LUGAR, "celda": clave, "desde_cache": False,
-            "desactualizado": False,
-            "obtenido_en": datetime.now(timezone.utc).isoformat(),
-            "dias": interpretar(payload)}
+    return _derivados(
+        {"lugar": NOMBRE_LUGAR, "celda": clave, "desde_cache": False,
+         "desactualizado": False,
+         "obtenido_en": datetime.now(timezone.utc).isoformat(),
+         "dias": interpretar(payload)})

@@ -1,6 +1,14 @@
 {% extends "base.html" %}
 {% block titulo %}Clima · VictorIA{% endblock %}
 
+{#- El fondo de esta pantalla sigue al cielo de hoy, como el de la portada: el
+    módulo ya lo resume a cuatro estados y `base.html` pinta `data-cielo` con
+    ese valor, así que aquí sólo se le pasa. Va fuera de todo `block` a
+    propósito: el `<body>` lo escribe la plantilla madre y ésta es la única
+    forma de dárselo. Sin previsión llega vacío y la página se queda en su
+    fondo, en vez de inventar un cielo despejado. -#}
+{% set cielo = datos.cielo if datos else none %}
+
 {% block contenido %}
 {% if datos and datos.dias %}
 {#- Dirección 05, «El día completo» (design/clima/05-dia-completo.html): hoy en
@@ -202,6 +210,13 @@
 <p class="etiqueta">{{ datos.lugar }}</p>
 <h1>Clima</h1>
 <p class="sub">Siete días. Abrí uno para ver sus horas.</p>
+
+{#- El resumen de la semana: una frase, no un titular. Los umbrales los decide
+    el servicio; aquí sólo se lee lo que trae. Sin nada que contar no hay
+    párrafo, ni siquiera uno que diga «todo bien». -#}
+{% if datos.resumen %}
+<p class="resumen">{{ datos.resumen|join(' ') }}</p>
+{% endif %}
 
 <div class="card hoy">
   <div class="hoy-datos">

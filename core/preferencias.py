@@ -148,9 +148,28 @@ def acento(conn: sqlite3.Connection) -> str:
     return guardado if guardado in ACENTOS else ACENTO_POR_DEFECTO
 
 
+# El valor que entiende la hoja de estilos. La preferencia se guarda en
+# castellano («claro», «oscuro») y el CSS pregunta por `light` y `dark`, así que
+# sin este mapa el `<html>` salía con `data-theme="claro"`, ninguna regla lo
+# reconocía y **mandaba siempre el tema del sistema**: elegir claro en Opciones
+# no hacía nada en un Windows en oscuro, y elegir oscuro no hacía nada en uno en
+# claro. El mapa vive aquí y no en la plantilla porque es la traducción entre
+# dos vocabularios, y en la plantilla se podía olvidar.
+TEMA_CSS = {"claro": "light", "oscuro": "dark"}
+
+
 def apariencia(conn: sqlite3.Connection) -> dict[str, str]:
-    """Lo que el `<html>` necesita para pintarse: tema y acento, ya validados."""
-    return {"tema": tema(conn), "acento": acento(conn)}
+    """Lo que el `<html>` necesita para pintarse: tema y acento, ya validados.
+
+    `tema_css` es el valor que va en `data-theme`, o vacío con «sistema»: ahí no
+    se pone atributo a propósito, para que decida `prefers-color-scheme`.
+    """
+    elegido = tema(conn)
+    return {
+        "tema": elegido,
+        "tema_css": TEMA_CSS.get(elegido, ""),
+        "acento": acento(conn),
+    }
 
 
 def guardar_tema(conn: sqlite3.Connection, valor: str) -> str:

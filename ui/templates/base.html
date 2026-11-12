@@ -5,7 +5,11 @@
     Con «sistema» no se pone `data-theme` a propósito, para que mande
     `prefers-color-scheme`; el acento no tiene modo automático, así que siempre
     se declara. #}
-<html lang="es"{% if apariencia.tema != "sistema" %} data-theme="{{ apariencia.tema }}"{% endif %} data-acento="{{ apariencia.acento }}">
+{#- `tema_css` y no `tema`: la preferencia se guarda en castellano («claro»,
+    «oscuro») y la hoja pregunta por `light` y `dark`. Con el valor crudo el
+    atributo no lo reconocía ninguna regla y mandaba siempre el tema del
+    sistema, así que elegir tema en Opciones no hacía nada. -#}
+<html lang="es"{% if apariencia.tema_css %} data-theme="{{ apariencia.tema_css }}"{% endif %} data-acento="{{ apariencia.acento }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">

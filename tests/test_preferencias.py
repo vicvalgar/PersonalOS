@@ -53,7 +53,9 @@ def test_lo_escrito_se_lee_en_otra_conexion(tmp_path):
     try:
         assert pref.tema(otra) == "oscuro"
         assert pref.acento(otra) == "grafito"
-        assert pref.apariencia(otra) == {"tema": "oscuro", "acento": "grafito"}
+        assert pref.apariencia(otra) == {
+            "tema": "oscuro", "tema_css": "dark", "acento": "grafito",
+        }
     finally:
         otra.close()
 
