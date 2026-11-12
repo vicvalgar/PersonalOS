@@ -1861,7 +1861,10 @@ body[data-noche] { --cielo-peso: 3; }
    lea como cielo y no como fondo de tarjeta. */
 .isla {
   position: relative;
-  width: min(340px, 100%);
+  /* Compacta: con 340 px y 9/17 medía 604 px de alto y se comía la página. A
+     200 px mide 356 px, que es una tarjeta de verdad y no un móvil pegado
+     arriba. */
+  width: min(200px, 100%);
   aspect-ratio: 9 / 17;
   border-radius: calc(var(--radius-sheet) * 2);
   overflow: hidden;
@@ -1905,7 +1908,7 @@ body[data-noche] { --cielo-peso: 3; }
 .portada-isla {
   display: flex;
   justify-content: center;
-  padding: var(--space-4) var(--space-6) var(--space-8);
+  padding: var(--space-2) var(--space-6) var(--space-6);
 }
 .isla-lugar {
   position: relative;
@@ -1915,7 +1918,7 @@ body[data-noche] { --cielo-peso: 3; }
 }
 .isla-temp {
   position: relative;
-  font-size: var(--text-display);
+  font-size: var(--text-2xl);
   font-weight: 300;
   line-height: 1;
   letter-spacing: -0.03em;

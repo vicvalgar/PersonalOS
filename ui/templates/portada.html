@@ -78,11 +78,16 @@
     escena quedaba detrás y no se veía: el usuario reportó «un degradado de gris
     clarito a negro», o sea el degradado sin una sola nube. -#}
 <div class="cielo-capa" aria-hidden="true"></div>
-<svg class="cielo-fondo" viewBox="0 0 300 220" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+{#- La definición de la nube va en su **propio** SVG, no dentro de `.cielo-fondo`:
+    el script hace `svg.innerHTML = piezas` sobre ese contenedor, así que el
+    `<symbol>` se borraba antes de dibujar y cada `<use href="#cielo-nube">`
+    apuntaba a la nada. Por eso no se veía ni una nube. -#}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <defs>
     <symbol id="cielo-nube" viewBox="0 0 120 60"><path d="M24 56a20 20 0 0 1-2-40 26 26 0 0 1 50-6 22 22 0 0 1 30 18 19 19 0 0 1-6 28z"/></symbol>
   </defs>
 </svg>
+<svg class="cielo-fondo" viewBox="0 0 300 220" preserveAspectRatio="xMidYMin slice" aria-hidden="true"></svg>
 
 {% set estrecha = datos.bloques|selectattr('columna', 'equalto', 'estrecha')|list %}
 {% set ancha = datos.bloques|selectattr('columna', 'equalto', 'ancha')|list %}
