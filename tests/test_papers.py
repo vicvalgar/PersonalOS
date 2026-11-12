@@ -11,9 +11,10 @@ Lo que se fija acá son las reglas del ADR 003 y de las specs:
     de un módulo roto.
   - **El feed se recorre de uno en uno** (S2): una tarjeta por paper, el título
     es la puerta al paper y el abstract se pinta una sola vez.
-  - **El resumen es una síntesis guardada** (S3): una fila por paper, regenerar
-    reemplaza, y la llamada deja su fila en `router_tool_call_log` con la
-    clasificación `internal` del módulo (ADR 002, regla 5).
+  - **El resumen son tres lecturas guardadas** (S3): una fila por `(paper,
+    nivel)`, regenerar un nivel reemplaza sólo ése, y la llamada deja su fila en
+    `router_tool_call_log` con la clasificación `internal` del módulo (ADR 002,
+    regla 5).
   - **La nota vive en la carpeta del módulo** (S4): el resumen se guarda como
     una nota más del vault, dentro de `Papers/`, con el nombre derivado del id
     del paper, y nada más del vault se toca (regla dura 3).
@@ -551,11 +552,19 @@ def _filas_resumen() -> list[sqlite3.Row]:
         return conn.execute("SELECT * FROM papers_resumen ORDER BY id").fetchall()
 
 
-def _resumir(cliente, paper_id: int):
-    """El POST del botón «Resumir», sin seguir el redirect para poder mirarlo."""
+def _resumir(cliente, paper_id: int, nivel: str = ""):
+    """El POST de «Pedir <nivel>», sin seguir el redirect para poder mirarlo.
+
+    Sin nivel el formulario manda sólo el id, como el de antes de los niveles: el
+    servicio lo lee como básico, y así el test del formulario viejo sigue
+    cubriendo el camino de verdad.
+    """
+    datos = {"paper_id": paper_id}
+    if nivel:
+        datos["nivel"] = nivel
     return cliente.post(
         "/modulo/papers/resumir",
-        data={"paper_id": paper_id},
+        data=datos,
         follow_redirects=False,
     )
 
@@ -574,12 +583,12 @@ def _tarjeta_de(html: str, titulo: str) -> str:
 
 
 def test_resumir_guarda_una_fila_y_la_tarjeta_lo_muestra(cliente, monkeypatch):
-    """S3: el resumen se guarda con su modelo y la tarjeta lo enseña.
+    """S3: una lectura se guarda con su nivel y su modelo, y la tarjeta la enseña.
 
-    El POST redirige con 303 —como el refresco— y la síntesis se lee en la
+    El POST redirige con 303 —como el refresco— y la lectura se lee en la
     tarjeta, que es donde vive: la URL sólo lleva quién la escribió, no el
-    párrafo. La tarjeta que ya tiene resumen deja de ofrecer el botón; la otra lo
-    conserva.
+    párrafo. La tarjeta deja de ofrecer el nivel que ya tiene y sigue ofreciendo
+    los otros dos, que es lo que distingue tres lecturas de un solo resumen.
     """
     _sembrar_cache()
     primero = _papers_guardados()[0]
@@ -592,27 +601,30 @@ def test_resumir_guarda_una_fila_y_la_tarjeta_lo_muestra(cliente, monkeypatch):
 
     assert respuesta.status_code == 303
     filas = _filas_resumen()
-    assert len(filas) == 1, "un resumen es una fila"
+    assert len(filas) == 1, "una lectura es una fila"
     assert filas[0]["paper_id"] == primero["id"]
+    assert filas[0]["nivel"] == "basico", "sin nivel en el formulario, el básico"
     assert filas[0]["texto"] == texto
     assert filas[0]["modelo"] == "mistral-large-latest"
 
     pantalla = cliente.get(respuesta.headers["location"])
     assert pantalla.status_code == 200
     tarjeta = _tarjeta_de(pantalla.text, primero["titulo"])
-    assert texto in tarjeta, "la síntesis se lee en su tarjeta"
+    assert texto in tarjeta, "la lectura se lee en su tarjeta"
     assert primero["abstract"] in tarjeta, "y el abstract sigue ahí, no lo reemplaza"
-    assert "Resumen" in tarjeta, "la síntesis lleva su ceja: no es el abstract"
-    assert 'action="/modulo/papers/resumir"' not in tarjeta, "ya no ofrece el botón"
+    assert "Básico" in tarjeta, "la lectura lleva el nombre de su nivel"
+    assert 'name="nivel" value="basico"' not in tarjeta, "ya no ofrece el básico"
+    assert 'name="nivel" value="avanzado"' in tarjeta, "y sí ofrece el avanzado"
+    assert 'name="nivel" value="experto"' in tarjeta, "y el experto"
 
     otra = _papers_guardados()[1]
     assert 'action="/modulo/papers/resumir"' in _tarjeta_de(pantalla.text, otra["titulo"])
 
 
 def test_resumir_dos_veces_deja_una_fila_y_gana_el_segundo(cliente, monkeypatch):
-    """`UNIQUE (paper_id)`: regenerar reemplaza, no acumula dos verdades.
+    """`UNIQUE (paper_id, nivel)`: regenerar un nivel reemplaza, no acumula dos.
 
-    Dos síntesis del mismo paper son dos lecturas del mismo texto, y guardar las
+    Dos lecturas del mismo nivel son dos versiones del mismo texto, y guardar las
     dos dejaría a la tarjeta eligiendo cuál enseñar. La segunda pisa a la primera
     y `modelo` dice quién escribió la que se lee.
     """
@@ -730,6 +742,274 @@ def test_sin_llm_el_feed_sigue_pintando_las_tarjetas(cliente, monkeypatch):
     assert "No se pudo resumir" in pantalla.text
     assert "no hay proveedores configurados" in pantalla.text
     assert pantalla.text.count('class="card feed-tarjeta"') == 2, "el feed sigue"
+
+
+# --- Las tres lecturas: básico, avanzado y experto ---------------------------
+#
+# El usuario pidió tres niveles y no un párrafo denso: básico para alguien de
+# fuera, avanzado para alguien con base y experto para cuando el paper importa de
+# verdad. Lo que se fija acá es que cada nivel es su propia fila y su propio
+# pedido, que regenerar uno no toca los otros, que la base vieja se migra en el
+# sitio y que un fallo en un nivel no se lleva por delante los demás. Ningún test
+# llama a un proveedor: el router se sustituye por un doble con guion.
+
+
+class _RouterQueFallaEnExperto:
+    """Un router doble que contesta dos niveles y falla en el tercero.
+
+    El nivel se reconoce por la pregunta, que es lo único que distingue un pedido
+    de otro: así el test prueba que cada nivel lleva su propio pedido y no que el
+    doble se acuerde del orden.
+    """
+
+    def __init__(self) -> None:
+        self.peticiones: list = []
+
+    def enviar(self, peticion, *, escalado=None):
+        self.peticiones.append(peticion)
+        if "lectura experta" in peticion.pregunta:
+            return rt.Resultado(ok=False, error="el proveedor no contesta")
+        if "lectura básica" in peticion.pregunta:
+            return sintesis("La lectura básica.")
+        return sintesis("La lectura avanzada.")
+
+
+def test_pedir_un_nivel_guarda_esa_fila_y_la_tarjeta_la_ensena(cliente, monkeypatch):
+    """Pedir el avanzado guarda una fila de ese nivel y la tarjeta la muestra.
+
+    El nivel viaja en el formulario y se guarda con la fila: la tarjeta enseña la
+    lectura bajo su nombre y sigue ofreciendo el básico y el experto, que son las
+    que faltan.
+    """
+    _sembrar_cache()
+    primero = _papers_guardados()[0]
+    texto = "El método: un feed de un paper por vez, medido sobre dos semanas."
+    monkeypatch.setattr(
+        service, "_router_por_defecto", lambda conn=None: RouterFalso([sintesis(texto)])
+    )
+
+    respuesta = _resumir(cliente, primero["id"], "avanzado")
+
+    assert respuesta.status_code == 303
+    filas = _filas_resumen()
+    assert len(filas) == 1, "un nivel pedido es una fila"
+    assert filas[0]["paper_id"] == primero["id"]
+    assert filas[0]["nivel"] == "avanzado"
+    assert filas[0]["texto"] == texto
+
+    pantalla = cliente.get(respuesta.headers["location"])
+    tarjeta = _tarjeta_de(pantalla.text, primero["titulo"])
+    assert texto in tarjeta
+    assert "Avanzado" in tarjeta, "la lectura lleva el nombre de su nivel"
+    assert "Pedir básico" in tarjeta
+    assert "Pedir experto" in tarjeta
+
+
+def test_pedir_los_tres_niveles_guarda_tres_filas_y_la_tarjeta_las_ensena(
+    cliente, monkeypatch
+):
+    """Los tres niveles son tres filas del mismo paper y la tarjeta enseña las tres.
+
+    Es la diferencia con un solo resumen: la base guarda una fila por
+    `(paper, nivel)` y la tarjeta las pinta juntas, cada una con su nombre, sin
+    que una tape a la otra.
+    """
+    _sembrar_cache()
+    primero = _papers_guardados()[0]
+    textos = {
+        "basico": "Para alguien de fuera: el problema y la propuesta.",
+        "avanzado": "Para alguien con base: el método y los resultados.",
+        "experto": "Para cuando te apasiona: los límites y lo que no demuestra.",
+    }
+    router = RouterFalso([sintesis(texto) for texto in textos.values()])
+    monkeypatch.setattr(service, "_router_por_defecto", lambda conn=None: router)
+
+    for nivel in textos:
+        assert _resumir(cliente, primero["id"], nivel).status_code == 303
+
+    filas = _filas_resumen()
+    assert len(filas) == 3, "tres niveles son tres filas, no una"
+    assert {fila["nivel"] for fila in filas} == set(textos)
+    assert {fila["texto"] for fila in filas} == set(textos.values())
+    assert len({fila["paper_id"] for fila in filas}) == 1, "las tres son del mismo paper"
+
+    pantalla = cliente.get("/modulo/papers")
+    tarjeta = _tarjeta_de(pantalla.text, primero["titulo"])
+    for nivel in service.NIVELES:
+        assert nivel["nombre"] in tarjeta
+    for texto in textos.values():
+        assert texto in tarjeta
+    assert 'action="/modulo/papers/resumir"' not in tarjeta, "ya no falta ningún nivel"
+
+
+def test_regenerar_un_nivel_reemplaza_solo_esa_fila(cliente, monkeypatch):
+    """Regenerar el básico reemplaza el básico y no toca el avanzado ni el experto.
+
+    Es la propiedad que hace útiles a los tres niveles: son lecturas distintas y
+    no tres versiones de la misma, así que volver a pedir una no puede borrar las
+    otras dos.
+    """
+    _sembrar_cache()
+    primero = _papers_guardados()[0]
+    router = RouterFalso(
+        [
+            sintesis("Básico uno."),
+            sintesis("Avanzado uno."),
+            sintesis("Experto uno."),
+            sintesis("Básico dos."),
+        ]
+    )
+    monkeypatch.setattr(service, "_router_por_defecto", lambda conn=None: router)
+
+    for nivel in ("basico", "avanzado", "experto"):
+        _resumir(cliente, primero["id"], nivel)
+    respuesta = _resumir(cliente, primero["id"], "basico")
+
+    assert respuesta.status_code == 303
+    filas = {fila["nivel"]: fila["texto"] for fila in _filas_resumen()}
+    assert filas == {
+        "basico": "Básico dos.",
+        "avanzado": "Avanzado uno.",
+        "experto": "Experto uno.",
+    }
+
+    pantalla = cliente.get(respuesta.headers["location"])
+    tarjeta = _tarjeta_de(pantalla.text, primero["titulo"])
+    assert "Básico dos." in tarjeta
+    assert "Básico uno." not in tarjeta, "la versión vieja del nivel se fue"
+    assert "Avanzado uno." in tarjeta, "el otro nivel sigue intacto"
+    assert "Experto uno." in tarjeta
+
+
+# La forma vieja de la tabla, escrita a mano: un resumen por paper y sin columna
+# `nivel`. Es la base que el usuario ya tiene en su equipo, y la migración tiene
+# que llevarla a la nueva sin perder la fila.
+_DDL_VIEJO = """
+CREATE TABLE papers_paper (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    fuente      TEXT NOT NULL,
+    id_externo  TEXT NOT NULL,
+    titulo      TEXT NOT NULL,
+    abstract    TEXT NOT NULL DEFAULT '',
+    autores     TEXT NOT NULL DEFAULT '',
+    publicado   TEXT NOT NULL,
+    url         TEXT NOT NULL,
+    obtenido_en TEXT NOT NULL
+);
+CREATE UNIQUE INDEX papers_paper_fuente ON papers_paper (fuente, id_externo);
+CREATE TABLE papers_resumen (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    paper_id INTEGER NOT NULL REFERENCES papers_paper (id) ON DELETE CASCADE,
+    texto    TEXT NOT NULL,
+    modelo   TEXT NOT NULL,
+    creado   TEXT NOT NULL
+);
+CREATE UNIQUE INDEX papers_resumen_paper ON papers_resumen (paper_id);
+"""
+
+
+def test_la_migracion_lleva_una_base_vieja_a_tres_niveles(tmp_path):
+    """Una base con un solo resumen se migra en el sitio, conserva su fila y sigue.
+
+    `CREATE TABLE IF NOT EXISTS` no toca una tabla que ya existe, así que la base
+    del usuario se quedaría sin `nivel`. La migración añade la columna, cae el
+    índice que sólo dejaba un resumen por paper y crea el de `(paper_id, nivel)`.
+    La fila que ya estaba pasa a ser el básico —que es el pedido con el que se
+    escribió— y el módulo sigue funcionando después, incluso corrida dos veces.
+    """
+    conn = sqlite3.connect(tmp_path / "vieja.db")
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.executescript(_DDL_VIEJO)
+        conn.execute(
+            "INSERT INTO papers_paper (fuente, id_externo, titulo, abstract, "
+            "autores, publicado, url, obtenido_en) VALUES (?,?,?,?,?,?,?,?)",
+            (
+                "arxiv",
+                "arXiv:2405.00001",
+                "El paper de antes",
+                "Un abstract cualquiera.",
+                json.dumps(["Ada Lovelace"]),
+                "2024-05-01T00:00:00Z",
+                "http://arxiv.org/abs/2405.00001",
+                "2024-05-02T00:00:00+00:00",
+            ),
+        )
+        conn.execute(
+            "INSERT INTO papers_resumen (paper_id, texto, modelo, creado) "
+            "VALUES (1, 'La lectura vieja.', 'mistral-large-latest', "
+            "'2024-05-02T00:00:00+00:00')"
+        )
+        # El DDL nuevo se aplica como en el arranque: no toca la tabla vieja.
+        db.inicializar(conn, service.TABLAS)
+
+        modulo = Papers(lambda: nullcontext(conn))
+        tarjetas = modulo.queries()["tarjetas"]()
+
+        assert len(tarjetas) == 1
+        assert tarjetas[0]["resumenes"]["basico"]["texto"] == "La lectura vieja."
+        columnas = {
+            fila[1] for fila in conn.execute("PRAGMA table_info(papers_resumen)")
+        }
+        assert "nivel" in columnas
+        indices = {
+            fila[1] for fila in conn.execute("PRAGMA index_list(papers_resumen)")
+        }
+        assert "papers_resumen_paper" not in indices, "el índice de uno por paper se fue"
+        assert "papers_resumen_paper_nivel" in indices
+
+        # Y el módulo sigue funcionando: se puede pedir otro nivel.
+        resultado = modulo.commands()["resumir"](
+            1, nivel="avanzado", router=RouterFalso([sintesis("La lectura nueva.")])
+        )
+        assert resultado["ok"] is True
+        filas = conn.execute(
+            "SELECT nivel, texto FROM papers_resumen ORDER BY id"
+        ).fetchall()
+        assert [(fila["nivel"], fila["texto"]) for fila in filas] == [
+            ("basico", "La lectura vieja."),
+            ("avanzado", "La lectura nueva."),
+        ]
+
+        # Correrla otra vez no falla ni pierde nada.
+        service._asegurar_niveles(conn)
+        service._asegurar_niveles(conn)
+        assert conn.execute("SELECT COUNT(*) FROM papers_resumen").fetchone()[0] == 2
+    finally:
+        conn.close()
+
+
+def test_un_fallo_en_un_nivel_deja_intactos_los_otros_dos(cliente, monkeypatch):
+    """Un proveedor caído en el experto no borra el básico ni el avanzado.
+
+    El fallo vuelve como motivo en la pantalla —con el nivel que falló— y las dos
+    lecturas que ya estaban siguen en su tarjeta. Sin texto no se escribe nada,
+    así que el experto se puede reintentar sin dejar una fila a medias.
+    """
+    _sembrar_cache()
+    primero = _papers_guardados()[0]
+    monkeypatch.setattr(
+        service, "_router_por_defecto", lambda conn=None: _RouterQueFallaEnExperto()
+    )
+
+    _resumir(cliente, primero["id"], "basico")
+    _resumir(cliente, primero["id"], "avanzado")
+    respuesta = _resumir(cliente, primero["id"], "experto")
+
+    assert respuesta.status_code == 303, "un fallo del proveedor no es un 500"
+    filas = {fila["nivel"]: fila["texto"] for fila in _filas_resumen()}
+    assert filas == {
+        "basico": "La lectura básica.",
+        "avanzado": "La lectura avanzada.",
+    }, "el nivel que falló no escribe y los otros dos siguen"
+
+    pantalla = cliente.get(respuesta.headers["location"])
+    assert "No se pudo resumir el nivel experto" in pantalla.text
+    assert "el proveedor no contesta" in pantalla.text, "el motivo dice qué falló"
+    tarjeta = _tarjeta_de(pantalla.text, primero["titulo"])
+    assert "La lectura básica." in tarjeta
+    assert "La lectura avanzada." in tarjeta
+    assert "Pedir experto" in tarjeta, "se puede reintentar"
 
 
 def test_la_pantalla_no_lleva_script(cliente):
@@ -986,6 +1266,39 @@ def test_nada_se_escribe_fuera_de_la_carpeta_del_modulo(cliente, monkeypatch, va
     ], "el único archivo nuevo es el de la carpeta del módulo"
     assert del_usuario.read_text(encoding="utf-8") == "# Mis libros\n\n- Dune\n"
   
+
+
+def test_la_nota_lleva_cada_nivel_con_su_encabezado(cliente, monkeypatch, vault):
+    """La nota escribe las lecturas que existen, cada una bajo su encabezado.
+
+    Con tres niveles la nota no puede elegir uno en silencio: lleva el básico y el
+    avanzado bajo sus encabezados y el frontmatter dice cuáles son. El experto,
+    que no existe, no aparece ni en el cuerpo ni en el frontmatter.
+    """
+    _sembrar_cache()
+    _shell_con_vault(monkeypatch, (_Vault(vault),))
+    router = RouterFalso(
+        [sintesis("La lectura básica."), sintesis("La lectura avanzada.")]
+    )
+    monkeypatch.setattr(service, "_router_por_defecto", lambda conn=None: router)
+    primero = _papers_guardados()[0]
+    _resumir(cliente, primero["id"], "basico")
+    _resumir(cliente, primero["id"], "avanzado")
+
+    respuesta = _guardar_nota(cliente, primero["id"])
+
+    assert respuesta.status_code == 303
+    notas = sorted((vault / service.CARPETA_VAULT).glob("*.md"))
+    assert len(notas) == 1, "una nota por paper, con todas sus lecturas dentro"
+    contenido = notas[0].read_text(encoding="utf-8")
+    assert "niveles: [basico, avanzado]" in contenido, (
+        "el frontmatter dice qué niveles lleva"
+    )
+    assert "## Básico" in contenido
+    assert "## Avanzado" in contenido
+    assert "## Experto" not in contenido, "el nivel que no existe no se inventa"
+    assert "La lectura básica." in contenido
+    assert "La lectura avanzada." in contenido
 
 
 def test_el_registro_le_pasa_los_vaults_al_modulo():

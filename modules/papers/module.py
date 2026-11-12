@@ -79,6 +79,7 @@ class Papers(ModuloBase):
             "tarjetas": self.tarjetas,
             "estado": self.estado,
             "resumen": self.resumen,
+            "niveles": self.niveles,
             "notas": self.notas,
         }
 
@@ -88,10 +89,11 @@ class Papers(ModuloBase):
         `refrescar` escribe, pero la clave natural `(fuente, id_externo)` mantiene
         la propiedad: dos refrescos seguidos dejan la tabla igual que uno.
 
-        `resumir` también: `UNIQUE (paper_id)` hace que resumir dos veces el mismo
-        paper deje una fila y no dos verdades sobre él. Lo que no es idempotente
-        es la llamada al modelo —cuesta y puede decir otra cosa—, y por eso el
-        botón es explícito y no se dispara solo.
+        `resumir` también: `UNIQUE (paper_id, nivel)` hace que resumir dos veces
+        el mismo nivel deje una fila y no dos verdades sobre él, y que regenerar
+        el básico no toque el avanzado ni el experto. Lo que no es idempotente es
+        la llamada al modelo —cuesta y puede decir otra cosa—, y por eso el botón
+        es explícito y no se dispara solo.
 
         `guardar_nota` lo es por el nombre del archivo, que sale del id del
         paper: guardar dos veces el mismo paper deja una nota, no dos.
@@ -126,11 +128,12 @@ class Papers(ModuloBase):
         decisión. El orden es el de `leer_feed`, y el abstract se entrega entero:
         recortarlo es cosa de la pantalla, que es quien sabe cuánto cabe.
 
-        Cada tarjeta lleva el `id` del paper porque es lo único que el formulario
-        de «Resumir» manda de vuelta: sin él, el POST no sabría qué paper
-        resumir. Y lleva su resumen ya resuelto —texto y modelo, vacíos si no
-        tiene— porque la tarjeta enseña una cosa o la otra, y cruzar dos listas
-        en la plantilla sería pedirle a Jinja que sepa de ids.
+        Cada tarjeta lleva el `id` del paper porque es lo único que los
+        formularios de «Resumir» mandan de vuelta —el nivel va en su propio
+        campo oculto—: sin él, el POST no sabría qué paper resumir. Y lleva sus
+        lecturas ya resueltas, por nivel, porque la tarjeta enseña las que hay y
+        ofrece las que faltan; cruzar dos listas en la plantilla sería pedirle a
+        Jinja que sepa de ids y de niveles.
         """
         with self._conn_provider() as conn:
             filas = service.leer_feed(conn)
@@ -143,8 +146,7 @@ class Papers(ModuloBase):
                 "publicado": service._fecha(fila["publicado"]),
                 "abstract": fila["abstract"],
                 "fuente": fila["fuente"],
-                "resumen": fila["resumen"] or "",
-                "resumen_modelo": fila["resumen_modelo"] or "",
+                "resumenes": fila["resumenes"],
             }
             for fila in filas
         ]
@@ -160,18 +162,35 @@ class Papers(ModuloBase):
         with self._conn_provider() as conn:
             return service.estado(conn)
 
-    def resumen(self, paper_id: int) -> dict:
-        """El resumen guardado de un paper, para la plantilla.
+    def niveles(self) -> list[dict]:
+        """Las tres lecturas, con su nombre y para quién es cada una.
+
+        La pantalla pinta los niveles que existen y ofrece los que faltan, y
+        necesita el nombre y la línea que dice para qué sirve cada uno: sin ella,
+        «Básico» y «Experto» son dos etiquetas que no dicen qué cambia entre una
+        y otra. La lista vive en el servicio y no en la plantilla para que la
+        tarjeta, la nota y el pedido no puedan discrepar sobre cuáles hay.
+        """
+        return [dict(nivel) for nivel in service.NIVELES]
+
+    def resumen(self, paper_id: int, nivel: str = service.NIVEL_POR_DEFECTO) -> dict:
+        """La lectura guardada de un nivel, para la plantilla.
 
         Devuelve la forma vacía si todavía no tiene: la tarjeta decide con
-        `texto` si enseña la síntesis o el botón de pedirla, y así la plantilla
+        `texto` si enseña la lectura o el botón de pedirla, y así la plantilla
         no tiene que preguntar dos veces por lo mismo.
         """
         with self._conn_provider() as conn:
-            return service.resumen_de(conn, paper_id)
+            return service.resumen_de(conn, paper_id, nivel)
 
-    def resumir(self, paper_id: int, *, router=None) -> dict:
-        """Resume un paper de la caché y guarda su síntesis.
+    def resumir(
+        self,
+        paper_id: int,
+        *,
+        nivel: str = service.NIVEL_POR_DEFECTO,
+        router=None,
+    ) -> dict:
+        """Escribe la lectura de un nivel y la guarda.
 
         `router` se inyecta para poder probar sin red y sin modelo, igual que el
         `transporte` del refresco. Cuando nadie lo pasa, el servicio construye el
@@ -179,13 +198,14 @@ class Papers(ModuloBase):
         deja su fila en `router_tool_call_log`, y sin `conn` el abstract saldría
         del equipo sin dejar rastro.
 
-        Idempotente por `UNIQUE (paper_id)`: resumir dos veces el mismo paper
-        reemplaza la síntesis anterior en vez de acumular dos. Devuelve el texto
-        y el modelo que lo escribió, o el motivo por el que no se pudo; nunca
-        levanta, así que la ruta que lo llama sigue respondiendo (S5).
+        Idempotente por `UNIQUE (paper_id, nivel)`: resumir dos veces el mismo
+        nivel reemplaza la lectura anterior en vez de acumular dos, y no toca los
+        otros niveles. Devuelve el texto y el modelo que lo escribió, o el motivo
+        por el que no se pudo; nunca levanta, así que la ruta que lo llama sigue
+        respondiendo (S5).
         """
         with self._conn_provider() as conn:
-            return service.resumir(conn, paper_id, router=router)
+            return service.resumir(conn, paper_id, nivel=nivel, router=router)
 
     def notas(self) -> dict:
         """Qué papers ya tienen su nota en el vault, por id y con su ruta.
