@@ -11,7 +11,13 @@
     (design/system.md, «Tintes»): el clima, que debe tener presencia, y lo que
     espera una decisión; si se tiñe todo, ningún bloque destaca. El título de
     cada bloque es también su puerta al módulo, así el acceso no gasta una fila
-    más de alto. -#}
+    más de alto.
+
+    El orden y lo que se ve son una preferencia (S6) y se eligen en Opciones: la
+    plantilla recorre `datos.bloques` —ya sin los ocultos y en el orden guardado—
+    y pinta el suyo. La columna la decide el bloque y no el orden, así que lo que
+    el usuario mueve es el orden de lectura y no la rejilla; una columna que se
+    queda sin bloques no se pinta, y la otra ocupa el ancho entero. -#}
 {% set MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] %}
 
 {#- Una fecha ISO en corto: «2026-11-06» se lee «6 nov». -#}
@@ -63,17 +69,22 @@
 </header>
 <p class="sub">Lo del día: el tiempo, la cartera, lo que espera en la bandeja y lo que pide una decisión.</p>
 
-<div class="portada">
+{% set estrecha = datos.bloques|selectattr('columna', 'equalto', 'estrecha')|list %}
+{% set ancha = datos.bloques|selectattr('columna', 'equalto', 'ancha')|list %}
 
+<div class="portada{% if datos.columnas == 'una' %} portada-una{% endif %}">
+
+  {% if estrecha %}
   {#- Columna estrecha: la fecha y el clima. -#}
   <div class="portada-columna">
-
+   {% for b in estrecha %}
+    {% if b.clave == 'ahora' %}
     <section class="card widget" id="portada-ahora" aria-labelledby="w-ahora">
       <h2 id="w-ahora">Ahora</h2>
       <p class="ahora-fecha">{{ datos.ahora.fecha }}</p>
       <p class="ahora-hora">{{ datos.ahora.hora }}</p>
     </section>
-
+    {% elif b.clave == 'clima' %}
     {#- `data-tono` en el bloque, no en el título: el mapa de colores ya existe
         para el menú y el velo, y así el icono de la tarjeta toma el mismo tono
         que el de la barra sin declarar un color nuevo. -#}
@@ -103,6 +114,7 @@
       {% endif %}
     </section>
 
+    {% elif b.clave == 'dias' %}
     {% if datos.clima.proximos %}
       <section class="card widget tinte-dias" id="portada-dias" data-tono="clima" aria-labelledby="w-dias">
         <h2 id="w-dias"><a href="/modulo/clima">{{ icono("clima") }}<span>Los próximos días</span></a></h2>
@@ -121,12 +133,16 @@
         </ul>
       </section>
     {% endif %}
-
+    {% endif %}
+   {% endfor %}
   </div>
+  {% endif %}
 
+  {% if ancha %}
   {#- Columna ancha: la cartera, las notas y lo que espera una decisión. -#}
   <div class="portada-columna">
-
+   {% for b in ancha %}
+    {% if b.clave == 'cartera' %}
     <section class="card widget tinte-cartera" id="portada-cartera" data-tono="cartera" aria-labelledby="w-cartera">
       <h2 id="w-cartera"><a href="/modulo/cartera">{{ icono("cartera") }}<span>Cartera</span></a></h2>
       {% if datos.cartera.filas %}
@@ -186,7 +202,7 @@
         </div>
       {% endif %}
     </section>
-
+    {% elif b.clave == 'notas' %}
     <section class="card widget tinte-notas" id="portada-notas" data-tono="captura" aria-labelledby="w-notas">
       {#- El enlace lleva su propia clase porque es el único título del bloque
           que es una frase entera: se le da aire en tokens.css sin tocar el
@@ -211,7 +227,7 @@
         </div>
       {% endif %}
     </section>
-
+    {% elif b.clave == 'pendientes' %}
     <section class="card widget tinte-aviso" id="portada-pendientes" data-tono="finance" aria-labelledby="w-finance">
       <h2 id="w-finance"><a href="/modulo/finance">{{ icono("finance") }}<span>Pendiente de decidir</span></a></h2>
       {% if datos.pendientes.deudas or datos.pendientes.borradores %}
@@ -238,8 +254,10 @@
         </div>
       {% endif %}
     </section>
-
+    {% endif %}
+   {% endfor %}
   </div>
+  {% endif %}
 
 </div>
 {% endblock %}

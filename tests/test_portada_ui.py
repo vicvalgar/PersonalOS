@@ -99,6 +99,13 @@ def _pagina(cliente) -> str:
     return r.text
 
 
+def _bloques(html: str) -> list[str]:
+    """Los bloques de la portada, en el orden en que se pintan."""
+    return re.findall(
+        r'<section class="[^"]*widget[^"]*" id="(portada-[a-z]+)"', html
+    )
+
+
 def _seccion(html: str, ident: str) -> str:
     """El trozo de HTML de un bloque de la portada, de su apertura a su cierre."""
     encontrado = re.search(
@@ -167,6 +174,24 @@ def test_los_cuatro_bloques_tienen_su_titulo(cliente):
         seccion = _seccion(html, ident)
         assert "<h2" in seccion, f"el bloque {ident} no tiene título"
         assert titulo in seccion, f"el bloque {ident} no dice «{titulo}»"
+
+
+def test_sin_preferencia_guardada_la_portada_es_la_de_hoy(cliente):
+    """Sin orden guardado, los mismos bloques en el mismo orden y en dos columnas.
+
+    Es la garantía de que la preferencia del orden (S6) no cambia nada por su
+    cuenta: la portada de quien no la tocó es exactamente la de antes.
+    """
+    _sembrar_clima()
+
+    html = _pagina(cliente)
+
+    assert _bloques(html) == [
+        "portada-ahora", "portada-clima", "portada-dias",
+        "portada-cartera", "portada-notas", "portada-pendientes",
+    ]
+    assert html.count('class="portada-columna"') == 2, "la rejilla perdió una columna"
+    assert "portada-una" not in html
 
 
 def test_la_portada_da_acceso_a_los_modulos(cliente):

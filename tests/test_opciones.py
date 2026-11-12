@@ -291,3 +291,227 @@ def test_el_tema_elegido_llega_a_la_hoja_con_el_nombre_que_entiende(cliente):
     assert "data-theme" not in cliente.get("/").text, (
         "con «sistema» no se pone data-theme a propósito: ahí decide el navegador"
     )
+
+
+# --- El orden de la portada y del menú (S6) ----------------------------------
+#
+# El usuario decide en qué orden se leen los bloques de la portada y los módulos
+# de la barra, y cuáles no quiere ver. Se elige en esta pantalla, se guarda como
+# el tema y se pinta en cada render; cada acción es un formulario que hace `POST`
+# y redirige, sin una línea de JavaScript.
+
+def _bloques(html: str) -> list[str]:
+    """Los bloques de la portada, en el orden en que se pintan."""
+    return re.findall(
+        r'<section class="[^"]*widget[^"]*" id="(portada-[a-z]+)"', html
+    )
+
+
+def _menu(html: str) -> list[str]:
+    """Los módulos de la barra lateral, en el orden en que se pintan."""
+    barra = re.search(r'<nav class="nav-escritorio"[^>]*>(.*?)</nav>', html, re.S)
+    assert barra, "la página no tiene la barra lateral de escritorio"
+    return re.findall(r'<a href="/modulo/([a-z]+)"', barra.group(1))
+
+
+def _filas(html: str, ruta: str) -> list[str]:
+    """Las filas de una lista de orden, con los botones que ofrece cada una."""
+    return [
+        fila
+        for fila in re.findall(r"<li[^>]*>(.*?)</li>", html, re.S)
+        if f'action="{ruta}"' in fila
+    ]
+
+
+def _guardado(clave: str) -> str:
+    """El valor que hay en la tabla de preferencias, sin pasar por el lector."""
+    with shell.conexion() as conn:
+        return pref.leer(conn, clave, "")
+
+
+def _ordenar(cliente, accion: str, nombre: str, ruta: str = "/opciones/portada",
+             campo: str = "bloque"):
+    """Una acción de la pantalla: guarda y vuelve a las opciones."""
+    return cliente.post(ruta, data={"accion": accion, campo: nombre},
+                        follow_redirects=False)
+
+
+def test_la_pantalla_ofrece_los_dos_ordenes(cliente):
+    """S6: el control vive en Opciones, junto al tema y al acento."""
+    html = _html(cliente, "/opciones")
+
+    assert 'action="/opciones/portada"' in html
+    assert 'action="/opciones/modulos"' in html
+    for nombre in ("Ahora", "El tiempo", "Los próximos días", "Cartera",
+                   "Notas sin organizar", "Pendiente de decidir"):
+        assert nombre in html, f"la lista de bloques no nombra «{nombre}»"
+    for modulo in shell.modulos:
+        assert modulo.titulo in html, f"la lista de módulos no nombra «{modulo.titulo}»"
+
+
+def test_el_primero_no_sube_y_el_ultimo_no_baja(cliente):
+    """Un botón que no haría nada no se pinta: los extremos no tienen su control."""
+    filas = _filas(_html(cliente, "/opciones"), "/opciones/portada")
+
+    assert len(filas) == len(pref.BLOQUES_PORTADA)
+    assert 'value="subir"' not in filas[0], "el primero ofrece subir y no puede"
+    assert 'value="bajar"' in filas[0]
+    assert 'value="bajar"' not in filas[-1], "el último ofrece bajar y no puede"
+    assert 'value="subir"' in filas[-1]
+
+
+def test_una_accion_guarda_redirige_y_ensena_el_resultado(cliente):
+    """S6: la acción es un `POST` que guarda y redirige, como la apariencia."""
+    r = _ordenar(cliente, "subir", "notas")
+
+    assert r.status_code == 303, r.text
+    assert r.headers["location"] == "/opciones"
+    assert _guardado(pref.CLAVE_ORDEN_PORTADA) == (
+        "ahora,clima,dias,notas,cartera,pendientes"
+    )
+
+
+def test_guardar_un_orden_cambia_el_orden_en_que_se_pinta_la_portada(cliente):
+    """S6: lo guardado se lee en cada render y la portada lo respeta."""
+    assert _bloques(_html(cliente)) == [
+        "portada-ahora", "portada-clima", "portada-cartera",
+        "portada-notas", "portada-pendientes",
+    ]
+
+    _ordenar(cliente, "subir", "notas")
+
+    assert _bloques(_html(cliente)) == [
+        "portada-ahora", "portada-clima", "portada-notas",
+        "portada-cartera", "portada-pendientes",
+    ]
+
+
+def test_ocultar_un_bloque_lo_quita_y_se_puede_mostrar(cliente):
+    """S6: ocultar quita el bloque de la portada y «mostrar» lo devuelve."""
+    assert _ordenar(cliente, "ocultar", "clima").status_code == 303
+    html = _html(cliente)
+
+    assert "portada-clima" not in html
+    assert "portada-cartera" in html, "ocultar uno no se lleva los demás"
+    assert _guardado(pref.CLAVE_ORDEN_PORTADA) == (
+        "ahora,-clima,dias,cartera,notas,pendientes"
+    )
+
+    assert _ordenar(cliente, "mostrar", "clima").status_code == 303
+    assert _bloques(_html(cliente)) == [
+        "portada-ahora", "portada-clima", "portada-cartera",
+        "portada-notas", "portada-pendientes",
+    ]
+
+
+def test_un_bloque_oculto_ofrece_mostrar_y_no_ocultar(cliente):
+    """La fila de un bloque oculto dice cómo volver a verlo."""
+    _ordenar(cliente, "ocultar", "cartera")
+
+    cartera = [
+        fila for fila in _filas(_html(cliente, "/opciones"), "/opciones/portada")
+        if 'value="cartera"' in fila
+    ]
+
+    assert len(cartera) == 1
+    assert 'value="mostrar"' in cartera[0]
+    assert 'value="ocultar"' not in cartera[0]
+
+
+def test_el_menu_lateral_sigue_el_orden_guardado(cliente):
+    """S6: la barra lateral se pinta en el orden elegido, sin perder ninguno."""
+    antes = _menu(_html(cliente))
+    assert antes[:2] == ["clima", "captura"]
+
+    r = _ordenar(cliente, "bajar", "clima", ruta="/opciones/modulos",
+                 campo="modulo")
+
+    assert r.status_code == 303
+    despues = _menu(_html(cliente))
+    assert despues[:2] == ["captura", "clima"]
+    assert sorted(despues) == sorted(antes), "el orden no pierde ni añade módulos"
+
+
+def test_un_modulo_oculto_no_sale_en_el_menu(cliente):
+    """Ocultar un módulo lo quita de la barra, no de la app."""
+    _ordenar(cliente, "ocultar", "papers", ruta="/opciones/modulos", campo="modulo")
+
+    assert "papers" not in _menu(_html(cliente))
+    assert _html(cliente, "/modulo/papers").count("Papers") > 0, (
+        "la pantalla del módulo sigue abriéndose"
+    )
+
+
+def test_un_nombre_desconocido_en_el_orden_guardado_se_ignora(cliente):
+    """Una base vieja —un bloque que ya no existe— no puede romper la portada."""
+    with shell.conexion() as conn:
+        pref.escribir(conn, pref.CLAVE_ORDEN_PORTADA,
+                      "notas,bloque-que-ya-no-existe,cartera")
+
+    html = _html(cliente)
+
+    assert _bloques(html) == [
+        "portada-ahora", "portada-clima", "portada-notas",
+        "portada-cartera", "portada-pendientes",
+    ]
+
+
+def test_un_bloque_que_no_esta_en_el_orden_aparece_al_final(cliente):
+    """Un bloque nuevo —o una preferencia de antes— entra al final y visible."""
+    with shell.conexion() as conn:
+        pref.escribir(conn, pref.CLAVE_ORDEN_PORTADA, "pendientes")
+
+    assert _bloques(_html(cliente)) == [
+        "portada-ahora", "portada-clima", "portada-pendientes",
+        "portada-cartera", "portada-notas",
+    ]
+
+
+def test_ocultar_todos_los_bloques_se_rechaza(cliente):
+    """S6: una portada en blanco no se puede guardar, y lo dice."""
+    for bloque in ("clima", "dias", "cartera", "notas", "pendientes"):
+        assert _ordenar(cliente, "ocultar", bloque).status_code == 303
+    guardado = _guardado(pref.CLAVE_ORDEN_PORTADA)
+    assert _bloques(_html(cliente)) == ["portada-ahora"]
+
+    r = _ordenar(cliente, "ocultar", "ahora")
+
+    assert r.status_code == 200, "la acción imposible no redirige: se explica"
+    assert "No se puede ocultar todo" in r.text
+    assert _guardado(pref.CLAVE_ORDEN_PORTADA) == guardado, (
+        "un rechazo no toca lo guardado"
+    )
+    assert _bloques(_html(cliente)) == ["portada-ahora"]
+
+
+def test_si_una_columna_se_queda_sin_bloques_la_otra_ocupa_el_ancho(cliente):
+    """Una columna vacía no deja un hueco de 300 px: la otra ocupa el ancho."""
+    for bloque in ("cartera", "notas", "pendientes"):
+        assert _ordenar(cliente, "ocultar", bloque).status_code == 303
+
+    html = _html(cliente)
+
+    assert _bloques(html) == ["portada-ahora", "portada-clima"]
+    assert 'class="portada portada-una"' in html
+    assert html.count('class="portada-columna"') == 1, (
+        "la columna vacía se sigue pintando y deja el hueco"
+    )
+
+
+def test_un_bloque_que_no_existe_no_se_guarda_en_el_orden(cliente):
+    """Escribir no es tolerante: se valida como el tema, con el motivo."""
+    r = _ordenar(cliente, "ocultar", "inventado")
+
+    assert r.status_code == 200
+    assert "«inventado»" in r.text
+    assert "no es un bloque de la portada" in r.text
+    assert _guardado(pref.CLAVE_ORDEN_PORTADA) == ""
+
+
+def test_una_accion_que_no_existe_no_se_guarda(cliente):
+    """El formulario ofrece cuatro acciones; otra cosa es un error de la pantalla."""
+    r = _ordenar(cliente, "borrar", "clima")
+
+    assert r.status_code == 200
+    assert "«borrar»" in r.text
+    assert _guardado(pref.CLAVE_ORDEN_PORTADA) == ""

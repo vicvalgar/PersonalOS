@@ -147,12 +147,20 @@ def _contexto(request: Request, activo: str, **extra) -> dict:
     servidor: sin JavaScript, la única forma de que la elección sobreviva a
     cambiar de pantalla es leerla en cada render. Una conexión por render es el
     patrón de la casa (SQLite no cruza hilos) y la lectura es una fila.
+
+    La barra lateral sale del mismo sitio y por el mismo motivo (S6): el orden
+    que el usuario guardó y sin los módulos que ocultó. Lo que se pinta es una
+    preferencia, así que se lee en cada render; el registro no se toca, porque
+    el orden del registro no es el de la pantalla.
     """
+    nombres = [m.nombre for m in modulos]
     with conexion() as conn:
         apariencia = pref.apariencia(conn)
+        visibles = pref.modulos_visibles(conn, nombres)
+    por_nombre = {m.nombre: m for m in modulos}
     return {
         "request": request,
-        "modulos": modulos,
+        "modulos": [por_nombre[nombre] for nombre in visibles],
         "activo": activo,
         "avisos": _avisos(),
         "apariencia": apariencia,
@@ -374,18 +382,43 @@ def _portada_pendientes() -> dict:
     return {"deudas": len(deudas), "borradores": len(borradores)}
 
 
+# La columna de cada bloque de la portada. La decide el bloque y no el orden:
+# el usuario elige en qué orden se leen, no dónde caen. Va aquí y no en la
+# plantilla porque `columnas` —si queda una sola— se cuenta sobre este mapa.
+_COLUMNA_BLOQUE = {
+    "ahora": "estrecha",
+    "clima": "estrecha",
+    "dias": "estrecha",
+    "cartera": "ancha",
+    "notas": "ancha",
+    "pendientes": "ancha",
+}
+
+
 def _datos_portada() -> dict:
-    """Los cuatro bloques de la portada, ya recortados a lo que se pinta.
+    """Los bloques de la portada, ya recortados a lo que se pinta, y su orden.
 
     Todas las claves pueden venir vacías: la plantilla tiene un estado vacío por
     bloque y no pinta un `None` en ninguno.
+
+    `bloques` es el orden guardado (S6) sin los ocultos, cada uno con la columna
+    que le toca, y `columnas` dice si queda una sola: si el usuario oculta todos
+    los de un lado, la otra ocupa el ancho entero en vez de quedarse en la pista
+    de 300 px. Un bloque oculto no deja hueco porque no se pinta.
     """
+    with conexion() as conn:
+        visibles = pref.bloques_portada(conn)
+    bloques = [
+        {"clave": clave, "columna": _COLUMNA_BLOQUE[clave]} for clave in visibles
+    ]
     return {
         "ahora": _ahora(),
         "clima": _portada_clima(),
         "cartera": _portada_cartera(),
         "notas": _portada_notas(),
         "pendientes": _portada_pendientes(),
+        "bloques": bloques,
+        "columnas": "dos" if len({b["columna"] for b in bloques}) == 2 else "una",
     }
 
 
@@ -413,25 +446,55 @@ def inicio(request: Request):
     )
 
 
-# --- Opciones: apariencia -----------------------------------------------------
+# --- Opciones: apariencia y orden ---------------------------------------------
 #
-# S1, S2, S3 y S4. La pantalla elige el tema y el acento; elegir es un `POST`
-# que guarda y redirige, y el servidor pinta el resultado en el `<html>`. Sin
-# preferencia guardada el valor es el de hoy: tema de sistema y acento actual.
+# S1, S2, S3, S4 y S6. La pantalla elige el tema, el acento y el orden de la
+# portada y del menú; elegir es un `POST` que guarda y redirige, y el servidor
+# pinta el resultado en el `<html>`. Sin preferencia guardada el valor es el de
+# hoy: tema de sistema, acento actual y todo en su sitio y a la vista.
 # Los modelos de LLM son el slice 2 y no se tocan aquí: cambian qué datos salen
 # del equipo y no son una preferencia de color.
+
+def _filas_orden(catalogo, orden) -> list[dict]:
+    """Una fila por nombre: cómo se llama, si se ve y si puede moverse.
+
+    Los botones de los extremos no se pintan porque no harían nada: el primero
+    no puede subir y el último no puede bajar. La fila de un oculto ofrece
+    «mostrar» en lugar de «ocultar», y sigue estando en su sitio del orden.
+    """
+    titulos = dict(catalogo)
+    return [
+        {
+            "clave": clave,
+            "nombre": titulos.get(clave, clave),
+            "visible": not oculto,
+            "subir": posicion > 0,
+            "bajar": posicion < len(orden) - 1,
+        }
+        for posicion, (clave, oculto) in enumerate(orden)
+    ]
+
 
 def _datos_opciones(conn, error: str = "") -> dict:
     """Lo que pinta la pantalla: lo elegido, las opciones y su contraste medido.
 
     Las opciones salen del almacén y no de una lista de la plantilla: lo que se
-    puede elegir es exactamente lo que se puede guardar.
+    puede elegir es exactamente lo que se puede guardar. El orden (S6) sale del
+    mismo sitio: los bloques de la portada y los módulos del registro, con lo
+    guardado delante y lo que no estaba al final.
     """
+    titulos = [(m.nombre, m.titulo) for m in modulos]
     return {
         "tema": pref.tema(conn),
         "acento": pref.acento(conn),
         "temas": pref.TEMAS,
         "presets": pref.presets_medidos(),
+        "orden_bloques": _filas_orden(
+            pref.BLOQUES_PORTADA, pref.orden_portada(conn)
+        ),
+        "orden_modulos": _filas_orden(
+            titulos, pref.orden_modulos(conn, [nombre for nombre, _ in titulos])
+        ),
         "error": error,
     }
 
@@ -467,6 +530,52 @@ async def guardar_apariencia(request: Request):
                 pref.guardar_tema(conn, campos["tema"].strip())
             if "acento" in campos:
                 pref.guardar_acento(conn, campos["acento"].strip())
+        except pref.ErrorPreferencia as error:
+            return _pantalla_opciones(request, _datos_opciones(conn, str(error)))
+    return RedirectResponse("/opciones", status_code=303)
+
+
+@app.post("/opciones/portada")
+async def cambiar_orden_portada(request: Request):
+    """Sube, baja, oculta o muestra un bloque de la portada, y vuelve.
+
+    Es un formulario por fila, como los radios de la apariencia: sin JavaScript,
+    cada botón es su propio envío y el campo que llega es el que se aplica.
+    Redirige porque un refresco sobre el `POST` volvería a mover el bloque, y una
+    acción imposible —ocultar el último bloque— se dice en la pantalla y no toca
+    lo que ya estaba guardado.
+    """
+    campos = _formulario(await request.body())
+    with conexion() as conn:
+        try:
+            pref.cambiar_portada(
+                conn,
+                campos.get("accion", "").strip(),
+                campos.get("bloque", "").strip(),
+            )
+        except pref.ErrorPreferencia as error:
+            return _pantalla_opciones(request, _datos_opciones(conn, str(error)))
+    return RedirectResponse("/opciones", status_code=303)
+
+
+@app.post("/opciones/modulos")
+async def cambiar_orden_modulos(request: Request):
+    """Sube, baja, oculta o muestra un módulo de la barra, y vuelve.
+
+    Los nombres conocidos son los del registro, no una lista del almacén: un
+    módulo que se quita del registro deja su nombre en lo guardado, y al leer se
+    ignora en vez de romper el menú.
+    """
+    campos = _formulario(await request.body())
+    nombres = [m.nombre for m in modulos]
+    with conexion() as conn:
+        try:
+            pref.cambiar_modulos(
+                conn,
+                campos.get("accion", "").strip(),
+                campos.get("modulo", "").strip(),
+                nombres,
+            )
         except pref.ErrorPreferencia as error:
             return _pantalla_opciones(request, _datos_opciones(conn, str(error)))
     return RedirectResponse("/opciones", status_code=303)

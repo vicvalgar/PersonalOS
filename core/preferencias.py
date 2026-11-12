@@ -1,4 +1,4 @@
-"""Preferencias de usuario: el tema y el acento (S1, S2, S3).
+"""Preferencias de usuario: el tema, el acento y el orden (S1, S2, S3, S6).
 
 No es `core/config.py`: aquello es el arranque —ficheros y entorno—, y esto es
 lo que el usuario elige desde la pantalla y sobrevive a recargar. Se guarda en
@@ -7,7 +7,9 @@ dato más del equipo y no un ajuste del proceso.
 
 Sin fila guardada **el valor por defecto es el de hoy**: el tema lo decide
 `prefers-color-scheme` («sistema») y el acento es el que ya estaba en
-`tokens.css` («actual»). No hay un default nuevo.
+`tokens.css` («actual»). No hay un default nuevo. El orden de la portada y del
+menú tampoco estrena uno: sin fila, los bloques y los módulos salen en el orden
+en que están escritos y todos a la vista.
 
 Los ocho presets de acento viven aquí y en `ui/static/tokens.css`, y no en un
 solo sitio, porque la pantalla tiene que **imprimir** el contraste medido y el
@@ -194,6 +196,210 @@ def guardar_acento(conn: sqlite3.Connection, valor: str) -> str:
         )
     escribir(conn, CLAVE_ACENTO, valor)
     return valor
+
+
+# --- El orden de la portada y del menú (S6) -----------------------------------
+#
+# El usuario decide en qué orden se leen los bloques de la portada y los módulos
+# de la barra, y cuáles no quiere ver. Es una preferencia más y se guarda como el
+# tema: una fila, un valor de texto, y la pantalla pintando lo que el almacén
+# acepta.
+#
+# El valor es la lista de nombres separada por comas, en el orden elegido, y un
+# nombre oculto lleva un guion delante: «ahora,clima,-dias». El orden y lo que se
+# ve viajan en un solo valor porque son la misma decisión; una segunda clave para
+# los ocultos podría contradecir al orden y no habría forma de saber cuál manda.
+#
+# Leer es tolerante y escribir no. Un nombre que ya no existe —un bloque que se
+# quitó de la plantilla, una base de antes de esta pantalla— se ignora al pintar,
+# para que no rompa la página; al guardar se rechaza con el motivo en español,
+# como un tema que no está en `TEMAS`.
+
+CLAVE_ORDEN_PORTADA = "orden_portada"
+CLAVE_ORDEN_MODULOS = "orden_modulos"
+
+# Los bloques de la portada, en el orden de hoy. La clave es la que lleva el `id`
+# del bloque en la plantilla (`portada-<clave>`) y el nombre es lo que se lee en
+# Opciones. La lista va aquí y no en la plantilla porque es lo que se valida al
+# guardar: lo que se puede elegir es exactamente lo que se puede guardar.
+BLOQUES_PORTADA = (
+    ("ahora", "Ahora"),
+    ("clima", "El tiempo"),
+    ("dias", "Los próximos días"),
+    ("cartera", "Cartera"),
+    ("notas", "Notas sin organizar"),
+    ("pendientes", "Pendiente de decidir"),
+)
+CLAVES_BLOQUE = tuple(clave for clave, _ in BLOQUES_PORTADA)
+
+# El prefijo de un nombre oculto en el valor guardado. Los nombres son los del
+# registro y los de la plantilla —minúsculas y sin guiones—, así que no hay
+# ninguno que empiece por guion y la marca no se confunde con un nombre.
+MARCA_OCULTO = "-"
+ACCIONES_ORDEN = ("subir", "bajar", "ocultar", "mostrar")
+
+
+def _leer_orden(
+    guardado: str, conocidos: tuple[str, ...]
+) -> tuple[list[tuple[str, bool]], list[str]]:
+    """El valor guardado ya limpio, y los nombres que no existen.
+
+    Cada pareja es (nombre, oculto): el segundo valor es el guion del valor
+    guardado, no la visibilidad, para que no haya dos negaciones que se puedan
+    contradecir. Devuelve el orden sin repetidos y sin los desconocidos, y aparte
+    los desconocidos: pintar los ignora y guardar los nombra en el motivo.
+    """
+    orden: list[tuple[str, bool]] = []
+    desconocidos: list[str] = []
+    vistos: set[str] = set()
+    for trozo in guardado.split(","):
+        trozo = trozo.strip()
+        oculto = trozo.startswith(MARCA_OCULTO)
+        nombre = trozo[len(MARCA_OCULTO):].strip() if oculto else trozo
+        if not nombre:
+            continue
+        if nombre not in conocidos:
+            if nombre not in desconocidos:
+                desconocidos.append(nombre)
+            continue
+        if nombre in vistos:
+            continue
+        vistos.add(nombre)
+        orden.append((nombre, oculto))
+    return orden, desconocidos
+
+
+def _orden_efectivo(
+    conn: sqlite3.Connection, clave: str, conocidos: tuple[str, ...]
+) -> list[tuple[str, bool]]:
+    """El orden que se pinta: lo guardado y, al final, lo que no estaba.
+
+    Un bloque nuevo —o una base sin ninguna fila— no está en el valor guardado y
+    entra al final y visible: sin preferencia el orden es exactamente el de hoy,
+    y añadir un bloque no lo esconde.
+    """
+    orden, _ = _leer_orden(leer(conn, clave, ""), conocidos)
+    vistos = {nombre for nombre, _ in orden}
+    orden.extend((nombre, False) for nombre in conocidos if nombre not in vistos)
+    if all(oculto for _, oculto in orden):
+        # Una base editada a mano no puede dejar la portada —ni el menú— en
+        # blanco: sin nada a la vista, manda el orden de hoy con todo visible.
+        return [(nombre, False) for nombre in conocidos]
+    return orden
+
+
+def _texto_orden(orden: list[tuple[str, bool]]) -> str:
+    """El valor que se guarda: los nombres en orden, con guion los ocultos."""
+    return ",".join(
+        f"{MARCA_OCULTO if oculto else ''}{nombre}" for nombre, oculto in orden
+    )
+
+
+def _guardar_orden(
+    conn: sqlite3.Connection,
+    clave: str,
+    valor: str,
+    conocidos: tuple[str, ...],
+    que: str,
+) -> str:
+    """Guarda un orden, o lo rechaza con el motivo en español.
+
+    No se recorta en silencio: un nombre que no existe es un error de la
+    pantalla, y guardarlo dejaría un bloque que no se pinta en la lista.
+    """
+    orden, desconocidos = _leer_orden(valor, conocidos)
+    if desconocidos:
+        raise ErrorPreferencia(
+            f"«{desconocidos[0]}» no es un {que}: elige uno de los que hay."
+        )
+    if all(oculto for _, oculto in orden):
+        raise ErrorPreferencia(
+            f"No se puede ocultar todo: deja al menos un {que} a la vista."
+        )
+    texto = _texto_orden(orden)
+    escribir(conn, clave, texto)
+    return texto
+
+
+def _mover(
+    orden: list[tuple[str, bool]], accion: str, nombre: str, que: str
+) -> list[tuple[str, bool]]:
+    """El orden con «subir», «bajar», «ocultar» o «mostrar» aplicado.
+
+    Un movimiento imposible —el primero no sube, el último no baja— no cambia
+    nada: la pantalla no pinta ese botón, y si llega igual no hay error que
+    enseñar.
+    """
+    if accion not in ACCIONES_ORDEN:
+        raise ErrorPreferencia(
+            f"«{accion}» no es una acción: elige subir, bajar, ocultar o mostrar."
+        )
+    nombres = [clave for clave, _ in orden]
+    if nombre not in nombres:
+        raise ErrorPreferencia(
+            f"«{nombre}» no es un {que}: elige uno de los que hay."
+        )
+    posicion = nombres.index(nombre)
+    if accion == "subir" and posicion > 0:
+        orden[posicion - 1], orden[posicion] = orden[posicion], orden[posicion - 1]
+    elif accion == "bajar" and posicion < len(orden) - 1:
+        orden[posicion], orden[posicion + 1] = orden[posicion + 1], orden[posicion]
+    elif accion in ("ocultar", "mostrar"):
+        orden[posicion] = (nombre, accion == "ocultar")
+    return orden
+
+
+def orden_portada(conn: sqlite3.Connection) -> list[tuple[str, bool]]:
+    """Los bloques de la portada en el orden elegido, con si están ocultos."""
+    return _orden_efectivo(conn, CLAVE_ORDEN_PORTADA, CLAVES_BLOQUE)
+
+
+def bloques_portada(conn: sqlite3.Connection) -> list[str]:
+    """Los bloques que se pintan, en orden: los ocultos no están."""
+    return [nombre for nombre, oculto in orden_portada(conn) if not oculto]
+
+
+def guardar_orden_portada(conn: sqlite3.Connection, valor: str) -> str:
+    """Guarda el orden de la portada, o lo rechaza con el motivo en español."""
+    return _guardar_orden(
+        conn, CLAVE_ORDEN_PORTADA, valor, CLAVES_BLOQUE, "bloque de la portada"
+    )
+
+
+def cambiar_portada(conn: sqlite3.Connection, accion: str, nombre: str) -> str:
+    """Aplica una acción a un bloque de la portada y guarda el resultado."""
+    orden = _mover(orden_portada(conn), accion, nombre, "bloque de la portada")
+    return guardar_orden_portada(conn, _texto_orden(orden))
+
+
+# Los módulos no viven aquí: el registro los construye y puede cambiar sin tocar
+# este archivo. Por eso los nombres conocidos llegan como argumento y el almacén
+# sólo se ocupa del orden.
+
+def orden_modulos(
+    conn: sqlite3.Connection, conocidos) -> list[tuple[str, bool]]:
+    """Los módulos del menú en el orden elegido, con si están ocultos."""
+    return _orden_efectivo(conn, CLAVE_ORDEN_MODULOS, tuple(conocidos))
+
+
+def modulos_visibles(conn: sqlite3.Connection, conocidos) -> list[str]:
+    """Los módulos que se pintan en la barra, en orden: los ocultos no están."""
+    return [nombre for nombre, oculto in orden_modulos(conn, conocidos) if not oculto]
+
+
+def guardar_orden_modulos(conn: sqlite3.Connection, valor: str, conocidos) -> str:
+    """Guarda el orden del menú, o lo rechaza con el motivo en español."""
+    return _guardar_orden(
+        conn, CLAVE_ORDEN_MODULOS, valor, tuple(conocidos), "módulo"
+    )
+
+
+def cambiar_modulos(
+    conn: sqlite3.Connection, accion: str, nombre: str, conocidos
+) -> str:
+    """Aplica una acción a un módulo del menú y guarda el resultado."""
+    orden = _mover(orden_modulos(conn, conocidos), accion, nombre, "módulo")
+    return guardar_orden_modulos(conn, _texto_orden(orden), conocidos)
 
 
 # --- La medida del contraste --------------------------------------------------
