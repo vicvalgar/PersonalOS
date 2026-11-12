@@ -1,9 +1,11 @@
-"""Telegram de Notas: `/nota` y `/enlace` guardan en la bandeja del vault.
+"""Telegram de Notas: lo que llega se clasifica por lo que es y se guarda.
 
 Lo que se prueba: que el mensaje entre por el mismo camino que la captura del
 módulo —no por uno inventado para Telegram—, que la respuesta diga qué pasó, que
 sin vault se conteste el motivo sin escribir nada, que un comando que falla no se
-lleve el bucle por delante, y que la ayuda se arme del registro de módulos.
+lleve el bucle por delante, que la ayuda se arme del registro de módulos, y que
+cada cosa se guarde **como lo que es**: una nota, un enlace o algo para ver
+después, sin que el usuario tenga que recordar comandos.
 
 Ningún test habla con la API de Telegram ni con la base real: los manejadores se
 llaman con un vault de verdad en un directorio temporal, y el despacho con el
@@ -149,3 +151,76 @@ def test_la_ayuda_lista_los_comandos_de_los_modulos_registrados(vault):
     assert "/enlace" in solo_notas
     assert "/gasto" not in solo_notas
     assert "/debe" not in solo_notas
+
+
+# --- Clasificar por lo que es, sin comandos ----------------------------------
+
+def test_una_url_suelta_se_guarda_como_enlace(vault):
+    """Compartir un enlace no debería exigir escribir nada."""
+    registro = bot.registro_de([Captura((_vault(vault),))])
+
+    respuesta = registro.despachar("https://example.com/articulo")
+
+    assert respuesta == (
+        "Guardado como enlace: https://example.com/articulo -> para-leer.md"
+    )
+    lista = (vault / "Bandeja" / "para-leer.md").read_text(encoding="utf-8")
+    assert "https://example.com/articulo" in lista
+
+
+def test_un_texto_suelto_se_guarda_como_nota(vault):
+    """Lo que el usuario escribe suelto es una nota, no un comando perdido."""
+    registro = bot.registro_de([Captura((_vault(vault),))])
+
+    respuesta = registro.despachar("comprar pan")
+
+    assert respuesta == "Guardado como nota: comprar pan -> comprar-pan.md"
+    (nota,) = list((vault / "Bandeja" / "notas").glob("*.md"))
+    assert "# comprar pan" in nota.read_text(encoding="utf-8")
+
+
+def test_ver_con_una_url_se_guarda_para_ver_despues(vault):
+    """`/ver` es el comando de lo que queda pendiente de ver o de leer."""
+    registro = bot.registro_de([Captura((_vault(vault),))])
+
+    respuesta = registro.despachar("/ver https://example.com/video")
+
+    assert respuesta == (
+        "Guardado para ver después: https://example.com/video -> para-leer.md"
+    )
+    lista = (vault / "Bandeja" / "para-leer.md").read_text(encoding="utf-8")
+    assert "https://example.com/video" in lista
+    assert "· para ver" in lista
+
+
+def test_ver_con_texto_tambien_se_acepta(vault):
+    """No todo lo que se deja para después tiene URL."""
+    registro = bot.registro_de([Captura((_vault(vault),))])
+
+    respuesta = registro.despachar("/ver la charla de Karpathy")
+
+    assert respuesta == (
+        "Guardado para ver después: la charla de Karpathy -> para-leer.md"
+    )
+    lista = (vault / "Bandeja" / "para-leer.md").read_text(encoding="utf-8")
+    assert "la charla de Karpathy" in lista
+    assert "· para ver" in lista
+
+
+def test_los_tres_generos_se_distinguen_en_el_vault(vault):
+    """Lo que se guarda dice qué es: la nota en su frontmatter, la lista en la marca."""
+    registro = bot.registro_de([Captura((_vault(vault),))])
+
+    registro.despachar("/nota comprar pan")
+    registro.despachar("https://example.com/articulo")
+    registro.despachar("/ver https://example.com/video")
+
+    nota = (vault / "Bandeja" / "notas" / "comprar-pan.md").read_text(encoding="utf-8")
+    assert "tipo: nota" in nota
+
+    lista = (vault / "Bandeja" / "para-leer.md").read_text(encoding="utf-8")
+    lineas = [l for l in lista.splitlines() if l.startswith("- ")]
+    enlace = next(l for l in lineas if "articulo" in l)
+    para_ver = next(l for l in lineas if "video" in l)
+    assert "para ver" not in enlace
+    assert para_ver.endswith("· para ver")

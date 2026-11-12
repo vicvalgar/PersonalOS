@@ -19,7 +19,7 @@ import pytest
 
 from modules.finance import service as s
 from modules.finance import telegram as tg
-from scripts import t1_telegram
+from core import telegram as t1_telegram
 
 
 @pytest.fixture
@@ -221,9 +221,9 @@ def test_el_comando_gasto_no_choca_con_los_de_captura():
 
 
 def test_el_envio_manda_los_gastos_a_finance_y_lo_demas_a_captura():
-    assert t1_telegram._destino_de("/gasto 12,34") == "finance"
-    assert t1_telegram._destino_de("/libro Rayuela") == "captura"
-    assert t1_telegram._destino_de("hola") == "captura"
+    assert t1_telegram.destino_de("/gasto 12,34") == "finance"
+    assert t1_telegram.destino_de("/libro Rayuela") == "captura"
+    assert t1_telegram.destino_de("hola") == "captura"
 
 
 # --- Contrato del módulo -----------------------------------------------------
@@ -307,10 +307,10 @@ def test_el_comando_debe_no_choca_con_los_de_captura():
 
 
 def test_el_envio_manda_los_debe_a_finance():
-    assert t1_telegram._destino_de("/debe Abraham 7,5 Tabanco") == "finance"
-    assert t1_telegram._destino_de("/gasto 12,34") == "finance"
-    assert t1_telegram._destino_de("/libro Rayuela") == "captura"
-    assert t1_telegram._destino_de("hola") == "captura"
+    assert t1_telegram.destino_de("/debe Abraham 7,5 Tabanco") == "finance"
+    assert t1_telegram.destino_de("/gasto 12,34") == "finance"
+    assert t1_telegram.destino_de("/libro Rayuela") == "captura"
+    assert t1_telegram.destino_de("hola") == "captura"
 
 
 def test_el_modulo_expone_el_comando_bajo_la_clave_debe(conn):

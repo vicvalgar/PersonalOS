@@ -47,13 +47,22 @@ class Captura(ModuloBase):
         }
 
     def comandos_telegram(self):
-        """Los comandos que Notas le declara al bot compartido: `/nota` y `/enlace`.
+        """Los comandos que Notas le declara al bot: `/nota`, `/enlace` y `/ver`.
 
         El bot vive en `core/telegram.py` y no sabe de vaults: los manejadores
         escriben por `capturar`, que es el camino del módulo y no toca nada fuera
-        de `Bandeja/`. Sin vault, los dos contestan el motivo y no escriben.
+        de `Bandeja/`. Sin vault, los tres contestan el motivo y no escriben.
         """
         return telegram.comandos(self)
+
+    def recibir_telegram(self):
+        """El mensaje sin comando: el bot lo enruta acá y el módulo decide qué es.
+
+        `destino_de` ya manda a captura todo lo que no es un gasto. Lo que falta
+        es que el módulo diga qué es lo que llegó, porque sólo él sabe qué es una
+        nota y qué es un enlace (ADR 003, regla 1).
+        """
+        return telegram.recibir(self)
 
     def queries(self):
         # `es_comando` es un predicado: lee, no escribe.
@@ -78,8 +87,9 @@ class Captura(ModuloBase):
             return {"libros": [], "enlaces": [], "notas": [], "total": 0}
         return service.listar_bandeja(vault.ruta)
 
-    def capturar(self, texto: str) -> service.Resultado:
+    def capturar(self, texto: str, *, clase: str | None = None) -> service.Resultado:
+        """Guarda el mensaje. `clase` es el género que ya decidió el bot, si lo hubo."""
         vault = self._vault()
         if vault is None:
             return service.Resultado(ok=False, error="no hay vaults configurados")
-        return service.capturar(vault.ruta, texto)
+        return service.capturar(vault.ruta, texto, clase=clase)
