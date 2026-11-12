@@ -11,7 +11,7 @@ monetarias, que sí estaban bien resueltas.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Callable
 
@@ -23,6 +23,13 @@ from . import service
 
 # El BCE publica los tipos una vez al día: guardarlos 24 h no envejece el dato.
 TTL_TIPOS = timedelta(hours=24)
+
+# Un precio de hace tres días ya no es un precio: es un recuerdo. El umbral
+# cubre el fin de semana largo —un cierre del viernes leído el lunes tiene tres
+# días y sigue siendo el último dato que existe— y a partir de ahí la cifra es
+# de un mercado que ya se movió. La cartera se mira para decidir, así que desde
+# el umbral la edad se pinta como aviso y no como nota al pie.
+UMBRAL_DIAS_PRECIO = 3
 
 
 def _variacion(pct) -> dict:
@@ -90,6 +97,119 @@ def _con_sugerencia(mensaje: str, ticker: str, conocidos: list[str]) -> str:
     if not alternativas:
         return mensaje
     return f"{mensaje} — ¿quisiste decir {', '.join(alternativas)}?"
+
+
+def _fecha_de_sello(sello: str) -> date | None:
+    """La fecha de un sello de SQLite (`YYYY-MM-DD HH:MM:SS`, en UTC).
+
+    Lo que no se entiende devuelve `None`: no se inventa un día. Un precio con
+    un sello ilegible se dice como tal en la pantalla, no se da por de hoy.
+    """
+    texto = (sello or "").strip()
+    if not texto:
+        return None
+    try:
+        return datetime.fromisoformat(texto.replace(" ", "T")).date()
+    except ValueError:
+        return None
+
+
+def _fechas_de_precio(conn) -> dict[str, str]:
+    """De cuándo es cada precio guardado, según `markets_precio.actualizado`.
+
+    El precio **sí** trae la fecha en la que se buscó: la escribe
+    `service.guardar_precio` con `datetime('now')`, que en SQLite es UTC. Se lee
+    de ahí y no del histórico de cierres, que es otra cosa: el cierre lo publica
+    la fuente y puede ser de otro día que el de la consulta.
+
+    La consulta vive acá y no en el servicio porque `service.precios` devuelve
+    sólo el importe, y esta pantalla necesita además el sello; el esquema no se
+    toca.
+    """
+    return {
+        fila["instrumento"]: fila["actualizado"]
+        for fila in conn.execute("SELECT instrumento, actualizado FROM markets_precio")
+    }
+
+
+def _edad_precios(fechas: dict[str, str], instrumentos: list[str]) -> dict:
+    """La edad de los precios de la cartera, ya resuelta en una frase.
+
+    La edad es la del precio **más viejo** de los que hay: una cartera no está
+    más fresca que su dato más viejo, y decir la del más nuevo afirmaría una
+    frescura que el total no tiene. Se mide contra la fecha UTC, la misma en la
+    que se sella el precio; compararla con la fecha local diría «de ayer» a un
+    precio de hace un rato en cuanto la zona horaria va por delante de UTC.
+
+    Tres estados, y ninguno inventa:
+      - hay precios con fecha → «Precios de hoy» / «Precios de hace N días»;
+      - hay precios sin fecha legible → lo dice y no se da por al día;
+      - hay posiciones sin precio → nombra el hueco y da la fecha en vez de
+        firmar «hoy», porque el total que se está mirando no las incluye.
+
+    Sin posiciones no hay nada que envejezca y la frase va vacía: la pantalla
+    no pinta un estado de precios en una cartera que todavía no tiene ninguno.
+    """
+    if not instrumentos:
+        return {"texto": "", "dias": "", "fecha": "", "aviso": False}
+
+    con_precio = [i for i in instrumentos if i in fechas]
+    sin_precio = [i for i in instrumentos if i not in fechas]
+
+    if not con_precio:
+        return {
+            "texto": "Sin precios guardados",
+            "dias": "", "fecha": "", "aviso": True,
+        }
+
+    hoy = datetime.now(timezone.utc).date()
+    edades: dict[str, int] = {}
+    dias_de: dict[str, date] = {}
+    sin_fecha: list[str] = []
+    for instrumento in con_precio:
+        fecha = _fecha_de_sello(fechas[instrumento])
+        if fecha is None:
+            sin_fecha.append(instrumento)
+            continue
+        dias_de[instrumento] = fecha
+        # Un sello en el futuro es un reloj desajustado, no un precio más
+        # fresco: se cuenta como de hoy y no como un día negativo.
+        edades[instrumento] = max(0, (hoy - fecha).days)
+
+    hueco = f" · sin precio: {', '.join(sin_precio)}" if sin_precio else ""
+
+    if sin_fecha:
+        # Con un precio sin fecha no se puede decir la edad de todos, así que no
+        # se dice ninguna: se nombra lo que falta.
+        return {
+            "texto": f"Precios sin fecha registrada: {', '.join(sin_fecha)}{hueco}",
+            "dias": "", "fecha": "", "aviso": True,
+        }
+
+    # El más viejo manda. El empate se rompe por nombre para que la frase no
+    # cambie de una consulta a otra.
+    viejo = max(edades, key=lambda i: (edades[i], i))
+    dias = edades[viejo]
+    fecha = dias_de[viejo].isoformat()
+
+    if sin_precio:
+        # Con una posición sin precio el total no está al día, así que la frase
+        # da la fecha en vez de firmar «hoy»: la fecha es un dato, «hoy» sería
+        # una promesa.
+        texto = f"Precios del {fecha}{hueco}"
+    elif dias == 0:
+        texto = "Precios de hoy"
+    elif dias == 1:
+        texto = "Precios de hace 1 día"
+    else:
+        texto = f"Precios de hace {dias} días"
+
+    return {
+        "texto": texto,
+        "dias": dias,
+        "fecha": fecha,
+        "aviso": dias >= UMBRAL_DIAS_PRECIO or bool(sin_precio),
+    }
 
 
 class Cartera(ModuloBase):
@@ -166,6 +286,9 @@ class Cartera(ModuloBase):
             c = service.cartera(conn)
             pr = service.precios(conn)
             mapa = service.mapeos(conn)
+            # De cuándo es cada precio guardado. Se lee una vez y se resuelve
+            # abajo en una frase: la plantilla no resta fechas.
+            fechas = _fechas_de_precio(conn)
             # Los mismos tipos que valora el total: una sola salida a la red.
             tipos, tipos_el = self._tipos(conn, refrescar)
             reparto = service.composicion(c, pr, tipos, mapa)
@@ -210,6 +333,13 @@ class Cartera(ModuloBase):
                 "valor_total": str(c.valor_total(pr, tipos) or ""),
                 "coste_total_texto": _texto(c.coste_total_eur(tipos), "0.01"),
                 "valor_total_texto": _texto(c.valor_total(pr, tipos), "0.01"),
+                # Cuánto tienen los precios, al lado del botón que los refresca.
+                # La pantalla no busca precios sola —una fuente que no contesta
+                # colgaría la cartera—, así que dice la edad y deja el arreglo
+                # donde ya estaba.
+                "precios_edad": _edad_precios(
+                    fechas, [p.instrumento for p in c.posiciones]
+                ),
                 # De cuándo son los tipos con los que se convirtió a euros. Si no
                 # son de hoy, la pantalla lo dice: el total es real, pero con el
                 # cambio de otro día.

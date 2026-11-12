@@ -241,6 +241,17 @@
 <div class="card formulario">
   <div class="acciones">
     <button id="actualizar" class="btn primary" type="button">Actualizar precios</button>
+    {#- La edad de los precios va pegada al botón que la arregla: la edad y el
+        remedio se leen juntos. La frase y la decisión de si es aviso las trae
+        el módulo ya resueltas; acá no se resta ninguna fecha.
+
+        No vive dentro de `#estado-precios` porque el script de «Actualizar
+        precios» escribe ahí su propio texto y borraría la edad justo cuando el
+        usuario acaba de pedir precios nuevos. -#}
+    {% set edad = datos.precios_edad %}
+    {% if edad.texto %}
+      <p class="edad-precios {{ 'aviso' if edad.aviso else 'meta' }}" id="precios-edad">{{ edad.texto }}</p>
+    {% endif %}
     <span id="estado-precios" class="meta">
       {% if datos.mapeos %}{{ datos.mapeos|length }} instrumento(s) con ticker{% else %}ninguno con ticker todavía{% endif %}
     </span>

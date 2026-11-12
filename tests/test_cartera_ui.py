@@ -442,3 +442,106 @@ def test_los_graficos_nuevos_no_traen_javascript(cliente, monkeypatch):
         "los gráficos nuevos metieron JavaScript: quitar una clase tiene que ser "
         "un enlace y una recarga, no un script"
     )
+
+
+# --- La edad de los precios --------------------------------------------------
+#
+# El usuario preguntó si la cartera se refresca sola cada día. La decisión fue
+# que no: un refresco automático puede colgar la pantalla si la fuente de precios
+# no contesta. En su lugar la pantalla dice cuánto tienen los precios, al lado
+# del único camino a un precio nuevo, que sigue siendo «Actualizar precios».
+
+def _precio_de_hace(instrumento: str, precio: str, dias: int) -> None:
+    """Deja un precio guardado con el sello de hace `dias` días.
+
+    Se reescribe `actualizado` con el mismo reloj que usa `guardar_precio`
+    —`datetime('now')`, que en SQLite es UTC—, así el test no depende de la hora
+    ni de la zona horaria del equipo que lo corre.
+    """
+    with shell.conexion() as conn:
+        mercados.guardar_precio(conn, instrumento, mercados.a_decimal(precio))
+        conn.execute(
+            "UPDATE markets_precio SET actualizado = datetime('now', ?) "
+            "WHERE instrumento = ?",
+            (f"-{dias} days", instrumento),
+        )
+
+
+def _bloque_de_precios(html: str) -> str:
+    """La tarjeta de precios: del título a la sección siguiente."""
+    assert "<h2>Precios</h2>" in html, "no se dibujó la tarjeta de precios"
+    return html[html.index("<h2>Precios</h2>"):html.index("<h2>Nueva operación</h2>")]
+
+
+def _linea_de_edad(bloque: str) -> str:
+    """El texto de la edad, sin la etiqueta que lo envuelve."""
+    encontrado = re.search(
+        r'<p class="edad-precios[^"]*" id="precios-edad">(.*?)</p>', bloque, re.S
+    )
+    assert encontrado, "la tarjeta de precios no dice la edad de los precios"
+    return encontrado.group(1).strip()
+
+
+def test_un_precio_de_hoy_se_lee_como_de_hoy_y_no_lleva_aviso(cliente):
+    """Un precio buscado hoy no envejece nada: se dice y no se avisa de nada."""
+    _posicion(cliente, "Fondo X", "10", "100")
+    _precio_de_hace("Fondo X", "120", 0)
+
+    bloque = _bloque_de_precios(cliente.get("/modulo/cartera").text)
+
+    assert _linea_de_edad(bloque) == "Precios de hoy"
+    assert '<p class="edad-precios meta" id="precios-edad">' in bloque, (
+        "un precio de hoy no es un aviso: se pinta como nota al lado del botón"
+    )
+
+
+def test_un_precio_de_hace_cinco_dias_lleva_aviso_con_los_dias(cliente):
+    """Pasado el umbral la edad no es una nota al pie: es un aviso con el número.
+
+    El número es el que se lee —«hace 5 días»—, no un «desactualizado» que
+    obligue a abrir otra pantalla para saber cuánto.
+    """
+    _posicion(cliente, "Fondo X", "10", "100")
+    _precio_de_hace("Fondo X", "120", 5)
+
+    bloque = _bloque_de_precios(cliente.get("/modulo/cartera").text)
+
+    assert _linea_de_edad(bloque) == "Precios de hace 5 días"
+    assert '<p class="edad-precios aviso" id="precios-edad">' in bloque, (
+        "un precio de hace cinco días se pinta como aviso, no como nota al pie"
+    )
+
+
+def test_una_posicion_sin_precio_no_se_da_por_al_dia(cliente):
+    """Con una posición sin precio el total está incompleto: no puede decir «hoy».
+
+    La frase da la fecha del precio más viejo que sí existe y nombra el hueco.
+    Un «Precios de hoy» con una posición fuera del total afirmaría que la
+    cartera está al día cuando no lo está.
+    """
+    _posicion(cliente, "Fondo Grande", "10", "100")
+    _posicion(cliente, "Fondo Chico", "10", "100")
+    _precio_de_hace("Fondo Grande", "120", 0)
+
+    bloque = _bloque_de_precios(cliente.get("/modulo/cartera").text)
+    linea = _linea_de_edad(bloque)
+
+    assert "hoy" not in linea, "una posición sin precio no puede darse por al día"
+    assert "Fondo Chico" in linea, "el hueco se nombra, no se esconde"
+    assert '<p class="edad-precios aviso" id="precios-edad">' in bloque
+
+
+def test_la_tarjeta_de_precios_sigue_sin_javascript(cliente):
+    """La edad la calcula el servidor: el bloque de precios no mete un `<script>`.
+
+    La página ya traía uno —el de «Actualizar precios», «Asignar ticker» y «Nueva
+    operación»—, así que lo que se fija es que la edad no añade otro: ni un
+    temporizador que refresque solo, ni una llamada al abrir la pantalla.
+    """
+    _posicion(cliente, "Fondo X", "10", "100")
+    _precio_de_hace("Fondo X", "120", 5)
+
+    bloque = _bloque_de_precios(cliente.get("/modulo/cartera").text)
+
+    assert "Precios de hace 5 días" in bloque
+    assert "<script" not in bloque

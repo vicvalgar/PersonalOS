@@ -626,6 +626,17 @@ h2 {
   font-family: var(--font-mono);
 }
 
+/* La edad de los precios vive en la misma fila que «Actualizar precios»: la
+   edad y el remedio se leen juntos. Ahí el margen de `.meta` y el de `.aviso`
+   sólo descentran la fila —el aire lo pone el `gap`—, así que se anula. Con
+   `min-width: 0` la frase puede encogerse y partirse en vez de desbordar la
+   tarjeta cuando hay varias posiciones sin precio que nombrar. */
+.edad-precios {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .vacio { text-align: center; padding: var(--space-12); color: var(--text-secondary); }
 .vacio strong { display: block; color: var(--text-primary); font-size: var(--text-md); margin-bottom: var(--space-2); }
 
