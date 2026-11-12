@@ -523,10 +523,18 @@ def test_la_pantalla_del_consejo_no_tiene_javascript(cliente, monkeypatch):
 
 
 def _bloque_del_consejo() -> str:
-    """El bloque de la pantalla del consejo, desde su cabecera hasta el final."""
+    """El bloque de la pantalla del consejo, de su cabecera a la siguiente.
+
+    Antes llegaba hasta el final del fichero, así que cualquier sección añadida
+    después quedaba dentro y sus tokens contaban como si fueran del consejo: el
+    test se rompía por código que no era suyo. Las secciones de `tokens.css`
+    empiezan con `/* ---`, así que el bloque acaba en la siguiente.
+    """
     marca = "/* --- El consejo por posición: la cartera entera con su veredicto"
     assert marca in CSS, "tokens.css no tiene el bloque del consejo"
-    return CSS[CSS.index(marca):]
+    inicio = CSS.index(marca)
+    siguiente = CSS.find("/* ---", inicio + len(marca))
+    return CSS[inicio:] if siguiente == -1 else CSS[inicio:siguiente]
 
 
 def test_el_bloque_del_consejo_no_añade_colores_literales():

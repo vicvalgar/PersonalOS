@@ -480,10 +480,18 @@ def test_la_pantalla_no_tiene_javascript(cliente, monkeypatch):
 
 
 def _bloque_del_analisis() -> str:
-    """El bloque de la pantalla del Análisis, desde su cabecera hasta el final."""
+    """El bloque de la pantalla del Análisis, de su cabecera a la siguiente.
+
+    Antes llegaba hasta el final del fichero, así que cualquier sección añadida
+    después quedaba dentro y sus tokens contaban como si fueran de Análisis: el
+    test se rompía por código que no era suyo. Las secciones de `tokens.css`
+    empiezan con `/* ---`, así que el bloque acaba en la siguiente.
+    """
     marca = "/* --- Análisis: el informe, su coste y sus auditorías"
     assert marca in CSS, "tokens.css no tiene el bloque del Análisis"
-    return CSS[CSS.index(marca):]
+    inicio = CSS.index(marca)
+    siguiente = CSS.find("/* ---", inicio + len(marca))
+    return CSS[inicio:] if siguiente == -1 else CSS[inicio:siguiente]
 
 
 def test_el_bloque_de_estilos_no_añade_colores_literales():
