@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "_iconos.html" import icono %}
+{% block titulo %}TutorIA · VictorIA{% endblock %}
+
+{% block contenido %}
+{#- S1: el tutor explica por partes ordenadas, y la pantalla las pinta en ese
+    orden. Cero JavaScript: los dos formularios son `<form method="post">` de
+    verdad y el resultado se lee en el mismo render, porque el resumen no se
+    guarda en ninguna parte (S9) y una redirección lo perdería. -#}
+<div class="tutor-cabeza">
+  <h1 class="tutor-titulo">{{ icono("tutor") }}<span>TutorIA</span></h1>
+  <p class="sub">Te explico lo que estás leyendo, en castellano y por partes ordenadas. Corre en el modelo local: el texto no sale de este equipo.</p>
+</div>
+
+{#- S6: el estado del modelo se dice antes de pedir nada, con el motivo que da el
+    router. Sin esto, un modelo apagado se ve igual que un tutor roto. -#}
+<div class="card tutor-estado{% if not datos.estado.ok %} tutor-sin-modelo{% endif %}">
+  <p class="etiqueta">El modelo</p>
+  {% if datos.estado.ok %}
+    <p class="tutor-estado-texto">Disponible: {{ datos.estado.proveedor }} · {{ datos.estado.modelo }}</p>
+    <p class="meta">{{ datos.estado.endpoint }}</p>
+  {% else %}
+    <div class="vacio">
+      <strong>El tutor no puede resumir ahora</strong>
+      {{ datos.estado.motivo }}
+    </div>
+  {% endif %}
+</div>
+
+{% if datos.resumen %}
+{% if datos.resumen.ok %}
+{#- Las partes, en el orden en que las escribió el modelo. `<ol>` y no `<div>`:
+    son partes numeradas de una explicación, y el número se lee sin CSS. -#}
+<p class="meta tutor-fuente">
+  {{ datos.resumen.partes|length }} parte{% if datos.resumen.partes|length != 1 %}s{% endif %}
+  · {{ datos.resumen.fuente or 'texto pegado' }}
+  · escrito por {{ datos.resumen.modelo }}
+</p>
+<ol class="tutor-partes">
+  {% for parte in datos.resumen.partes %}
+  <li class="card tutor-parte">
+    <h2 class="tutor-parte-titulo">{{ parte.titulo }}</h2>
+    {% for parrafo in parte.parrafos %}
+    <p>{{ parrafo }}</p>
+    {% endfor %}
+  </li>
+  {% endfor %}
+</ol>
+{#- S9: el resumen no se guarda solo. Decirlo evita que alguien lo busque en el
+    vault y no lo encuentre. Guardarlo es la rebanada siguiente. -#}
+<p class="meta tutor-aviso">El resumen no se guarda: se lee y se tira. Guardarlo en el vault llega después.</p>
+{% else %}
+<div class="card tutor-error">
+  <div class="vacio">
+    <strong>No se pudo resumir</strong>
+    {{ datos.resumen.motivo }}
+  </div>
+</div>
+{% endif %}
+{% endif %}
+
+<div class="card">
+  <form class="formulario" method="post" action="/modulo/tutor/resumir">
+    <label for="tutor-texto">Qué querés entender
+      <textarea id="tutor-texto" name="texto" rows="10" placeholder="Pegá el artículo, el paper o la nota entera">{{ datos.texto }}</textarea>
+    </label>
+    <p class="ayuda">
+      Una pasada: el tutor lee el texto una vez y te lo explica por partes. Si después preguntás algo, será otra pasada y otra vez explícita.
+    </p>
+    <div class="acciones">
+      <button class="btn primary" type="submit">Resumir por partes</button>
+    </div>
+  </form>
+</div>
+
+{% if datos.documentos %}
+{#- S3: lo que el Lector ya abrió es material del tutor, sin copiar y pegar. El
+    desplegable se pinta sólo si hay algo: un `<select>` vacío es una promesa que
+    la pantalla no cumple. -#}
+<div class="card">
+  <form class="formulario" method="post" action="/modulo/tutor/resumir">
+    <label for="tutor-documento">O resumí lo que estás leyendo en el Lector
+      <select id="tutor-documento" name="documento">
+        {% for documento in datos.documentos %}
+        <option value="{{ documento.id }}">{{ documento.titulo or 'Sin título' }} · {{ documento.fuente }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="acciones">
+      <button class="btn" type="submit">Resumir esto</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

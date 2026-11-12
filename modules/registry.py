@@ -20,6 +20,7 @@ from .markets.module import Cartera
 from .papers.module import Papers
 from .reader.module import Lector
 from .trading.module import Analisis
+from .tutor.module import Tutor
 from .weather.module import Clima
 
 
@@ -44,6 +45,11 @@ def construir(conn_provider: Callable[[], object], config=None) -> list[Modulo]:
         # configurados». Los tests no lo veían porque inyectan los vaults por
         # constructor; en producción los pone esta línea.
         Papers(conn_provider, config.vaults if config else ()),
+        # S8 de `tutor-lector.md`: TutorIA tiene módulo propio y va al final de la
+        # barra, después de lo que se lee. Necesita la conexión para que su pasada
+        # deje fila en `router_tool_call_log` (ADR 002, regla 5), aunque no tenga
+        # tablas propias: el resumen se lee y se tira (S9).
+        Tutor(conn_provider),
     ]
 
     activos: list[Modulo] = []

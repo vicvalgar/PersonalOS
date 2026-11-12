@@ -34,6 +34,7 @@ from core.money import ErrorDinero, formatear, repartir_igual
 from modules.designer import service as dsp
 from modules.finance import service as fin
 from modules.reader import service as lectura
+from modules.tutor import service as tutoria
 from modules import registry
 
 RAIZ = Path(__file__).resolve().parent
@@ -1984,6 +1985,147 @@ async def guardar_nota_paper(request: Request):
         "/modulo/papers?"
         + urllib.parse.urlencode({"nota": _resultado_nota(resultado)}),
         status_code=303,
+    )
+
+
+# --- TutorIA ------------------------------------------------------------------
+#
+# S8: el tutor tiene módulo propio y su ruta, como los demás. La pantalla lee las
+# dos cosas que el módulo sabe —el estado del modelo y el resumen— y no calcula
+# nada: las partes ya vienen ordenadas y con su título, y el motivo del fallo ya
+# viene en castellano.
+#
+# El texto sale de dos sitios y de ninguno más: lo que el usuario pega, o lo que el
+# Lector tiene guardado. Lo segundo se lee por la query pública del Lector y no
+# importando su servicio: el shell ya junta módulos así en la portada, y un módulo
+# no importa a otro (ADR 003). Sin el Lector en el registro, el desplegable no se
+# pinta y el tutor sigue con el cuadro de texto (S3, S7).
+#
+# El POST no redirige, al revés que en Papers y en el Lector: el resumen no se
+# guarda en ninguna parte (S9), así que una redirección se lo llevaría por delante.
+# Recargar la página vuelve a pedir la pasada, y eso es honesto: cada pasada es
+# explícita y cuesta lo suyo (S10).
+
+
+def _documentos_lector() -> list[dict]:
+    """Lo que el Lector tiene guardado, para resumirlo sin copiar y pegar.
+
+    La lista la da el módulo; acá no se ordena ni se recorta. Sin el Lector en el
+    registro es una lista vacía y no un error: el tutor no depende de él.
+    """
+    lector = _modulo("lector")
+    if lector is None:
+        return []
+    return lector.queries()["documentos"]()
+
+
+def _texto_del_lector(documento_id: int) -> tuple[str, str]:
+    """El texto de un documento del Lector y de dónde sale.
+
+    Los párrafos se unen con una línea en blanco, que es la misma frontera que el
+    tutor usa para separar párrafos: así el texto que se manda se lee igual que el
+    que se guardó. Levanta `ErrorLector` si el documento no está o no tiene texto,
+    y quien llama lo convierte en el motivo de la pantalla.
+    """
+    lector = _modulo("lector")
+    if lector is None:
+        raise lectura.ErrorLector(
+            "El Lector no está disponible: no hay documento que resumir"
+        )
+    documento = lector.queries()["documento"](documento_id)
+    titulo = documento["titulo"] or "Sin título"
+    texto = "\n\n".join(
+        parrafo for parrafo in documento["parrafos"] if parrafo.strip()
+    )
+    if not texto.strip():
+        raise lectura.ErrorLector(f"«{titulo}» no tiene texto que resumir")
+    return texto, f"Lector · {titulo}"
+
+
+def _datos_tutor(tutor, *, resumen: dict | None = None, texto: str = "") -> dict:
+    """Lo que pinta la pantalla: el estado del modelo, el resumen y las fuentes.
+
+    `estado` se consulta en cada render y hace el chequeo de salud de los locales
+    (ADR 007 §3): es la única forma de que la pantalla diga «el modelo no está
+    levantado» antes de que el usuario pida nada (S6). Cuesta como mucho el plazo
+    del chequeo, y sin modelo no hay pantalla que valga la pena pintar sin él.
+
+    `texto` vuelve al cuadro de texto para que un fallo no se lleve lo que el
+    usuario pegó: perder lo escrito por un modelo apagado sería el peor de los
+    fallos posibles.
+    """
+    return {
+        "estado": tutor.queries()["estado"](),
+        "resumen": resumen,
+        "texto": texto,
+        "documentos": _documentos_lector(),
+    }
+
+
+def _pantalla_tutor(request: Request, datos: dict):
+    """La pantalla del tutor, con el estado que se haya podido derivar."""
+    return plantillas.TemplateResponse(
+        request, "tutor.html", _contexto(request, activo="tutor", datos=datos)
+    )
+
+
+@app.get("/modulo/tutor", response_class=HTMLResponse)
+def vista_tutor(request: Request):
+    """El tutor: el estado del modelo, el cuadro de texto y lo que hay en el Lector.
+
+    Sin módulo, el estado vacío del shell con 200, como las demás pantallas
+    (ADR 003, regla 1; S7).
+    """
+    tutor = _modulo("tutor")
+    if tutor is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+    return _pantalla_tutor(request, _datos_tutor(tutor))
+
+
+@app.post("/modulo/tutor/resumir")
+async def resumir_tutor(request: Request):
+    """Una pasada sobre el texto y la explicación por partes, en la misma pantalla.
+
+    El texto llega de uno de los dos formularios: `texto` (lo que el usuario pegó)
+    o `documento` (un id del Lector). Son formularios distintos, así que nunca
+    llegan los dos y no hay precedencia que adivinar.
+
+    No redirige: el resumen no se guarda (S9) y una redirección se lo llevaría.
+    Un documento que no existe, un texto vacío o un modelo caído vuelven como
+    motivo en la misma pantalla, con el texto intacto (S6).
+    """
+    tutor = _modulo("tutor")
+    if tutor is None:
+        return plantillas.TemplateResponse(
+            request, "vacio.html", _contexto(request, activo="")
+        )
+
+    campos = _formulario(await request.body())
+    pegado = campos.get("texto", "")
+    documento = campos.get("documento", "").strip()
+
+    if pegado.strip():
+        texto, fuente = pegado, "Texto pegado"
+    elif documento:
+        try:
+            texto, fuente = _texto_del_lector(_entero(documento, "documento"))
+        except lectura.ErrorLector as error:
+            # El motivo vuelve con la forma del comando para que la plantilla no
+            # tenga dos maneras de pintar un fallo.
+            return _pantalla_tutor(
+                request, _datos_tutor(tutor, resumen=tutoria.fallo(str(error)))
+            )
+        # Lo que vino del Lector no se copia al cuadro de texto: el cuadro es de
+        # lo que el usuario escribe, y duplicarlo lo haría parecer suyo.
+        pegado = ""
+    else:
+        texto, fuente = "", ""
+
+    resumen = tutor.commands()["resumir"](texto, fuente=fuente)
+    return _pantalla_tutor(
+        request, _datos_tutor(tutor, resumen=resumen, texto=pegado)
     )
 
 

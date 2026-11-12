@@ -3429,3 +3429,33 @@ main > .card + .card { margin-top: var(--space-6); }
 @media (prefers-reduced-motion: reduce) {
   .tarta-trozo { transition: none; }
 }
+
+/* --- TutorIA: el tutor del Lector (A17) ---------------------------------------
+   El módulo nuevo entra en el mapa de tonos como cualquier otro: el velo de su
+   página y el icono de la barra leen `--tono`, así que un módulo tiene un color y
+   no dos. Quedaban libres `--cielo-nieve` y `--cielo-nubes`; se toma la nieve,
+   que es un azul pálido y no compite con el acento.
+
+   Las partes del resumen van numeradas en un `<ol>`: el número es el orden de
+   lectura, no decoración. El título de cada parte se lee al tamaño de los demás
+   encabezados de tarjeta, no al de un párrafo. */
+[data-tono="tutor"] { --tono: var(--cielo-nieve); }
+
+.tutor-partes {
+  display: grid;
+  gap: var(--space-4);
+  padding-left: var(--space-6);
+}
+
+.tutor-parte-titulo {
+  font-size: var(--text-md);
+  font-weight: 600;
+  margin: 0;
+}
+
+/* La tarjeta del estado cuando el MoE no está levantado: es un aviso, y el aviso
+   lleva el tinte y el borde de advertencia, no el color del módulo. */
+.tutor-sin-modelo {
+  background: var(--tinte-aviso);
+  border-color: var(--borde-aviso);
+}

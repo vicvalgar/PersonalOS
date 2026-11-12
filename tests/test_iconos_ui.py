@@ -36,11 +36,11 @@ from modules import registry  # noqa: E402
 RAIZ = Path(__file__).resolve().parents[1]
 CSS = (RAIZ / "ui" / "static" / "tokens.css").read_text(encoding="utf-8")
 
-# Los ocho módulos del registro. Se escriben aquí y no se leen del registro
+# Los nueve módulos del registro. Se escriben aquí y no se leen del registro
 # porque éste también prueba lo contrario: que ningún módulo se quede sin icono.
 NOMBRES = (
     "cartera", "trading", "clima", "finance", "lector", "captura", "designer",
-    "papers",
+    "papers", "tutor",
 )
 
 # Las dos pantallas del shell que no son módulos y también viven en el menú. No
@@ -86,8 +86,8 @@ def test_cada_modulo_del_registro_tiene_icono():
     assert {m.nombre for m in registry.construir(lambda: None)} <= dibujados
 
 
-def test_la_macro_dibuja_los_diez_y_nada_si_el_nombre_no_existe():
-    """Un `<svg>` por cada uno de los diez nombres; un nombre inventado no pinta
+def test_la_macro_dibuja_los_once_y_nada_si_el_nombre_no_existe():
+    """Un `<svg>` por cada uno de los once nombres; un nombre inventado no pinta
     nada y tampoco revienta: la plantilla no puede caerse por un icono."""
     icono = _icono()
     for nombre in TODOS:

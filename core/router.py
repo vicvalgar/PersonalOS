@@ -628,6 +628,24 @@ class Resultado:
 
 
 @dataclass(frozen=True)
+class Disponibilidad:
+    """Si un pedido podría enviarse ahora mismo, sin enviarlo.
+
+    Es la respuesta que una pantalla necesita para decir «el modelo no está
+    levantado» antes de que el usuario pida nada (S6 de `tutor-lector.md`), y
+    lleva el motivo del router tal cual: quien la pinta no lo reinterpreta.
+    """
+
+    ok: bool = False
+    proveedor: str = ""
+    modelo: str = ""
+    url: str = ""
+    clasificacion: str = ""
+    motivo: str = ""
+    intentos: tuple[Intento, ...] = ()
+
+
+@dataclass(frozen=True)
 class _Eleccion:
     proveedor: Proveedor | None = None
     modelo: str = ""
@@ -733,6 +751,41 @@ class Router:
             proveedor=eleccion.proveedor.nombre if eleccion.proveedor else "",
             modelo=eleccion.modelo,
             error=eleccion.error,
+        )
+
+    def disponible(self, peticion: Peticion) -> Disponibilidad:
+        """Responde si `peticion` podría enviarse ahora, **sin enviarla**.
+
+        Hace la misma selección que `enviar` —payload mixto, proveedor explícito
+        o cadena de preferencia, y el chequeo de salud de los locales (ADR 007
+        §3)— y no escribe nada en el registro: no hay llamada que auditar. Un
+        chequeo de salud que falla o un transporte que revienta son «no está
+        disponible», no una excepción, igual que en `_elegir`.
+
+        No considera el escalado: el escalado es una decisión por pedido y con
+        aprobación explícita (ADR 006 §1), no un estado del que informar.
+        """
+        clasificacion = normalizar_clasificacion(peticion.clasificacion)
+
+        motivo_mixto = self._revisar_campos(peticion, clasificacion)
+        if motivo_mixto:
+            return Disponibilidad(clasificacion=clasificacion, motivo=motivo_mixto)
+
+        eleccion = self._elegir(clasificacion, peticion.modelo, peticion.proveedor)
+        if eleccion.proveedor is None:
+            return Disponibilidad(
+                clasificacion=clasificacion,
+                motivo=eleccion.error,
+                intentos=eleccion.intentos,
+            )
+
+        return Disponibilidad(
+            ok=True,
+            proveedor=eleccion.proveedor.nombre,
+            modelo=eleccion.modelo,
+            url=url_api(eleccion.proveedor),
+            clasificacion=clasificacion,
+            intentos=eleccion.intentos,
         )
 
     # --- Reglas de clasificación --------------------------------------------

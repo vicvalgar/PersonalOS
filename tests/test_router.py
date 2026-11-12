@@ -712,6 +712,45 @@ def test_un_proveedor_local_sin_modelo_configurado_se_rechaza(conn):
     assert t.peticiones == []
 
 
+# --- Disponibilidad: se puede preguntar sin enviar ---------------------------
+#
+# Una pantalla necesita decir «el modelo no está levantado» antes de que el
+# usuario pida nada (S6 de `tutor-lector.md`). `disponible` es la misma selección
+# que `enviar` —incluido el chequeo de salud— sin mandar el payload ni dejar fila:
+# mirar el estado no es una llamada que auditar.
+
+
+def test_disponible_dice_que_si_sin_enviar_ni_registrar(conn):
+    t = transporte_sano()
+    r = construir(conn, transporte=t)
+
+    disponible = r.disponible(router.Peticion(pregunta="x", clasificacion="private"))
+
+    assert disponible.ok is True
+    assert disponible.proveedor == "local-pc"
+    assert disponible.modelo == "/models/qwen.gguf"
+    assert disponible.url == f"{URL_PC}/v1"
+    assert disponible.clasificacion == "private"
+    assert t.peticiones == [], "preguntar no es enviar"
+    assert filas(conn) == [], "un chequeo de estado no se audita"
+
+
+def test_disponible_dice_el_motivo_cuando_ningun_local_responde(conn):
+    """El motivo es el del router, con la cadena probada: quien lo pinta no lo
+    reinterpreta, y `private` no se degrada a un externo (ADR 002, regla 2)."""
+    t = TransporteFalso(saludables=set())
+
+    disponible = construir(conn, transporte=t).disponible(
+        router.Peticion(pregunta="x", clasificacion="private")
+    )
+
+    assert disponible.ok is False
+    assert "local-pc" in disponible.motivo
+    assert "No se degrada" in disponible.motivo
+    assert t.peticiones == []
+    assert filas(conn) == []
+
+
 # --- Registro -----------------------------------------------------------------
 
 

@@ -67,6 +67,19 @@ proveedores:
     coste: 0
     nota: "Modelo fuera del repositorio. Artefacto descargable, no código."
 
+  # El MoE del tutor (TutorIA, S4 de `odd/tasks/tutor-lector.md`). La dirección
+  # va completa porque el MoE escucha en esta máquina y no en la LAN.
+  - nombre: local-moe
+    tipo: llama_server
+    procesador: local_pc
+    endpoint: "http://127.0.0.1:8080"
+    admite: [private, internal, public]
+    modelos:
+      grande: "${VICTORIA_MODELS_DIR}/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"
+    coste: 0
+    timeout_salud_ms: 500
+    nota: "llama-server en esta máquina (C:\\models). El tutor lo nombra a propósito: S4 dice el MoE local y no la API."
+
   # --- Mistral: única vía para datos internal ------------------------------
   # Procesador europeo. Sirve modelos propios y open-weight de terceros.
   - nombre: mistral
