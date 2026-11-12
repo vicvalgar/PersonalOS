@@ -7,8 +7,11 @@ Lo que este archivo decide y todavía no hace:
     es una tarea posterior— y lo que vuelve se guarda en `papers_paper`. El
     transporte se inyecta para poder probar sin red, igual que el `buscador` del
     Clima.
-  - **El resumen es T4.** Nada de LLM en este archivo: el módulo declara
-    `necesita_llm` y su `ruta_sin_llm`, y el router es quien decide qué modelo.
+  - **El resumen pasa por el router, nunca por un proveedor.** El pedido se
+    declara `internal` en el origen (ADR 002, regla 1) y el router decide si
+    puede salir y a quién; acá no se elige proveedor ni se llama a una API. La
+    llamada se registra con `conn` porque una salida de datos que no deja rastro
+    no se puede auditar después (ADR 002, regla 5).
   - **La nota del vault es T5.** `CARPETA_VAULT` ya está declarada porque la
     carpeta es del módulo y no del usuario (regla dura 3): se escribe sólo en
     archivos que el módulo posee, y para eso hay que saber cuáles son.
@@ -25,6 +28,8 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+
+from core.router import Peticion
 
 # La carpeta del vault donde el módulo deja sus notas (T5). Es suya: el módulo
 # no escribe en las del usuario (regla dura 3), y por eso el nombre se decide
@@ -279,14 +284,24 @@ def consultar(
 # --- La caché -----------------------------------------------------------------
 
 def leer_feed(conn: sqlite3.Connection) -> list[dict]:
-    """Los papers guardados, el más nuevo primero.
+    """Los papers guardados, el más nuevo primero, cada uno con su resumen.
 
     Vacío es un valor legítimo: significa que todavía no se consultó la fuente,
     no que algo falló. El motivo de ese vacío lo dice `sin_red()`.
+
+    El resumen viaja en la misma consulta (`LEFT JOIN`, y el índice único de
+    `papers_resumen` garantiza como mucho uno por paper) porque la tarjeta
+    enseña una cosa o la otra: cruzar dos listas en la plantilla sería pedirle a
+    Jinja que sepa de ids, y un `LEFT JOIN` no puede devolver dos filas del mismo
+    paper. Sin resumen, las dos columnas llegan en `NULL`.
     """
     filas = conn.execute(
-        "SELECT id, fuente, id_externo, titulo, abstract, autores, publicado, url, "
-        "obtenido_en FROM papers_paper ORDER BY publicado DESC, id DESC"
+        "SELECT p.id, p.fuente, p.id_externo, p.titulo, p.abstract, p.autores, "
+        "p.publicado, p.url, p.obtenido_en, r.texto AS resumen, "
+        "r.modelo AS resumen_modelo "
+        "FROM papers_paper p "
+        "LEFT JOIN papers_resumen r ON r.paper_id = p.id "
+        "ORDER BY p.publicado DESC, p.id DESC"
     ).fetchall()
     return [dict(fila) for fila in filas]
 
@@ -445,4 +460,246 @@ def guardar(conn: sqlite3.Connection, papers) -> dict:
         "nuevos": nuevas,
         "actualizados": len(filas) - nuevas,
         "total": total(conn),
+    }
+
+
+# --- El resumen (T4) ----------------------------------------------------------
+
+# La clasificación se declara en el origen y no se infiere (ADR 002, regla 1).
+# `internal` es la verdad: el título y el abstract de un paper son texto de
+# trabajo, sin datos personales, y salen del equipo para que un modelo los
+# sintetice. `private` obligaría a un local —y mentiría sobre lo que pasa—;
+# `public` diría que el abstract se puede mandar a cualquiera, y no hace falta.
+CLASIFICACION_RESUMEN = "internal"
+
+# La clave lógica del modelo, no un nombre de API: la resuelve el router. No se
+# fija proveedor a propósito. `internal` sólo llega a un procesador con
+# inferencia en la UE (ADR 002, regla 3), así que hoy contesta Mistral, pero
+# quién contesta es decisión del router y no de este archivo.
+MODELO_RESUMEN = "grande"
+
+# La entrada se acota: la caché guarda el abstract, no el paper, y no hay nada
+# más que mandar. Un abstract de arXiv ronda los 1.500 caracteres, pero algunos
+# pasan de 4.000; a partir de ahí el modelo ya tiene de sobra para sintetizar y
+# cada carácter de más se paga en la llamada externa.
+MAX_ENTRADA = 4000
+
+# La salida también: esto es una síntesis de un párrafo que se lee en una
+# tarjeta, no un informe. Con 700 tokens sobra, y el mínimo de 2.500 de M1c §4.1
+# es para modelos locales de razonamiento, que `internal` no usa.
+MAX_TOKENS_RESUMEN = 700
+
+# Y el plazo: el resumen se pide desde una tarjeta, así que un proveedor colgado
+# no puede dejar la pantalla esperando. Un minuto es de sobra para 700 tokens.
+TIMEOUT_RESUMEN = 60.0
+
+# El pedido pide una síntesis y no un recorte. El abstract ya está en la tarjeta,
+# así que repetirlo o acortarlo no aporta nada: lo que se pide es la lectura que
+# el abstract no da de un vistazo. La regla de ignorancia es la de la casa (regla
+# dura 6): un dato que no está se dice, no se inventa.
+_PREGUNTA_RESUMEN = (
+    "Eres el lector de papers del usuario. Al final van el título y el abstract "
+    "de un paper.\n\n"
+    "Escribe una síntesis propia: qué problema ataca, qué propone y por qué "
+    "importa. El abstract ya está en la tarjeta, así que repetirlo o recortarlo "
+    "no aporta nada: di lo que el abstract no dice de un vistazo.\n\n"
+    "Usa sólo lo que está ahí. Si un dato no aparece, dilo en vez de suponerlo: "
+    "no inventes resultados, cifras ni citas.\n\n"
+    "Responde en español, en prosa, en 120 palabras o menos."
+)
+
+
+def _router_por_defecto(conn: sqlite3.Connection | None = None):
+    """El router real, con `conn` para que la llamada quede registrada.
+
+    ADR 002, regla 5: cada llamada externa deja fila en `tool_call_log` —acá
+    `router_tool_call_log`— con proveedor, modelo, clasificación, hash del
+    payload y resultado. Con el router sin `conn` la fila no se escribe y el
+    abstract sale del equipo sin rastro: una salida de datos que no se puede
+    auditar después no es auditable, y `internal` existe justamente para que esa
+    salida se pueda revisar.
+
+    `core.config` se importa acá y no arriba para que el módulo se pueda importar
+    sin cargar `.env`, que es lo que hace `config.cargar()`.
+    """
+    from core import config
+    from core.router import Router
+
+    return Router.desde_config(config.cargar(), conn=conn)
+
+
+def _contexto_resumen(paper: dict) -> str:
+    """El título y el abstract del paper, acotados y con su fuente delante.
+
+    ADR 006 §3: todo fragmento que entra en el contexto va etiquetado con su
+    fuente, o el modelo se inventa la referencia. Acá la fuente es el paper, y la
+    etiqueta lleva su id y su URL para que lo que diga el resumen se pueda
+    comprobar.
+
+    El abstract se recorta a `MAX_ENTRADA` y lo que no entra se marca con «[…]»:
+    un corte a mitad de palabra y en silencio dejaría al modelo razonando sobre
+    una frase que no existe.
+    """
+    titulo = " ".join(str(paper.get("titulo") or "").split())
+    abstract = " ".join(str(paper.get("abstract") or "").split())
+    if len(abstract) > MAX_ENTRADA:
+        abstract = abstract[:MAX_ENTRADA].rstrip() + " […]"
+    return "\n".join(
+        (
+            f"[FUENTE: papers:{paper.get('id_externo') or paper.get('id')}]",
+            f"TÍTULO: {titulo}",
+            f"ABSTRACT: {abstract}",
+            f"URL: {paper.get('url') or ''}",
+        )
+    )
+
+
+def leer_paper(conn: sqlite3.Connection, paper_id: int) -> dict | None:
+    """Un paper de la caché por su id, o None si no está.
+
+    Se lee de la tabla y no de lo que mandó el formulario: el id es lo único que
+    viaja, y el título y el abstract que se resumen son los guardados. Confiar
+    en el resto del formulario dejaría que la pantalla eligiera qué se manda
+    afuera.
+    """
+    fila = conn.execute(
+        "SELECT id, fuente, id_externo, titulo, abstract, url "
+        "FROM papers_paper WHERE id = ?",
+        (paper_id,),
+    ).fetchone()
+    return dict(fila) if fila is not None else None
+
+
+def guardar_resumen(
+    conn: sqlite3.Connection, paper_id: int, *, texto: str, modelo: str
+) -> None:
+    """Guarda la síntesis de un paper, una sola por paper.
+
+    `UNIQUE (paper_id)` es la decisión de T1 y esto la respeta: regenerar
+    reemplaza el texto y el modelo en vez de dejar dos verdades sobre el mismo
+    paper, que obligarían a la tarjeta a elegir cuál enseñar. `creado` se pisa
+    porque es cuándo se escribió **este** resumen, no el primero.
+
+    `ON CONFLICT` y no `INSERT OR REPLACE`: el segundo borra la fila y le pone un
+    id nuevo, y el id de un resumen no tiene por qué cambiar al regenerarlo.
+    """
+    conn.execute(
+        "INSERT INTO papers_resumen (paper_id, texto, modelo, creado) "
+        "VALUES (?, ?, ?, ?) "
+        "ON CONFLICT(paper_id) DO UPDATE SET "
+        "texto=excluded.texto, modelo=excluded.modelo, creado=excluded.creado",
+        (
+            paper_id,
+            texto,
+            modelo,
+            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        ),
+    )
+
+
+def resumen_de(conn: sqlite3.Connection, paper_id: int) -> dict:
+    """El resumen guardado de un paper, o la forma vacía si todavía no tiene.
+
+    Siempre la misma forma —`texto`, `modelo`, `creado`— para que la plantilla no
+    tenga que preguntar si hay resumen antes de leer el texto: un `texto` vacío
+    es «no hay», y es lo que decide si la tarjeta enseña la síntesis o el botón
+    de pedirla.
+    """
+    fila = conn.execute(
+        "SELECT texto, modelo, creado FROM papers_resumen WHERE paper_id = ?",
+        (paper_id,),
+    ).fetchone()
+    if fila is None:
+        return {"texto": "", "modelo": "", "creado": ""}
+    return dict(fila)
+
+
+def resumir(conn: sqlite3.Connection, paper_id: int, *, router=None) -> dict:
+    """La síntesis de un paper guardado, escrita por el router y persistida.
+
+    **El pedido se declara `internal`** (ADR 002, regla 1): el título y el
+    abstract son texto de trabajo y salen del equipo para que un modelo los
+    sintetice. El router comprueba que el destino tenga inferencia en la UE
+    (regla 3), elige proveedor y modelo, y registra la llamada; acá no se llama a
+    ninguna API ni se elige a quién.
+
+    **Acotado por los tres lados**: la entrada (`MAX_ENTRADA`), la salida
+    (`MAX_TOKENS_RESUMEN`) y el plazo (`TIMEOUT_RESUMEN`). Un resumen se pide
+    desde una tarjeta: no puede costar una llamada sin techo ni dejar la pantalla
+    esperando.
+
+    **Nunca levanta.** Un rechazo del router, un proveedor caído, una respuesta
+    vacía o una excepción del transporte vuelven como `motivo` en español, y la
+    ruta sigue respondiendo (S5, ADR 003 regla 1). Sin texto no se escribe nada:
+    la fila de `papers_resumen` sólo existe si hay una síntesis que enseñar.
+
+    Devuelve `{"ok", "paper_id", "texto", "modelo", "motivo"}`. `modelo` es el
+    que contestó de verdad, y la tarjeta lo dice para que un resumen no se lea
+    como si lo hubiera escrito el paper.
+    """
+    salida = {
+        "ok": False,
+        "paper_id": paper_id,
+        "texto": "",
+        "modelo": "",
+        "motivo": "",
+    }
+
+    paper = leer_paper(conn, paper_id)
+    if paper is None:
+        return {**salida, "motivo": f"No hay ningún paper guardado con el id {paper_id}"}
+    if not str(paper.get("abstract") or "").strip():
+        return {
+            **salida,
+            "motivo": "Ese paper no trae abstract en la caché: no hay nada que sintetizar",
+        }
+
+    try:
+        if router is None:
+            # Con `conn`: la llamada tiene que dejar fila en el registro.
+            router = _router_por_defecto(conn)
+        resultado = router.enviar(
+            Peticion(
+                pregunta=_PREGUNTA_RESUMEN,
+                clasificacion=CLASIFICACION_RESUMEN,
+                contexto=_contexto_resumen(paper),
+                modelo=MODELO_RESUMEN,
+                max_tokens=MAX_TOKENS_RESUMEN,
+                timeout=TIMEOUT_RESUMEN,
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 - nunca lanza: se devuelve el motivo
+        return {**salida, "motivo": f"No se pudo resumir: {type(exc).__name__}: {exc}"}
+
+    if not getattr(resultado, "ok", False):
+        motivo = str(getattr(resultado, "error", "") or "").strip()
+        return {**salida, "motivo": f"No se pudo resumir: {motivo or 'sin motivo'}"}
+
+    texto = str(getattr(resultado, "respuesta", "") or "").strip()
+    if not texto:
+        # Una respuesta vacía no es un rechazo: el proveedor estaba y contestó.
+        # Si gastó tokens de salida, se fueron en razonamiento (M1c §4.1) y el
+        # aviso lo dice, porque el arreglo es otro `max_tokens` y no otro modelo.
+        gastados = int(
+            getattr(getattr(resultado, "uso", None), "completion_tokens", 0) or 0
+        )
+        aviso = (
+            f" y los {gastados} tokens de salida se fueron en razonamiento: "
+            "subí max_tokens (M1c §4.1)"
+            if gastados
+            else ""
+        )
+        return {
+            **salida,
+            "motivo": f"No se pudo resumir: el proveedor devolvió una respuesta vacía{aviso}",
+        }
+
+    modelo = str(getattr(resultado, "modelo", "") or "").strip() or MODELO_RESUMEN
+    guardar_resumen(conn, paper_id, texto=texto, modelo=modelo)
+    return {
+        "ok": True,
+        "paper_id": paper_id,
+        "texto": texto,
+        "modelo": modelo,
+        "motivo": "",
     }
