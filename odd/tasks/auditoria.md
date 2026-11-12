@@ -79,6 +79,12 @@ incrementos y decrementos, y señalar en el gráfico lo que subió o cayó mucho
 > decrementos, en gráficos chulos indicando si algo ha caido mucho o subido
 > mucho.»
 
+**Decidido**: se empieza a guardar una foto diaria de la cartera desde hoy, y se
+reconstruye hacia atrás con el historial de precios y las operaciones donde
+alcance —lo reconstruido será aproximado y la pantalla lo dirá—. El usuario deja
+abierta una segunda puerta: **el fin de semana puede dar la foto que ya tiene** y
+partir de ahí, que es mejor punto de arranque que cualquier reconstrucción.
+
 **A12 — Sobran dos bloques.** El cuadro de «peso de cada acción» y el recuadro de
 abajo con los gráficos interactivos.
 > «También que el cuadro de peso de cada accion y el recuadro de abajo con los
@@ -135,6 +141,13 @@ Mientras tanto, lo que el usuario pedía ya pasa: cada mensaje se captura al
 llegar, sin reclasificar nada —texto suelto a nota, URL a enlace, `/gasto` y
 `/debe` a AvaricIA—, y ya es idempotente. Lo que no hay es un botón para
 *recuperar* lo que se perdió con el bot apagado, porque no se guarda.
+
+**Y falta lo otro que pide**: reaccionar a los mensajes no está hecho, y **lo que
+entra sin nota tiene que quedar pendiente de clasificar**, quizá en Notas. O sea:
+la bandeja persistida no es sólo para recuperar lo perdido, es el lugar donde
+cae lo que llegó y todavía no se decidió qué es.
+> «lo de que reaccione a mensajes no está hecho, y si algo entra sin nota tiene
+> que quedar pendiente de clasificar quizas en notas»
 
 ## Lector
 
