@@ -77,6 +77,97 @@
     </div>
   {% endif %}
 
+  {#- Dos cortes más del reparto, que es lo que el usuario pidió: el peso por
+      clase y, de las acciones, el peso de cada una. Los dos salen de la misma
+      `Composicion` que la tabla de arriba —el servicio no vuelve a convertir a
+      euros ni a decidir qué quedó fuera— y llegan ya resueltos: acá no hay
+      aritmética de dinero.
+
+      El enlace «Quitar» es un enlace de verdad, con su `href`, y la clase
+      escondida viaja en la URL: `?sin=efectivo`. Sin JavaScript, con teclado, y
+      el estado sobrevive a recargar la página porque lo resuelve el servidor.
+      Las variantes ya vienen calculadas por clase; la plantilla elige la clave y
+      no resta nada. -#}
+  {% set reparto = datos.reparto %}
+  {% set sin = request.query_params.get('sin', '') %}
+  {% set vista = reparto.variantes.get(sin) or reparto.base %}
+  {% if reparto.base.clases %}
+    <h2>Peso por clase</h2>
+    <div class="card reparto">
+      {% if vista.clases %}
+        {#- La barra apilada es decorativa: cada trozo tiene su nombre y su
+            porcentaje escritos en la leyenda de abajo, así que el color no es
+            lo que dice qué es cada cosa. -#}
+        <div class="reparto-barra" aria-hidden="true">
+          {% for c in vista.clases %}
+            <span class="reparto-trozo serie-{{ c.serie }}" style="width: {{ c.peso }}%"></span>
+          {% endfor %}
+        </div>
+        <ul class="reparto-leyenda">
+          {% for c in vista.clases %}
+            <li class="reparto-fila">
+              <span class="reparto-muestra serie-{{ c.serie }}" aria-hidden="true"></span>
+              <span class="reparto-nombre">{{ c.nombre }}</span>
+              <span class="reparto-cifras">
+                <span class="reparto-pct">{{ c.peso }} %</span>
+                <span class="reparto-valor">{{ c.valor_eur }} EUR</span>
+              </span>
+              {#- El nombre de la clase va en el `aria-label` y no en el texto:
+                  leído fuera de la fila, «Quitar» a secas no dice qué quita. -#}
+              <a class="reparto-quitar" href="?sin={{ c.clase }}"
+                 aria-label="Quitar {{ c.nombre }} del gráfico">Quitar</a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="reparto-vacio">Todo oculto.</p>
+      {% endif %}
+      <p class="reparto-pie">
+        <span>Total {{ vista.total_eur }} EUR</span>
+        {% if vista.oculta %}
+          <span>Sin {{ vista.oculta }} · <a href="?">Mostrar todas las clases</a></span>
+        {% endif %}
+        {% if vista.sin_precio %}
+          <span>{{ vista.sin_precio|join(', ') }}: sin precio, fuera del reparto</span>
+        {% endif %}
+        {% if vista.sin_divisa %}
+          <span>{% for x in vista.sin_divisa %}{{ x.instrumento }} ({{ x.moneda }}){{ ', ' if not loop.last }}{% endfor %}: sin tipo de cambio, fuera del reparto</span>
+        {% endif %}
+      </p>
+    </div>
+
+    {% if vista.acciones %}
+      {#- El segundo corte reusa la geometría de la composición: el mismo carril,
+          la misma escala contra el mayor y el peso en texto al lado. Lo que
+          cambia es el 100 %: acá es la parte invertida en acciones. -#}
+      <h2>Peso de cada acción</h2>
+      <div class="card composicion">
+        <div class="composicion-fila composicion-encabezado">
+          <span>Acción</span>
+          <span class="composicion-etiqueta-peso">Peso</span>
+          <span class="composicion-pct">%</span>
+          <span class="composicion-valor">Valor</span>
+        </div>
+        {% for f in vista.acciones %}
+          <div class="composicion-fila">
+            <span class="composicion-nombre">
+              {{ f.instrumento }}
+              {% if f.ticker %}<small>{{ f.ticker }}</small>{% endif %}
+            </span>
+            <span class="composicion-carril" aria-hidden="true">
+              <span style="width: {{ f.ancho }}%"></span>
+            </span>
+            <span class="composicion-pct"><span class="etiqueta-campo">Peso</span>{{ f.peso }} %</span>
+            <span class="composicion-valor"><span class="etiqueta-campo">Valor</span>{{ f.valor_eur }} EUR</span>
+          </div>
+        {% endfor %}
+        <p class="composicion-pie">
+          <span>Peso dentro de las acciones: {{ vista.total_acciones_eur }} EUR</span>
+        </p>
+      </div>
+    {% endif %}
+  {% endif %}
+
   {#- La clase `tabla-posiciones` acota la densidad de 600 px a esta tabla: `.fila`
       la usan también la bandeja y el designer, y ahí no hay cabecera que sustituir
       por etiquetas. -#}
@@ -96,6 +187,15 @@
         <span class="temp">
           <span class="etiqueta-campo">Valor</span>
           {% if p.valor_texto %}{{ p.valor_texto }} {{ p.moneda }}{% else %}sin precio{% endif %}
+          {#- Arriba o abajo de su coste medio. El signo lo dice la palabra, no el
+              color: la flecha es el refuerzo y va marcada como decorativa. Sin
+              precio no se pinta nada —ni un 0 % que afirmaría que está igual. -#}
+          {% if p.variacion.texto %}
+            <span class="posicion-variacion {{ p.variacion.estado }}">
+              <span class="posicion-flecha" aria-hidden="true">{{ '▲' if p.variacion.estado == 'sube' else ('▼' if p.variacion.estado == 'baja' else '=') }}</span>
+              {{ p.variacion.palabra }} {{ p.variacion.texto }} %
+            </span>
+          {% endif %}
         </span>
       </div>
     {% endfor %}

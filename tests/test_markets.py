@@ -256,6 +256,74 @@ def test_la_composicion_es_decimal_y_lleva_el_ticker():
     assert f.peso == Decimal("100.0")
 
 
+# --- Reparto por clase y por acción ------------------------------------------
+#
+# El usuario pidió dos cortes más del mismo reparto: por clase y, dentro de las
+# acciones, cuánto pesa cada una. Los dos se calculan sobre la `Composicion` que
+# ya existe, así que la regla de no sumar monedas sin tasa es exactamente la
+# misma: lo que no se puede valorar en euros no entra, y se nombra aparte.
+
+def test_el_reparto_por_clase_agrupa_y_suma_en_euros():
+    """Dos fondos y una acción: dos clases, y el fondo sin tasa queda fuera.
+
+    El corte por clase no vuelve a convertir a euros: parte de la `Composicion`,
+    así que el instrumento en dólares sigue fuera del total y se nombra en
+    `sin_divisa` en vez de sumarse como si fuera un euro.
+    """
+    comp = composicion_de(
+        [
+            op(instrumento="Fondo A", cant="1", precio="100"),
+            op(instrumento="Fondo B", cant="1", precio="50"),
+            op(instrumento="Acción C", cant="1", precio="50", clase="accion"),
+            op(instrumento="Fondo USD", cant="1", precio="100", moneda="USD"),
+        ],
+        {"Fondo A": Decimal("100"), "Fondo B": Decimal("50"),
+         "Acción C": Decimal("50"), "Fondo USD": Decimal("100")},
+        {"EUR": Decimal("1")},
+    )
+    r = s.reparto_por_clase(comp)
+
+    assert [(f.clase, f.valor_eur) for f in r.clases] == [
+        ("fondo", Decimal("150.00")),
+        ("accion", Decimal("50.00")),
+    ]
+    assert [f.nombre for f in r.clases] == ["Fondo", "Acción"], (
+        "se pinta el nombre de la clase, no el código"
+    )
+    assert [f.peso for f in r.clases] == [Decimal("75.0"), Decimal("25.0")]
+    assert [f.serie for f in r.clases] == [1, 2], (
+        "la serie es de la clase, no del puesto que ocupa en el gráfico"
+    )
+    assert r.total_eur == Decimal("200.00")
+    assert r.sin_divisa == [{"instrumento": "Fondo USD", "moneda": "USD"}]
+    assert r.sin_precio == []
+
+
+def test_el_reparto_de_las_acciones_lleva_solo_acciones_y_su_propio_cien():
+    """El segundo corte es sólo de acciones, y pesa dentro de las acciones.
+
+    Un fondo que se come el 90 % de la cartera no aplasta el peso de cada acción:
+    el 100 % de este gráfico es la parte invertida en acciones, no la cartera.
+    """
+    comp = composicion_de(
+        [
+            op(instrumento="Fondo Grande", cant="1", precio="900"),
+            op(instrumento="Acción A", cant="1", precio="75", clase="accion"),
+            op(instrumento="Acción B", cant="1", precio="25", clase="accion"),
+        ],
+        {"Fondo Grande": Decimal("900"), "Acción A": Decimal("75"),
+         "Acción B": Decimal("25")},
+    )
+    r = s.reparto_por_clase(comp)
+
+    assert [f.instrumento for f in r.acciones] == ["Acción A", "Acción B"]
+    assert all(f.clase == "accion" for f in r.acciones), "el corte es sólo de acciones"
+    assert [f.peso for f in r.acciones] == [Decimal("75.0"), Decimal("25.0")]
+    assert r.total_acciones == Decimal("100.00"), "el 100 % es el de las acciones"
+    assert [f.ancho for f in r.acciones] == [Decimal("100.0"), Decimal("33.3")]
+    assert r.total_eur == Decimal("1000.00"), "el total de la cartera no cambia"
+
+
 # --- Validación --------------------------------------------------------------
 
 @pytest.mark.parametrize("kw,error", [

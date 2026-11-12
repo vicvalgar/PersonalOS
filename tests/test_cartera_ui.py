@@ -218,6 +218,72 @@ def test_la_tabla_pinta_los_importes_ya_redondeados(cliente):
     assert "30.38 EUR" in html
 
 
+# --- El peso por clase, el peso por acción y la variación --------------------
+#
+# El usuario pidió dos cortes más del reparto y saber si cada posición va arriba
+# o abajo de su coste. El de esconder una clase se resuelve en el servidor: la
+# clase viaja en la URL y la página se vuelve a dibujar, sin una línea de script.
+
+def _reparto(html: str) -> str:
+    """La tarjeta del peso por clase: del título a la tabla de posiciones."""
+    assert "Peso por clase" in html, "no se dibujó el reparto por clase"
+    return html[html.index("Peso por clase"):html.index('<div class="card tabla-posiciones">')]
+
+
+def test_esconder_una_clase_la_quita_del_grafico_y_del_total(cliente):
+    """El enlace del gráfico no necesita JavaScript: la clase oculta va en la URL.
+
+    Se pide la misma página con `?sin=efectivo` y el efectivo no está en el
+    gráfico ni en el total; el pie dice cuál se escondió y ofrece la vuelta, así
+    que el estado se deshace con el teclado y sobrevive a recargar esa URL.
+    """
+    _posicion(cliente, "Fondo Grande", "10", "100", clase="fondo")
+    _posicion(cliente, "Caja", "1000", "1", clase="efectivo")
+    _precio("Fondo Grande", "100")  # 10 × 100 = 1000
+    _precio("Caja", "1")           # 1000 × 1  = 1000
+
+    completo = _reparto(cliente.get("/modulo/cartera").text)
+    assert completo.count('<li class="reparto-fila">') == 2
+    assert '<span class="reparto-nombre">Efectivo</span>' in completo
+    assert "Total 2000.00 EUR" in completo
+    assert 'href="?sin=efectivo"' in completo, "el enlace lleva la clase en la URL"
+
+    oculto = _reparto(cliente.get("/modulo/cartera?sin=efectivo").text)
+    assert oculto.count('<li class="reparto-fila">') == 1
+    assert '<span class="reparto-nombre">Efectivo</span>' not in oculto, (
+        "la clase escondida sigue en el gráfico"
+    )
+    assert "Total 1000.00 EUR" in oculto, "esconder la clase baja el total"
+    assert "100.0 %" in oculto, "lo que queda se reparte sobre lo visible"
+    assert "Sin Efectivo" in oculto, "el pie dice cuál se escondió"
+    assert 'href="?"' in oculto, "el estado se puede deshacer"
+
+
+def test_cada_posicion_dice_si_va_arriba_o_abajo_de_su_coste(cliente):
+    """Arriba y abajo en % sobre el coste medio, con la palabra, no sólo el color.
+
+    El coste medio es 100: 120 va un +20 % arriba y 80 un -20 % abajo. La
+    posición sin precio no lleva porcentaje —un 0 % afirmaría que está en
+    tablas— y la palabra es la que dice el signo (WCAG 1.4.1).
+    """
+    _posicion(cliente, "Abajo", "10", "100")
+    _posicion(cliente, "Arriba", "10", "100")
+    _posicion(cliente, "Sin precio", "10", "100")
+    _precio("Abajo", "80")
+    _precio("Arriba", "120")
+
+    abajo, arriba, sin_precio, _total = _filas_de_posiciones(
+        cliente.get("/modulo/cartera").text
+    )
+
+    assert "abajo -20.0 %" in abajo
+    assert 'class="posicion-variacion baja"' in abajo
+    assert "arriba +20.0 %" in arriba
+    assert 'class="posicion-variacion sube"' in arriba
+    assert "sin precio" in sin_precio
+    assert "%" not in sin_precio, "sin precio no hay porcentaje, ni un 0 %"
+
+
 # --- S4: la densidad por debajo de 600 px ------------------------------------
 #
 # A 360 px el contenido tiene 328 px. La fila de tres columnas parte «10 a 250,00
@@ -351,3 +417,28 @@ def test_en_escritorio_la_tabla_y_la_medida_de_lectura_siguen_igual():
     # La medida de lectura no la lleva `main`: la llevan sus bloques.
     assert "max-width: 62ch;" in css, "se perdió la medida de lectura"
     assert "--text-base: 15px;" in re.search(r":root \{(.*?)\n\}", css, re.S).group(1)
+
+
+def test_los_graficos_nuevos_no_traen_javascript(cliente, monkeypatch):
+    """La interacción del reparto la resuelve el servidor, no un script.
+
+    La pantalla de la cartera **ya** traía un `<script>` antes de esta tarea, el
+    que da vida a «Actualizar precios», «Asignar ticker» y «Nueva operación»
+    contra los endpoints JSON. Así que lo que se fija no es «la página no tiene
+    JavaScript» —sería falso y no es lo que se pidió—, sino que los gráficos
+    nuevos no añaden ninguno: quitar una clase es un `<a href>` y una recarga.
+    """
+    _posicion(cliente, "Fondo Grande", "10", "100")
+    _posicion(cliente, "Inditex", "5", "30", clase="accion")
+    _precio("Fondo Grande", "100")
+    _precio("Inditex", "30")
+    html = cliente.get("/modulo/cartera").text
+    assert "Peso por clase" in html
+
+    desde = html.index("Peso por clase")
+    hasta = html.index("Peso de cada acción") if "Peso de cada acción" in html else len(html)
+    seccion = html[desde:hasta]
+    assert "<script" not in seccion, (
+        "los gráficos nuevos metieron JavaScript: quitar una clase tiene que ser "
+        "un enlace y una recarga, no un script"
+    )

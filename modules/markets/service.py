@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import difflib
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_FLOOR, ROUND_HALF_EVEN, localcontext
 
@@ -61,6 +61,10 @@ TABLAS = [
 CLASES = ("fondo", "accion", "cripto", "materia", "efectivo", "gestionado")
 TIPOS = ("compra", "venta")
 
+# El corte «sólo acciones» del reparto pregunta por esta clase. Se nombra una vez
+# en lugar de repetir la cadena: el día que cambie el vocabulario, cambia aquí.
+CLASE_ACCION = "accion"
+
 # El nombre que se lee para cada código. El código es lo que se guarda —una base
 # con operaciones no se migra por una etiqueta— y el nombre es lo que se pinta:
 # la pantalla no traduce, pregunta. Vive aquí, junto a `CLASES`, porque es el
@@ -88,6 +92,17 @@ def nombre_clase(clase: str) -> str:
     que el código.
     """
     return NOMBRES_CLASE.get(clase, clase)
+
+
+def serie_de(clase: str) -> int:
+    """El número de la rampa de series de una clase, estable entre pantallas.
+
+    Se numera por la clase, no por el orden en que sale en el gráfico: si se
+    numerara por peso, esconder el efectivo recolorearía el resto y el mismo
+    dato aparecería con otro color. Una clase que el mapa no conoce cae en la
+    última serie: se pinta con lo que hay, no se inventa un color nuevo.
+    """
+    return CLASES.index(clase) + 1 if clase in CLASES else len(CLASES)
 
 
 # --- Dinero ------------------------------------------------------------------
@@ -350,6 +365,140 @@ def composicion(cartera: Cartera, precios: dict[str, Decimal],
 
     return Composicion(filas=filas, total_eur=total,
                        sin_precio=sin_precio, sin_divisa=sin_divisa)
+
+
+# --- Reparto por clase y por acción ------------------------------------------
+
+@dataclass(frozen=True)
+class FilaClase:
+    """Una clase con su peso sobre el total valorado en euros."""
+
+    clase: str
+    nombre: str
+    serie: int       # número de la rampa de series, estable por clase
+    valor_eur: Decimal
+    peso: Decimal    # % del total visible
+    ancho: Decimal   # % del mayor, para la barra
+
+
+@dataclass(frozen=True)
+class Reparto:
+    """El peso por clase y, aparte, el peso de cada acción dentro de las acciones.
+
+    Se calcula sobre una `Composicion` ya resuelta: la conversión a euros y las
+    dos listas de lo que quedó fuera son las mismas, no se recalculan. `ocultas`
+    son las clases que la pantalla pidió esconder; se aplican **antes** de
+    repartir, así que el total y los pesos son los de lo que se está viendo y no
+    los de la cartera entera.
+
+    `total_acciones` es el 100 % del segundo corte: el de las acciones, no el de
+    la cartera. Sin él, un fondo grande aplastaría el peso de cada acción.
+    """
+
+    clases: list[FilaClase]
+    acciones: list[FilaComposicion]
+    total_eur: Decimal
+    total_acciones: Decimal
+    ocultas: tuple[str, ...]
+    sin_precio: list[str]
+    sin_divisa: list[dict]
+
+
+def _peso_de_acciones(filas: list[FilaComposicion]) -> list[FilaComposicion]:
+    """El peso de cada acción dentro de las acciones, no sobre la cartera entera.
+
+    Es la misma pregunta que hace `composicion` con otro total, así que se reusa
+    `_repartir_pesos`: estas también suman 100.0 y ninguna se mueve más de una
+    décima.
+    """
+    acciones = [f for f in filas if f.clase == CLASE_ACCION]
+    total = a_centimos(sum((f.valor_eur for f in acciones), Decimal("0")))
+    if not acciones or total <= 0:
+        return []
+
+    acciones.sort(key=lambda f: (-f.valor_eur, f.instrumento.lower()))
+    mayor = acciones[0].valor_eur
+    pesos = _repartir_pesos([f.valor_eur for f in acciones], total)
+
+    pesadas: list[FilaComposicion] = []
+    for fila, peso in zip(acciones, pesos):
+        with localcontext() as ctx:
+            ctx.prec = 28
+            ancho = redondear(fila.valor_eur / mayor * 100, DECIMAS)
+        pesadas.append(replace(fila, peso=peso, ancho=ancho))
+    return pesadas
+
+
+def reparto_por_clase(comp: Composicion,
+                      ocultas: tuple[str, ...] = ()) -> Reparto:
+    """Agrupa por clase lo que `composicion` ya valoró en euros.
+
+    No se vuelve a convertir ni a decidir qué queda fuera: se parte de `comp`,
+    que ya dejó en `sin_precio` y `sin_divisa` lo que no se puede sumar. Sumar
+    monedas distintas sin tasa es el error que `a_eur` se niega a cometer, y acá
+    no se reintroduce por la puerta de atrás.
+
+    `ocultas` quita clases antes de repartir. El total baja con ellas: esconder
+    el efectivo no puede dejar un 100 % que incluya el efectivo escondido.
+    """
+    visibles = [f for f in comp.filas if f.clase not in ocultas]
+
+    por_clase: dict[str, Decimal] = {}
+    for fila in visibles:
+        por_clase[fila.clase] = por_clase.get(fila.clase, Decimal("0")) + fila.valor_eur
+
+    total = a_centimos(sum(por_clase.values(), Decimal("0")))
+    if not por_clase or total <= 0:
+        # Sin nada visible no hay reparto: ni un 0 % ni un 100 % de nada.
+        return Reparto(clases=[], acciones=[], total_eur=total,
+                       total_acciones=Decimal("0.00"), ocultas=tuple(ocultas),
+                       sin_precio=comp.sin_precio, sin_divisa=comp.sin_divisa)
+
+    orden = sorted(por_clase.items(), key=lambda par: (-par[1], par[0]))
+    mayor = orden[0][1]
+    pesos = _repartir_pesos([valor for _, valor in orden], total)
+
+    clases: list[FilaClase] = []
+    for (clase, valor), peso in zip(orden, pesos):
+        with localcontext() as ctx:
+            ctx.prec = 28
+            ancho = redondear(valor / mayor * 100, DECIMAS)
+        clases.append(FilaClase(
+            clase=clase,
+            nombre=nombre_clase(clase),
+            serie=serie_de(clase),
+            valor_eur=a_centimos(valor),
+            peso=peso,
+            ancho=ancho,
+        ))
+
+    acciones = _peso_de_acciones(visibles)
+    total_acciones = a_centimos(sum((f.valor_eur for f in acciones), Decimal("0")))
+
+    return Reparto(clases=clases, acciones=acciones, total_eur=total,
+                   total_acciones=total_acciones, ocultas=tuple(ocultas),
+                   sin_precio=comp.sin_precio, sin_divisa=comp.sin_divisa)
+
+
+def variacion_sobre_coste(pos: Posicion, precio: Decimal | None) -> Decimal | None:
+    """Cuánto va la posición por encima (o por debajo) de su coste medio, en %.
+
+    Se mide contra el coste medio porque es el precio al que está comprada: la
+    cifra que la tabla ya enseña al lado. Sin precio **no hay variación**, ni un
+    0 % que afirmaría que está en tablas; sin coste medio tampoco, porque
+    dividir por cero no es una variación.
+
+    El signo lo lleva el número; quien lo pinta decide además la palabra, para
+    que el sentido no dependa sólo del color (WCAG 1.4.1).
+    """
+    if precio is None:
+        return None
+    medio = pos.coste_medio
+    if medio <= 0:
+        return None
+    with localcontext() as ctx:
+        ctx.prec = 28
+        return redondear((precio - medio) / medio * 100, DECIMAS)
 
 
 # --- Derivación --------------------------------------------------------------

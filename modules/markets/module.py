@@ -25,6 +25,65 @@ from . import service
 TTL_TIPOS = timedelta(hours=24)
 
 
+def _variacion(pct) -> dict:
+    """La variación ya resuelta: texto con signo, palabra y estado.
+
+    La plantilla no calcula ni compara nada: recibe el signo decidido. La palabra
+    —«arriba», «abajo»— viaja con el número porque el sentido no puede depender
+    sólo del color (WCAG 1.4.1), y el estado es lo que elige la marca.
+
+    Sin variación devuelve el texto vacío: la pantalla no pinta un 0 % donde no
+    hay dato.
+    """
+    if pct is None:
+        return {"texto": "", "palabra": "", "estado": ""}
+    if pct > 0:
+        estado, palabra = "sube", "arriba"
+    elif pct < 0:
+        estado, palabra = "baja", "abajo"
+    else:
+        estado, palabra = "igual", "en el coste"
+    # El signo se pone acá y no con un formato de `float`: el `Decimal` ya viene
+    # redondeado a la décima por el servicio.
+    signo = "+" if pct > 0 else ""
+    return {"texto": f"{signo}{pct}", "palabra": palabra, "estado": estado}
+
+
+def _reparto_texto(reparto) -> dict:
+    """El reparto por clase y por acción, ya en texto y sin aritmética pendiente."""
+    return {
+        "clases": [
+            {
+                "clase": f.clase,
+                "nombre": f.nombre,
+                "serie": f.serie,
+                "valor_eur": str(f.valor_eur),
+                "peso": str(f.peso),
+                "ancho": str(f.ancho),
+            }
+            for f in reparto.clases
+        ],
+        "acciones": [
+            {
+                "instrumento": f.instrumento,
+                "ticker": f.ticker,
+                "clase": f.clase,
+                "valor_eur": str(f.valor_eur),
+                "peso": str(f.peso),
+                "ancho": str(f.ancho),
+            }
+            for f in reparto.acciones
+        ],
+        "total_eur": str(reparto.total_eur),
+        "total_acciones_eur": str(reparto.total_acciones),
+        # El nombre de la clase escondida, para que el pie pueda decir cuál es y
+        # ofrecer la vuelta. Vacío cuando se ven todas.
+        "oculta": service.nombre_clase(reparto.ocultas[0]) if reparto.ocultas else "",
+        "sin_precio": reparto.sin_precio,
+        "sin_divisa": reparto.sin_divisa,
+    }
+
+
 def _con_sugerencia(mensaje: str, ticker: str, conocidos: list[str]) -> str:
     """Añade al error los tickers parecidos que sí funcionan en esta cartera."""
     alternativas = service.sugerencias_ticker(ticker, conocidos)
@@ -110,6 +169,7 @@ class Cartera(ModuloBase):
             # Los mismos tipos que valora el total: una sola salida a la red.
             tipos, tipos_el = self._tipos(conn, refrescar)
             reparto = service.composicion(c, pr, tipos, mapa)
+            completo = service.reparto_por_clase(reparto)
             # Los importes viajan como texto ya redondeado con exponente explícito.
             # La plantilla no convierte a float para redondear: eso perdería la
             # precisión que el resto del módulo cuida (ver `redondear`).
@@ -136,6 +196,13 @@ class Cartera(ModuloBase):
                         "cantidad_texto": _texto(p.cantidad, "0.0001"),
                         "coste_medio_texto": _texto(p.coste_medio, "0.01"),
                         "valor_texto": _texto(p.valor(pr.get(p.instrumento)), "0.01"),
+                        # Arriba o abajo de su coste medio, en %. Se recalcula en
+                        # cada render con el precio guardado, así que «Actualizar
+                        # precios» y recargar es todo lo que hace falta: no hay
+                        # programador ni trabajo de fondo.
+                        "variacion": _variacion(
+                            service.variacion_sobre_coste(p, pr.get(p.instrumento))
+                        ),
                     }
                     for p in c.posiciones
                 ],
@@ -165,6 +232,21 @@ class Cartera(ModuloBase):
                     "total_eur": str(reparto.total_eur),
                     "sin_precio": reparto.sin_precio,
                     "sin_divisa": reparto.sin_divisa,
+                },
+                # Dos cortes más del mismo reparto, ya resueltos: por clase y,
+                # dentro de las acciones, cuánto pesa cada una. Las variantes son
+                # el reparto con una clase escondida, precalculadas porque la
+                # ruta que leería `?sin=` vive en `app.py`, que este cambio no
+                # toca: la pantalla elige la variante por su clave y no hace
+                # aritmética de dinero.
+                "reparto": {
+                    "base": _reparto_texto(completo),
+                    "variantes": {
+                        f.clase: _reparto_texto(
+                            service.reparto_por_clase(reparto, (f.clase,))
+                        )
+                        for f in completo.clases
+                    },
                 },
             }
         return self._con(_hacer)
