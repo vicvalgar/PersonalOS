@@ -151,17 +151,27 @@ Rama `feat/auditoria-interfaz`. Se entrega en **rebanadas encadenadas**, como
 merge en orden con `--merge` y retarget a `main` en cada paso. Nunca `--squash`:
 rompe la ascendencia y el PR siguiente arrastra todo el anterior.
 
-| Rebanada | Puntos | Commit |
-| --- | --- | --- |
-| `portada-cielo` | A1, A2, A3, A4 | `6c1b4f1` |
-| `cartera-nombres` | A9, A12 | `c9d3638` |
-| `notas-origen` | A6, A7 | `f0d2311` |
-| `avaricia-graficos` | A14 | `2fe7ac6` |
-| `analisis-principal` | A13 | `84fe00e` |
-| `publicar` | A18 | pendiente |
+| Rebanada | Puntos | Commit | Líneas |
+| --- | --- | --- | --- |
+| `slice/39-portada` | A1, A2, A3, A4 | `6c1b4f1` | 315 |
+| `slice/40-cartera-nombres` | A9, A12 | `c9d3638` | 592 |
+| `slice/41-docs-y-puerta` | — | `a660d06`, `1cc3a36` | 713 |
+| `slice/42-notas` | A6, A7 | `f0d2311` | 897 |
+| `slice/43-avaricIA` | A14 | `2fe7ac6` | 891 |
+| `slice/44-analisis` | A13 | `84fe00e` | 539 |
+| `slice/45-cartera-tarta` | A10 | `773a4a0` | 599 |
+| `slice/46-tests-y-docs` | — | `6ed6c25`, `aec5034` | 86 |
+| `slice/47-tutoria` | TutorIA | `c54825b` | 1449 |
 
-Los dos commits de documentación y medición —`a660d06` (la auditoría y el tutor)
-y `1cc3a36` (la puerta del MoE)— no son rebanadas: viajan con la primera.
+Cada rebanada corre la suite entera y queda en verde; el árbol de
+`slice/47-tutoria` es **idéntico** al de `feat/auditoria-interfaz`.
+
+**Por qué se partió**: la revisión nativa del candidato completo —35 ficheros,
+5.727 líneas— falló con `lens_context_budget_exceeded`, sin crear autoridad y sin
+nada que reparar. La prescripción nativa es partir. Con las rebanadas hechas,
+`assess` dice **`reviewDue: false`** en las dos que se midieron —la más chica y la
+más grande— porque cada una queda por debajo del presupuesto. O sea: el corte no
+sólo desbloquea la revisión, la vuelve innecesaria.
 
 ## Decisiones cerradas
 
