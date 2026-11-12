@@ -33,6 +33,45 @@
       </div>
     </div>
     <div class="card composicion">
+      {#- La tarta: el mismo reparto que la lista de abajo, dibujado como anillo.
+          Son círculos SVG con `stroke-dasharray`, así que se ve y se lee sin una
+          línea de JavaScript; el script de más abajo sólo añade el énfasis.
+
+          El anillo se mide con `pathLength="100"`: así el `stroke-dasharray` de
+          cada trozo es su peso en % tal cual, sin convertir nada, y el
+          `stroke-dashoffset` es la suma de los pesos anteriores, que el módulo ya
+          resolvió. Acá no se resta ni se redondea.
+
+          El color no identifica ninguna porción: cada una lleva su nombre, su
+          peso y su importe en el `aria-label`, y su fila de la lista los repite
+          en texto. Con más de seis posiciones la rampa se repite en orden. -#}
+      <figure class="composicion-tarta">
+        <div class="tarta-lienzo">
+          <svg class="tarta-rueda" viewBox="0 0 42 42" role="group"
+               aria-label="Reparto de la cartera por instrumento" focusable="false">
+            <circle class="tarta-pista" cx="21" cy="21" r="15.9155"></circle>
+            {% for f in comp.filas %}
+              <circle class="tarta-trozo serie-{{ f.serie }}" cx="21" cy="21" r="15.9155"
+                      pathLength="100" stroke-dasharray="{{ f.peso }} 100"
+                      stroke-dashoffset="-{{ f.desde }}" tabindex="0" role="img"
+                      aria-label="{{ f.nombre }}: {{ f.peso }} % · {{ f.valor_eur }} EUR"
+                      data-nombre="{{ f.nombre }}" data-peso="{{ f.peso }}"
+                      data-valor="{{ f.valor_eur }}"></circle>
+            {% endfor %}
+          </svg>
+          {#- El centro dice el total en reposo y la cifra de la porción activa
+              cuando la hay. Es un eco del `aria-label` y de la lista, así que va
+              marcado como decorativo: no añade información, la señala. -#}
+          <p class="tarta-lectura" aria-hidden="true">
+            <span class="tarta-lectura-etiqueta">Total</span>
+            <span class="tarta-lectura-cifra">{{ comp.total_eur }} EUR</span>
+          </p>
+        </div>
+        <figcaption class="tarta-pie">
+          Cada porción es una posición. Su nombre, su peso y su importe están
+          escritos en la lista de abajo.
+        </figcaption>
+      </figure>
       <div class="composicion-fila composicion-encabezado">
         <span>Instrumento</span>
         <span class="composicion-etiqueta-peso">Peso</span>
@@ -339,6 +378,51 @@ document.querySelectorAll('.mapear').forEach(b => {
     if (j.ok) location.reload(); else { b.disabled = false; alert(j.error || 'no se pudo asignar'); }
   });
 });
+
+// La tarta de la composición: el ratón o el foco sobre una porción la engorda,
+// escribe su cifra en el centro y enciende su fila de la lista; el ratón sobre
+// una fila enciende su porción. Sin JavaScript la tarta ya está dibujada y cada
+// porción lleva su nombre, su peso y su importe en el `aria-label`, así que lo
+// que se pierde es el énfasis, no el dato.
+const tarta = document.querySelector('.composicion-tarta');
+
+if (tarta) {
+  const porciones = [...tarta.querySelectorAll('.tarta-trozo')];
+  // Las filas van en el mismo orden que las porciones: las dos salen del mismo
+  // bucle de la plantilla, y un test fija que sean el mismo número.
+  const filas = [...document.querySelectorAll('.composicion-fila:not(.composicion-encabezado)')];
+  const lectura = tarta.querySelector('.tarta-lectura');
+  const etiqueta = lectura.querySelector('.tarta-lectura-etiqueta');
+  const cifra = lectura.querySelector('.tarta-lectura-cifra');
+  const reposo = [etiqueta.textContent, cifra.textContent];
+
+  const mostrar = (i) => {
+    porciones.forEach((p, j) => p.classList.toggle('es-activa', j === i));
+    filas.forEach((f, j) => f.classList.toggle('es-activa', j === i));
+    const p = porciones[i];
+    if (!p) return;
+    etiqueta.textContent = p.dataset.nombre;
+    cifra.textContent = `${p.dataset.peso} % · ${p.dataset.valor} EUR`;
+  };
+
+  const soltar = () => {
+    porciones.forEach((p) => p.classList.remove('es-activa'));
+    filas.forEach((f) => f.classList.remove('es-activa'));
+    etiqueta.textContent = reposo[0];
+    cifra.textContent = reposo[1];
+  };
+
+  porciones.forEach((p, i) => {
+    p.addEventListener('pointerenter', () => mostrar(i));
+    p.addEventListener('pointerleave', soltar);
+    p.addEventListener('focus', () => mostrar(i));
+    p.addEventListener('blur', soltar);
+  });
+  filas.forEach((f, i) => {
+    f.addEventListener('pointerenter', () => mostrar(i));
+    f.addEventListener('pointerleave', soltar);
+  });
+}
 
 const form = document.getElementById('form');
 const estado = document.getElementById('estado');

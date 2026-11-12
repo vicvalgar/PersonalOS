@@ -256,6 +256,53 @@ def test_la_composicion_es_decimal_y_lleva_el_ticker():
     assert f.peso == Decimal("100.0")
 
 
+# --- La tarta de la composición (A10) ----------------------------------------
+#
+# «en composicion variedad de gráficos como pie chart etc y que sean
+# interactivos». La tarta no calcula nada por su cuenta: cada trozo empieza donde
+# acaba el anterior, y ese «dónde empieza» sale de los mismos pesos que ya
+# sumaban 100. La plantilla pinta el número, no lo resta.
+
+def test_cada_trozo_empieza_donde_acaba_el_anterior_y_el_ultimo_cierra_el_anillo():
+    """Tres tercios: 0 → 33.4 → 66.7, y el último trozo acaba en 100.
+
+    El arranque de cada porción es la suma de los pesos anteriores, con la misma
+    décima que ya repartió `_repartir_pesos`: si se recalculara aparte, el anillo
+    podría no cerrar por una décima y la tarta mentiría en el borde.
+    """
+    c = composicion_de(
+        [op(instrumento=n, cant="1", precio="1") for n in ("Alfa", "Beta", "Gamma")],
+        {"Alfa": Decimal("1"), "Beta": Decimal("1"), "Gamma": Decimal("1")},
+    )
+
+    assert [f.desde for f in c.filas] == [
+        Decimal("0.0"), Decimal("33.4"), Decimal("66.7"),
+    ]
+    ultimo = c.filas[-1]
+    assert ultimo.desde + ultimo.peso == Decimal("100.0"), (
+        "el anillo no cierra: el último trozo se queda corto o se pasa"
+    )
+
+
+def test_la_rampa_de_los_trozos_se_repite_pasados_seis_y_empieza_en_uno():
+    """La rampa tiene seis pasos; una cartera puede tener más posiciones.
+
+    Repetir el color no pierde dato —el nombre y el importe van escritos en cada
+    porción—, así que no se inventa un séptimo color: se sigue el orden.
+    """
+    nombres = [f"Fondo {i}" for i in range(7)]
+    c = composicion_de(
+        [op(instrumento=n, cant="1", precio=str(100 - i))
+         for i, n in enumerate(nombres)],
+        {n: Decimal(str(100 - i)) for i, n in enumerate(nombres)},
+    )
+
+    assert [f.serie for f in c.filas] == [1, 2, 3, 4, 5, 6, 1]
+    assert s.SERIES_RAMPA == 6, (
+        "la rampa de tokens.css tiene seis pasos: si cambia, cambia este ciclo"
+    )
+
+
 # --- Reparto por clase y por acción ------------------------------------------
 #
 # El usuario pidió dos cortes más del mismo reparto: por clase y, dentro de las
@@ -498,6 +545,9 @@ def test_el_modulo_expone_la_composicion(conn, monkeypatch):
         "nombre": "Fondo X", "codigo": "",
         "clase_nombre": "Fondo",
         "valor_eur": "1200.00", "peso": "100.0", "ancho": "100.0",
+        # La tarta: dónde empieza el trozo y qué paso de la rampa le toca. Los
+        # dos se resuelven acá para que la plantilla no reste ni numere.
+        "desde": "0.0", "serie": 1,
     }]
     assert comp["sin_precio"] == []
     assert comp["sin_divisa"] == []

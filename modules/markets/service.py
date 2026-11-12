@@ -105,6 +105,12 @@ def nombre_clase(clase: str) -> str:
     return NOMBRES_CLASE.get(clase, clase)
 
 
+# La rampa de series de `ui/static/tokens.css`: `.serie-1` … `.serie-6`. Son
+# seis pasos, no una paleta abierta, así que quien tenga más porciones que pasos
+# los repite en orden en vez de inventar un color nuevo.
+SERIES_RAMPA = 6
+
+
 def serie_de(clase: str) -> int:
     """El número de la rampa de series de una clase, estable entre pantallas.
 
@@ -114,6 +120,17 @@ def serie_de(clase: str) -> int:
     última serie: se pinta con lo que hay, no se inventa un color nuevo.
     """
     return CLASES.index(clase) + 1 if clase in CLASES else len(CLASES)
+
+
+def serie_ciclica(indice: int) -> int:
+    """El paso de la rampa que le toca a la porción que ocupa el puesto `indice`.
+
+    La tarta de la composición tiene una porción por posición y una cartera puede
+    tener más de seis, así que la rampa se repite en orden. Repetir el color no
+    pierde dato: el nombre y el importe van escritos en cada porción y en su fila,
+    y lo que se sigue es el orden del anillo, no el color.
+    """
+    return indice % SERIES_RAMPA + 1
 
 
 # --- Dinero ------------------------------------------------------------------
@@ -282,6 +299,8 @@ class FilaComposicion:
     peso: Decimal    # % del total valorado en euros
     ancho: Decimal   # % del mayor, para la barra
     nombre: str = ""
+    desde: Decimal = Decimal("0.0")  # % donde empieza su trozo de la tarta
+    serie: int = 1                   # paso de la rampa de series
 
 
 @dataclass(frozen=True)
@@ -366,7 +385,11 @@ def composicion(cartera: Cartera, precios: dict[str, Decimal],
     pesos = _repartir_pesos([v for _, v in valoradas], total)
 
     filas: list[FilaComposicion] = []
-    for (pos, valor_eur), peso in zip(valoradas, pesos):
+    # El arranque de cada trozo de la tarta es la suma de los pesos anteriores,
+    # con la misma décima que repartió `_repartir_pesos`: recalcularlo aparte
+    # dejaría el anillo sin cerrar por una décima.
+    desde = Decimal("0.0")
+    for indice, ((pos, valor_eur), peso) in enumerate(zip(valoradas, pesos)):
         with localcontext() as ctx:
             ctx.prec = 28
             ancho = redondear(valor_eur / mayor * 100, DECIMAS)
@@ -379,7 +402,10 @@ def composicion(cartera: Cartera, precios: dict[str, Decimal],
             peso=peso,
             ancho=ancho,
             nombre=str(info.get("nombre") or ""),
+            desde=desde,
+            serie=serie_ciclica(indice),
         ))
+        desde += peso
 
     return Composicion(filas=filas, total_eur=total,
                        sin_precio=sin_precio, sin_divisa=sin_divisa)

@@ -370,6 +370,11 @@ class Cartera(ModuloBase):
                             "valor_eur": str(f.valor_eur),
                             "peso": str(f.peso),
                             "ancho": str(f.ancho),
+                            # La tarta: dónde empieza el trozo y qué paso de la
+                            # rampa le toca. Los dos vienen resueltos para que
+                            # la plantilla no reste ni numere.
+                            "desde": str(f.desde),
+                            "serie": f.serie,
                         }
                         for f in reparto.filas
                     ],

@@ -3297,3 +3297,135 @@ main > .card + .card { margin-top: var(--space-6); }
   .feed-tarjeta { padding: var(--space-4); }
   .feed-abstract { -webkit-line-clamp: 5; line-clamp: 5; }
 }
+
+/* --- Cartera: la tarta de la composición (A10) -------------------------------
+   «en composicion variedad de gráficos como pie chart etc y que sean
+   interactivos». La sección «Composición» sólo tenía barras horizontales; ahora
+   abre con un anillo del mismo reparto.
+
+   El anillo es **el mismo dato**: sale de las filas de `composicion` que ya
+   pintan las barras, con los mismos pesos redondeados a la décima. No hay una
+   segunda fuente de verdad.
+
+   Se dibuja en el servidor: son círculos SVG con `stroke-dasharray` y
+   `pathLength="100"`, así que el peso en % es literalmente el largo del trazo.
+   Sin una línea de JavaScript la tarta se ve, se lee y dice lo mismo; el script
+   de la plantilla sólo añade el énfasis (engordar la porción, escribir su cifra
+   en el centro y encender su fila).
+
+   El color no identifica ninguna porción: cada una lleva su nombre, su peso y su
+   importe en el `aria-label`, y su fila de la lista los repite en texto. Con más
+   de seis posiciones la rampa se repite en orden y se sigue el orden del anillo.
+
+   La rampa es la misma de `.reparto .serie-N` —un `color-mix` del acento con el
+   color del texto, ningún color nuevo—, escrita con `stroke` porque un anillo se
+   traza y no se rellena. Son los mismos seis valores, y
+   `tests/test_cartera_tarta.py` comprueba que las dos copias digan lo mismo: si
+   alguien cambia una, la otra tiene que cambiar. */
+
+.composicion-tarta {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-4) 0 var(--space-3);
+  border-bottom: 1px solid var(--separator);
+}
+
+.tarta-lienzo {
+  position: relative;
+  width: 200px;
+  max-width: 100%;
+  aspect-ratio: 1;
+}
+
+/* El anillo empieza a las doce: la porción de más peso se lee de arriba abajo,
+   en el mismo orden que la lista de debajo. */
+.tarta-rueda {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+
+/* La pista es el anillo entero en --separator: sin ella, una cartera de una sola
+   posición sería un círculo de color sin principio ni fin. */
+.tarta-pista { fill: none; stroke: var(--separator); stroke-width: 5; }
+
+/* Sin `cursor: pointer`: una porción no se pulsa, se señala. El `fill` va a
+   `none` y el trazo es lo único pintado, así que el puntero sólo la engancha
+   encima del anillo y no dentro del agujero. */
+.tarta-trozo {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: butt;
+  transition: stroke-width var(--dur-fast) var(--ease-spring);
+}
+
+.composicion-tarta .serie-1 { stroke: var(--accent); }
+.composicion-tarta .serie-2 { stroke: color-mix(in srgb, var(--accent) 72%, var(--text-primary)); }
+.composicion-tarta .serie-3 { stroke: color-mix(in srgb, var(--accent) 48%, var(--text-primary)); }
+.composicion-tarta .serie-4 { stroke: color-mix(in srgb, var(--accent) 30%, var(--text-primary)); }
+.composicion-tarta .serie-5 { stroke: color-mix(in srgb, var(--accent) 16%, var(--text-primary)); }
+.composicion-tarta .serie-6 { stroke: color-mix(in srgb, var(--accent) 6%, var(--text-primary)); }
+
+/* El foco de teclado engorda el trazo: el anillo de `:focus-visible` del sistema
+   dibuja el rectángulo del SVG, que aquí no señala ninguna porción. El trazo
+   pasa de 5 a 9, casi el doble, y se ve en los dos temas. */
+.tarta-trozo:focus-visible { outline: none; stroke-width: 9; }
+.tarta-trozo.es-activa { stroke-width: 9; }
+
+/* El centro: el total en reposo, la cifra de la porción activa cuando la hay.
+   Es un eco del `aria-label` y de la lista, así que la plantilla lo marca como
+   decorativo. El nombre se recorta a dos líneas para no salirse del agujero, y
+   el relleno lateral deja el texto dentro del agujero incluso con el trazo
+   engordado: 104 px de ancho contra los 108,6 px del hueco a 200 px de lienzo. */
+.tarta-lectura {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  padding: 0 24%;
+  margin: 0;
+  text-align: center;
+  pointer-events: none;
+}
+.tarta-lectura-etiqueta {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.tarta-lectura-cifra {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.tarta-pie {
+  max-width: 46ch;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
+/* La fila de la lista que corresponde a la porción activa. El dato sigue siendo
+   el texto de la fila; el tinte sólo dice cuál de ellas es. */
+.composicion-fila.es-activa {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-radius: var(--radius-control);
+}
+
+/* La casa ya anula toda transición con `prefers-reduced-motion` (bloque de
+   arriba); se repite acotado a la tarta, que es lo único que este bloque mueve. */
+@media (prefers-reduced-motion: reduce) {
+  .tarta-trozo { transition: none; }
+}
