@@ -4,6 +4,30 @@ Una entrada por sesión: fecha, qué se hizo, qué queda, bloqueos.
 
 ---
 
+## 2026-11-11 · Un color por módulo, iconos, el cielo de la portada y el módulo Papers
+
+**Qué se hizo**
+
+- `e896bcc` — el color de un módulo se muda de sus tarjetas al fondo de la página (`body[data-tono]`), el menú lateral gana un icono por módulo con su tono, y la portada pinta el cielo del día con la previsión de Espartinas. La barra del elemento activo deja de ser azul en todos los módulos.
+- `1abdaf4` — T1 de `odd/tasks/papers.md`: el módulo `papers` existe, con su contrato (`internal`, `necesita_llm` + `ruta_sin_llm`), sus dos tablas y su estado vacío.
+- `9d6584c` — T2: la fuente arXiv, con transporte inyectable, parseo del Atom y caché idempotente por `(fuente, id_externo)`.
+- `b78d8e5` — T3: el feed, de uno en uno con `scroll-snap`, sin JavaScript.
+- `27280e2` — T4: el resumen por el router de la casa, con fila en `router_tool_call_log`.
+- `a20b4d6` — T5: la nota del resumen en `Papers/`, la carpeta que el módulo posee en el vault.
+
+**Lo que se aprendió**
+
+- **Teñir sobre negro resta luz.** El cielo de la portada se mezclaba sobre `--bg-base` = `#000`, así que la página quedaba más oscura que sus propias tarjetas y el título flotaba sobre una banda negra. Es el mismo error que ya se había pagado con los tintes de módulo. Se arregla mezclando sobre `--bg-raised`.
+- **Los tests de diseño que exigen icono y tono por módulo registrado hacen su trabajo**: al registrar `papers` se pusieron en rojo solos, antes de que nadie mirara la pantalla.
+- **Un test que inyecta sus dependencias no prueba el cableado.** El registro construía `Papers` sin los vaults y la suite entera seguía en verde; en producción el botón habría contestado «no hay vaults configurados» para siempre. Ahora hay un test sobre el registro.
+- **La revisión nativa sigue topando con la cuota de Google**: 20 peticiones al día en el free tier. El linaje `review-f1df8e4a17288bae` quedó en `reviewing`, sin captura y sin quemar.
+
+**Qué queda**
+
+- T6 de `papers` (esta entrada y el sistema de diseño) y la entrega de la rama `feat/papers` en rebanadas.
+- Mover las cuatro lentes `review-*` fuera de `google/gemini-3.8-flash` en `/gentle:profiles`.
+- Decidir si Gastos, Lector, Bandeja y Proyectos se usan o se aparcan: los cuatro siguen con cero filas.
+
 ## 2026-11-06 · Auditoría inicial del paquete y cierre de decisiones de arquitectura
 
 **Qué se hizo**

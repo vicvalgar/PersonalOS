@@ -36,9 +36,9 @@ dashboard funcionando. *(Restricción de la casa: ADR 003 regla 1.)*
 | T1 | S1, S5, S6 | Contrato y esqueleto: carpeta, `module.py`, tablas `papers_*`, registro, ruta y vista vacía, tests de contrato y de borrado | worker | `1abdaf4` |
 | T2 | S2, S5 | Fuente arXiv en `service.py`: consulta por temas, parseo del Atom, caché en tabla, sin red → motivo | worker | `9d6584c` |
 | T3 | S2 | El feed: plantilla con `scroll-snap`, tarjeta por paper, color e icono del módulo | worker | `b78d8e5` |
-| T4 | S3 | Resumen con LLM: router, clasificación `internal`, ruta sin LLM | worker | |
-| T5 | S4 | Nota en el vault, en una carpeta que el módulo posee | worker | |
-| T6 | S1 | Bitácora, sistema de diseño (color e icono) y `docs/` | inline | |
+| T4 | S3 | Resumen con LLM: router, clasificación `internal`, ruta sin LLM | worker | `27280e2` |
+| T5 | S4 | Nota en el vault, en una carpeta que el módulo posee | worker | `a20b4d6` |
+| T6 | S1 | Bitácora, sistema de diseño (color e icono) y `docs/` | inline | pendiente |
 
 ## Entrega
 
@@ -49,7 +49,7 @@ líneas. La revisión nativa va por commit de unidad, nunca por la rama acumulad
 | --- | --- | --- | --- |
 | 1 | T1, T2 | `1abdaf4`, `9d6584c` | ~1030 |
 | 2 | T3 | `b78d8e5` | ~440 |
-| 3 | T4, T5 | pendiente | |
+| 3 | T4, T5 | `27280e2`, `a20b4d6` | ~690 |
 | 4 | T6 | pendiente | |
 
 La rebanada 1 se cerró con 1834 líneas acumuladas en la rama, por encima de las
@@ -66,3 +66,10 @@ o cosas e intregralas en el cerebro.»
 
 **L2** — «propio» — el módulo de papers va como módulo propio y no como pestaña
 del Lector. Cierra la decisión que quedó abierta al final de la sesión anterior.
+
+**L3** — «lo reviso manual» — el usuario se lleva a revisión manual los dos
+candidatos que la revisión nativa no pudo capturar, porque el proveedor de las
+lentes está sin cuota: `review-f1df8e4a17288bae` (commit `e896bcc`) y
+`review-b7a97e10ef91bade` (esta rama). Los dos linajes quedan abiertos y sin
+quemar; no se abandonan sin una orden explícita, porque abandonar suelta el
+candidato congelado y no hay nada que ganar dejándolos cerrados.
