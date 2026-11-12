@@ -1797,8 +1797,19 @@ body[data-cielo] {
   --cielo-peso: 2;
   --cielo-alto: color-mix(in srgb, var(--cielo-fondo) calc(var(--velo-cielo) * var(--cielo-peso)), var(--cielo-base));
   --cielo-bajo: color-mix(in srgb, var(--cielo-fondo) var(--velo-cielo), var(--cielo-base));
+}
+
+/* El cielo se pinta en una **capa aparte**, no en el fondo del `body`. Con el
+   degradado en el `body` la escena SVG —que va en `z-index: -1`— quedaba detrás
+   del fondo del propio `body` y no se veía: el usuario reportó «un degradado de
+   gris clarito a negro», o sea el degradado sin una sola nube. El diseño original
+   ya separaba las dos capas por esto: `-2` el cielo, `-1` la escena. */
+.cielo-capa {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
   background: linear-gradient(to bottom, var(--cielo-alto) 0%, var(--cielo-bajo) 100%);
-  background-attachment: fixed;
 }
 /* El velo está calibrado para tonos saturados: el sol, la lluvia y la nieve se
    ven al 14 %. Un gris desaturado no: al 14 % sobre blanco queda casi blanco, y
@@ -1886,6 +1897,15 @@ body[data-noche] { --cielo-peso: 3; }
   height: 4px;
   border-radius: 2px;
   background: var(--text-tertiary);
+}
+
+/* La minisla va arriba del todo y centrada, como protagonista de la página, no
+   como una tarjeta más de la rejilla: «yo lo quiero arriba del todo de la
+   página no que sea un cuadrado más». */
+.portada-isla {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-4) var(--space-6) var(--space-8);
 }
 .isla-lugar {
   position: relative;

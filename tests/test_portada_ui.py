@@ -100,9 +100,17 @@ def _pagina(cliente) -> str:
 
 
 def _bloques(html: str) -> list[str]:
-    """Los bloques de la portada, en el orden en que se pintan."""
+    """Los bloques de la rejilla, en el orden en que se pintan.
+
+    La minisla queda fuera: va arriba del todo, fuera de las columnas, así que no
+    forma parte del orden configurable. Se recorta el HTML en la rejilla para no
+    contarla.
+    """
+    rejilla = re.search(r'<div class="portada(?:\s+portada-una)?">', html)
+    assert rejilla, "la portada no tiene rejilla"
     return re.findall(
-        r'<section class="[^"]*widget[^"]*" id="(portada-[a-z]+)"', html
+        r'<section class="[^"]*widget[^"]*" id="(portada-[a-z]+)"',
+        html[rejilla.start():],
     )
 
 
@@ -186,10 +194,15 @@ def test_sin_preferencia_guardada_la_portada_es_la_de_hoy(cliente):
 
     html = _pagina(cliente)
 
+    # La minisla va fuera de la rejilla, así que no entra en el orden
+    # configurable; los demás bloques conservan el suyo en las dos columnas.
     assert _bloques(html) == [
-        "portada-ahora", "portada-clima", "portada-dias",
+        "portada-ahora", "portada-dias",
         "portada-cartera", "portada-notas", "portada-pendientes",
     ]
+    isla = re.search(r'<div class="portada-isla">.*?</section>', html, re.S)
+    assert isla, "la minisla no está fuera de la rejilla"
+    assert 'id="portada-clima"' in isla.group(0)
     assert html.count('class="portada-columna"') == 2, "la rejilla perdió una columna"
     assert "portada-una" not in html
 

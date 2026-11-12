@@ -73,6 +73,11 @@
     `data-noche` ya vienen puestos en el `body`, así que acá sólo se dibuja la
     escena. Es decoración: va `aria-hidden` y la condición está escrita en la
     minisla. Sin JavaScript la página se entiende igual. -#}
+{#- El cielo va en dos capas, como en el diseño original: la del degradado
+    (`-2`) y la de la escena (`-1`). Con el degradado en el fondo del `body` la
+    escena quedaba detrás y no se veía: el usuario reportó «un degradado de gris
+    clarito a negro», o sea el degradado sin una sola nube. -#}
+<div class="cielo-capa" aria-hidden="true"></div>
 <svg class="cielo-fondo" viewBox="0 0 300 220" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
   <defs>
     <symbol id="cielo-nube" viewBox="0 0 120 60"><path d="M24 56a20 20 0 0 1-2-40 26 26 0 0 1 50-6 22 22 0 0 1 30 18 19 19 0 0 1-6 28z"/></symbol>
@@ -81,6 +86,46 @@
 
 {% set estrecha = datos.bloques|selectattr('columna', 'equalto', 'estrecha')|list %}
 {% set ancha = datos.bloques|selectattr('columna', 'equalto', 'ancha')|list %}
+
+{#- La minisla, arriba del todo y como protagonista de la página. El usuario lo
+    pidió así: «yo lo quiero arriba del todo de la página no que sea un cuadrado
+    más». Conserva la clase `widget` porque es lo que la identifica como bloque
+    de la portada, y el `id` porque es el ancla de su título. -#}
+{% if datos.bloques|selectattr('clave', 'equalto', 'clima')|list %}
+<div class="portada-isla">
+  <section class="isla widget" id="portada-clima" data-tono="clima" aria-labelledby="w-clima">
+    <span class="isla-notch" aria-hidden="true"></span>
+    <svg class="cielo-escena" viewBox="0 0 300 220" aria-hidden="true"></svg>
+    {#- El título del bloque sigue siendo «El tiempo»: es lo que lo nombra en el
+        orden configurable y lo que leen los tests. El lugar va debajo, que es un
+        dato, no el nombre del bloque. -#}
+    <h2 class="isla-lugar" id="w-clima"><a href="/modulo/clima">El tiempo</a></h2>
+    {% if datos.clima.lugar %}<p class="isla-sub">{{ datos.clima.lugar }}</p>{% endif %}
+    {% set hoy = datos.clima.hoy %}
+    {% if hoy %}
+      {#- La cifra grande es el máximo del día: es el dato que hay. La
+          temperatura de ahora no la da la previsión diaria. -#}
+      <p class="isla-temp">{{ hoy.t_max|round|int }}°</p>
+      <p class="isla-estado">
+        {{ escena(hoy.descripcion) }}
+        <span>{{ hoy.descripcion[:1]|upper }}{{ hoy.descripcion[1:] }}</span>
+      </p>
+      <p class="isla-sub">{{ probabilidad(hoy.prob_lluvia) }}</p>
+      <p class="clima-meta">máx {{ hoy.t_max|round|int }}° · mín {{ hoy.t_min|round|int }}°</p>
+      <p class="clima-meta">{{ decimal(hoy.lluvia_mm) }} mm</p>
+      {#- La portada no sale a la red: si la caché es vieja, se dice de cuándo es
+          en vez de llamarla «hoy». -#}
+      {% if datos.clima.desactualizado %}
+        <p class="isla-sub">Previsión del {{ fecha_corta(hoy.fecha) }}</p>
+      {% endif %}
+    {% else %}
+      <p class="isla-estado"><strong>Sin previsión ahora mismo</strong></p>
+      <p class="isla-sub">{% if datos.clima.error %}{{ datos.clima.error }}. {% endif %}Abrí el clima para consultarla.</p>
+    {% endif %}
+    <span class="isla-home" aria-hidden="true"></span>
+  </section>
+</div>
+{% endif %}
 
 <div class="portada{% if datos.columnas == 'una' %} portada-una{% endif %}">
 
@@ -97,45 +142,8 @@
       <p class="ahora-hora">{{ datos.ahora.hora }}</p>
     </section>
     {% elif b.clave == 'clima' %}
-    {#- La minisla (A2): la tarjeta del tiempo con la proporción de un móvil. No
-        es un mockup —no hay barra de estado ni iconos de app— sino una ventana
-        con esa forma, para que el cielo de adentro se lea como cielo. El cielo
-        de la minisla es el mismo del día: no pueden contradecirse. -#}
-    {#- `widget` sigue en la clase además de `isla`: es lo que identifica un
-        bloque de la portada —el orden configurable y los tests leen por ahí— y
-        `.isla` define después el fondo, el padding y el radio, así que no
-        pisa nada. -#}
-    <section class="isla widget" id="portada-clima" data-tono="clima" aria-labelledby="w-clima">
-      <span class="isla-notch" aria-hidden="true"></span>
-      <svg class="cielo-escena" viewBox="0 0 300 220" aria-hidden="true"></svg>
-      {#- El título del bloque sigue siendo «El tiempo»: es lo que lo nombra en
-          el orden configurable y lo que leen los tests. El lugar va debajo, que
-          es un dato, no el nombre del bloque. -#}
-      <h2 class="isla-lugar" id="w-clima"><a href="/modulo/clima">El tiempo</a></h2>
-      {% if datos.clima.lugar %}<p class="isla-sub">{{ datos.clima.lugar }}</p>{% endif %}
-      {% set hoy = datos.clima.hoy %}
-      {% if hoy %}
-        {#- La cifra grande es el máximo del día: es el dato que hay. La
-            temperatura de ahora no la da la previsión diaria. -#}
-        <p class="isla-temp">{{ hoy.t_max|round|int }}°</p>
-        <p class="isla-estado">
-          {{ escena(hoy.descripcion) }}
-          <span>{{ hoy.descripcion[:1]|upper }}{{ hoy.descripcion[1:] }}</span>
-        </p>
-        <p class="isla-sub">{{ probabilidad(hoy.prob_lluvia) }}</p>
-        <p class="clima-meta">máx {{ hoy.t_max|round|int }}° · mín {{ hoy.t_min|round|int }}°</p>
-        <p class="clima-meta">{{ decimal(hoy.lluvia_mm) }} mm</p>
-        {#- La portada no sale a la red: si la caché es vieja, se dice de cuándo
-            es en vez de llamarla «hoy». -#}
-        {% if datos.clima.desactualizado %}
-          <p class="isla-sub">Previsión del {{ fecha_corta(hoy.fecha) }}</p>
-        {% endif %}
-      {% else %}
-        <p class="isla-estado"><strong>Sin previsión ahora mismo</strong></p>
-        <p class="isla-sub">{% if datos.clima.error %}{{ datos.clima.error }}. {% endif %}Abrí el clima para consultarla.</p>
-      {% endif %}
-      <span class="isla-home" aria-hidden="true"></span>
-    </section>
+    {#- La minisla no se pinta acá: va arriba del todo, fuera de la rejilla. Ver
+        el bloque `portada-isla`, antes de `.portada`. -#}
 
     {% elif b.clave == 'dias' %}
     {% if datos.clima.proximos %}
