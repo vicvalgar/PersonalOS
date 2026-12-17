@@ -1,0 +1,15 @@
+.git
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.env
+.env.local
+data/
+backups/
+capturas/
+nube/node_modules
+*.db
+*.db-wal
+*.db-shm

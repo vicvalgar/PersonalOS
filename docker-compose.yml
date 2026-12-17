@@ -1,0 +1,20 @@
+services:
+  personalos:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      VICTORIA_ENV: demo
+      VICTORIA_DATA_DIR: /data
+      VICTORIA_VAULT_ROOT: /data/vault-demo
+      VICTORIA_WEATHER_CITY: Linköping
+      VICTORIA_WEATHER_LAT: "58.41"
+      VICTORIA_WEATHER_LON: "15.62"
+      VICTORIA_REFRESCO_PRECIOS: "0"
+      VICTORIA_TELEGRAM_BOT: "0"
+      VICTORIA_HOSTS: localhost,127.0.0.1
+    volumes:
+      - personalos_demo_data:/data
+
+volumes:
+  personalos_demo_data:

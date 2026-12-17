@@ -1,0 +1,15 @@
+{
+  "name": "victoria-buzon-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Receptor del buzón de la nube de VictorIA: recibe el webhook de Telegram y deja cada update en el repo privado victoria-buzon.",
+  "scripts": {
+    "test": "node --test",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

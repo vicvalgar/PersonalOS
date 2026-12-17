@@ -1,0 +1,91 @@
+{#- El cielo de la página: la capa del degradado, la escena dibujada y el script
+    que la dibuja.
+
+    Vive en su propio fichero porque la Portada y el Clima pintan el mismo cielo.
+    Cuando eran dos copias, una se quedaba atrás y las dos pantallas enseñaban
+    fondos distintos con el mismo dato.
+
+    El estado lo decide el backend en `data-cielo` y `data-noche`, que `base.html`
+    ya pone en el `body`; acá sólo se dibuja. Es decoración: va `aria-hidden` y la
+    condición está escrita en el bloque del tiempo. Sin JavaScript la página se
+    entiende igual, sólo que sin nubes. -#}
+
+{#- El cielo va en dos capas, como en el diseño original: la del degradado
+    (`-2`) y la de la escena (`-1`). Con el degradado en el fondo del `body` la
+    escena quedaba detrás y no se veía: el usuario reportó «un degradado de gris
+    clarito a negro», o sea el degradado sin una sola nube. -#}
+<div class="cielo-capa" aria-hidden="true"></div>
+{#- La definición de la nube va en su **propio** SVG, no dentro de `.cielo-fondo`:
+    el script hace `svg.innerHTML = piezas` sobre ese contenedor, así que el
+    `<symbol>` se borraba antes de dibujar y cada `<use href="#cielo-nube">`
+    apuntaba a la nada. Por eso no se veía ni una nube. -#}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="cielo-nube" viewBox="0 0 120 60"><path d="M24 56a20 20 0 0 1-2-40 26 26 0 0 1 50-6 22 22 0 0 1 30 18 19 19 0 0 1-6 28z"/></symbol>
+  </defs>
+</svg>
+<svg class="cielo-fondo" viewBox="0 0 300 220" preserveAspectRatio="xMidYMin slice" aria-hidden="true"></svg>
+
+<script>
+/* La escena del cielo. El estado lo decide el backend en `data-cielo` y
+   `data-noche`; acá sólo se dibuja. Sin JavaScript no hay nubes, pero la
+   condición y la temperatura siguen escritas en el bloque del tiempo. */
+(function () {
+  var destino = document.querySelector('.cielo-fondo');
+  if (!destino) return;
+  var cuerpo = document.body;
+  var estado = cuerpo.dataset.cielo || 'nubes';
+  var noche = cuerpo.dataset.noche === 'si';
+  /* La atmósfera no depende solo del texto del pronóstico: la luz real del
+     momento cambia la temperatura visual sin alterar el dato meteorológico. */
+  var hora = new Date().getHours();
+  var momento = hora < 7 ? 'noche' : hora < 10 ? 'amanecer' : hora < 18 ? 'dia' : hora < 21 ? 'atardecer' : 'noche';
+  cuerpo.dataset.momento = momento;
+
+  function nube(x, y, w, clase) {
+    return '<use href="#cielo-nube" class="' + clase + '" x="' + x + '" y="' + y +
+      '" width="' + w + '" height="' + (w / 2) + '"/>';
+  }
+
+  var piezas = '';
+  if (noche) {
+    piezas += [[40, 30], [90, 18], [150, 40], [260, 24], [200, 80], [30, 90], [120, 70]]
+      .map(function (p) {
+        return '<circle class="cielo-estrella" cx="' + p[0] + '" cy="' + p[1] + '" r="1.5"/>';
+      }).join('');
+    piezas += '<circle class="cielo-luna" cx="225" cy="55" r="20"/>';
+  } else if (estado === 'sol') {
+    piezas += '<circle class="cielo-sol" cx="220" cy="60" r="26"/>';
+    piezas += [0, 45, 90, 135, 180, 225, 270, 315].map(function (a) {
+      var r = a * Math.PI / 180;
+      return '<line class="cielo-rayo" x1="' + (220 + 34 * Math.cos(r)) + '" y1="' +
+        (60 + 34 * Math.sin(r)) + '" x2="' + (220 + 46 * Math.cos(r)) + '" y2="' +
+        (60 + 46 * Math.sin(r)) + '"/>';
+    }).join('');
+  }
+
+  var nubes = estado === 'sol'
+    ? [[40, 100, 90, 'cielo-nb2']]
+    : [[20, 70, 120, 'cielo-nb1'], [150, 40, 110, 'cielo-nb1'],
+       [60, 110, 140, 'cielo-nb2'], [170, 95, 110, 'cielo-nb2']];
+  piezas += '<g class="cielo-deriva">' + nubes.map(function (a) {
+    return nube(a[0], a[1], a[2], a[3]);
+  }).join('') + '</g>';
+
+  if (estado === 'lluvia') {
+    for (var i = 0; i < 12; i++) {
+      var x = 50 + i * 17, y = 165 + (i % 3) * 10;
+      piezas += '<line class="cielo-lluvia" x1="' + x + '" y1="' + y + '" x2="' +
+        (x - 6) + '" y2="' + (y + 18) + '"/>';
+    }
+  }
+  if (estado === 'nieve') {
+    for (var j = 0; j < 14; j++) {
+      piezas += '<circle class="cielo-nieve" cx="' + (45 + j * 15) + '" cy="' +
+        (170 + (j % 4) * 12) + '" r="2.5"/>';
+    }
+  }
+
+  destino.innerHTML = piezas;
+})();
+</script>

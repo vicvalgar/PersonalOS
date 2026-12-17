@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block titulo %}Consumo de API · PersonalOS{% endblock %}
+
+{% block contenido %}
+<h1>Consumo de API</h1>
+<p class="sub">Tokens y llamadas registradas en VictorIA y Hermes Agent (lectura local, sin peticiones externas).</p>
+
+<section class="card panel" aria-labelledby="resumen-consumo">
+  <h2 id="resumen-consumo">Resumen combinado</h2>
+  <div class="consumo-grid">
+    {% for clave, etiqueta in [("hoy", "Hoy"), ("d7", "Últimos 7 días"), ("d30", "Últimos 30 días"), ("total", "Total histórico")] %}
+      {% set p = datos.combinado[clave] %}
+      <div class="card consumo-kpi">
+        <div class="consumo-kpi-etiqueta">{{ etiqueta }}</div>
+        <div class="consumo-kpi-cifra">
+          {{ "{:,}".format(p.tokens).replace(",", ".") }} <span class="consumo-kpi-unidad">tok</span>
+        </div>
+        <div class="consumo-kpi-sub">
+          Hermes: {{ p.sesiones_hermes }} ses. · {{ p.mensajes_hermes }} msg<br>
+          VictorIA: {{ p.llamadas_victoria }} llam.
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
+  {% set tok_vic = datos.victoria.periodos.total.total %}
+  {% set tok_her = datos.hermes.periodos.total.total %}
+  {% set tok_sum = tok_vic + tok_her %}
+  {% if tok_sum > 0 %}
+    {% set pct_vic = (tok_vic * 100.0 / tok_sum)|round(1) %}
+    {% set pct_her = (100.0 - pct_vic)|round(1) %}
+    <div class="consumo-reparto" aria-label="Reparto histórico entre VictorIA y Hermes">
+      <div class="consumo-reparto-barra" aria-hidden="true">
+        <div class="serie-1" style="width: {{ pct_vic }}%"></div>
+        <div class="serie-2" style="width: {{ pct_her }}%"></div>
+      </div>
+      <div class="consumo-reparto-leyenda">
+        <span><span class="consumo-punto serie-1" aria-hidden="true"></span>VictorIA: {{ "{:,}".format(tok_vic).replace(",", ".") }} tok ({{ pct_vic|string|replace('.', ',') }} %)</span>
+        <span><span class="consumo-punto serie-2" aria-hidden="true"></span>Hermes: {{ "{:,}".format(tok_her).replace(",", ".") }} tok ({{ pct_her|string|replace('.', ',') }} %)</span>
+      </div>
+    </div>
+  {% endif %}
+</section>
+
+<section class="card panel" aria-labelledby="por-modelo">
+  <h2 id="por-modelo">Consumo por modelo y origen</h2>
+  {% if datos.modelos %}
+    <div class="consumo-filtros" id="consumo-filtros" hidden>
+      <div class="grp" role="group" aria-label="Filtrar por origen">
+        <button type="button" class="btn" data-origen="todos" aria-pressed="true">Todos</button>
+        <button type="button" class="btn" data-origen="VictorIA" aria-pressed="false">VictorIA</button>
+        <button type="button" class="btn" data-origen="Hermes" aria-pressed="false">Hermes</button>
+      </div>
+      <label class="sr" for="consumo-buscar">Buscar modelo o proveedor</label>
+      <input id="consumo-buscar" type="search" placeholder="Filtrar modelo o proveedor">
+      <span class="consumo-filtros-cuenta" id="consumo-cuenta" aria-live="polite">{{ datos.modelos|length }} filas</span>
+    </div>
+
+    <div class="consumo-tabla-wrap">
+      <table class="consumo-tabla" id="consumo-tabla-modelos">
+        <thead>
+          <tr>
+            <th>Origen</th>
+            <th>Proveedor / Canal</th>
+            <th>Modelo</th>
+            <th class="consumo-num">Ses./Llam.</th>
+            <th class="consumo-num">Entrada</th>
+            <th class="consumo-num">Salida</th>
+            <th class="consumo-num">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in datos.modelos %}
+            <tr data-origen="{{ m.origen }}" data-texto="{{ (m.origen ~ ' ' ~ m.proveedor ~ ' ' ~ m.modelo)|lower }}">
+              <td><strong>{{ m.origen }}</strong></td>
+              <td>{{ m.proveedor }}</td>
+              <td>
+                <div>{{ m.modelo }}</div>
+                <div class="consumo-barra" aria-hidden="true">
+                  <div style="width: {{ m.pct_barra }}%"></div>
+                </div>
+              </td>
+              <td class="consumo-num">{{ m.llamadas }}</td>
+              <td class="consumo-num">{{ "{:,}".format(m.prompt).replace(",", ".") }}</td>
+              <td class="consumo-num">{{ "{:,}".format(m.completion).replace(",", ".") }}</td>
+              <td class="consumo-num"><strong>{{ "{:,}".format(m.total).replace(",", ".") }}</strong></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="ayuda">Todavía no hay registros de consumo en esta máquina.</p>
+  {% endif %}
+</section>
+
+<section class="card panel" aria-labelledby="sesiones-hermes">
+  <h2 id="sesiones-hermes">Sesiones recientes de Hermes</h2>
+  {% if not datos.hermes.disponible %}
+    <p class="ayuda">Hermes no está en este equipo (o <code>HERMES_STATE_DB</code> no apunta a <code>state.db</code>). En el servidor móvil aparece automáticamente.</p>
+  {% elif datos.hermes.recientes %}
+    <div class="consumo-tabla-wrap">
+      <table class="consumo-tabla">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Canal</th>
+            <th>Modelo</th>
+            <th class="consumo-num">Mensajes</th>
+            <th class="consumo-num">Tools</th>
+            <th class="consumo-num">Tokens</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in datos.hermes.recientes %}
+            <tr>
+              <td style="white-space:nowrap;">{{ s.fecha }}</td>
+              <td>{{ s.canal }}</td>
+              <td>{{ s.modelo }}</td>
+              <td class="consumo-num">{{ s.mensajes }}</td>
+              <td class="consumo-num">{{ s.tools }}</td>
+              <td class="consumo-num"><strong>{{ "{:,}".format(s.total).replace(",", ".") }}</strong></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="ayuda">No hay sesiones registradas todavía en Hermes.</p>
+  {% endif %}
+</section>
+
+<section class="card panel" aria-labelledby="llamadas-victoria">
+  <h2 id="llamadas-victoria">Llamadas recientes del router de VictorIA</h2>
+  {% if datos.victoria.recientes %}
+    <div class="consumo-tabla-wrap">
+      <table class="consumo-tabla">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Proveedor</th>
+            <th>Modelo</th>
+            <th>Nivel</th>
+            <th class="consumo-num">Tokens</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in datos.victoria.recientes %}
+            <tr>
+              <td style="white-space:nowrap;">{{ c.fecha }}</td>
+              <td>{{ c.proveedor }}</td>
+              <td>{{ c.modelo }}</td>
+              <td>{{ c.clasificacion }}</td>
+              <td class="consumo-num">{{ "{:,}".format(c.total).replace(",", ".") }}</td>
+              <td>{{ c.resultado }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="ayuda">Sin llamadas registradas en <code>router_tool_call_log</code>.</p>
+  {% endif %}
+</section>
+
+{% if datos.modelos %}
+<script>
+(() => {
+  const barra = document.getElementById("consumo-filtros");
+  const tabla = document.getElementById("consumo-tabla-modelos");
+  if (!barra || !tabla) return;
+  barra.hidden = false;
+  const botones = barra.querySelectorAll("button[data-origen]");
+  const buscar = document.getElementById("consumo-buscar");
+  const cuenta = document.getElementById("consumo-cuenta");
+  const filas = Array.from(tabla.querySelectorAll("tbody tr"));
+  let origen = "todos";
+
+  const aplicar = () => {
+    const q = (buscar.value || "").trim().toLowerCase();
+    let visibles = 0;
+    for (const tr of filas) {
+      const okOrigen = origen === "todos" || tr.dataset.origen === origen;
+      const okTexto = !q || (tr.dataset.texto || "").includes(q);
+      const ver = okOrigen && okTexto;
+      tr.hidden = !ver;
+      if (ver) visibles += 1;
+    }
+    cuenta.textContent = visibles === 1 ? "1 fila" : `${visibles} filas`;
+  };
+
+  botones.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      origen = btn.dataset.origen || "todos";
+      botones.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      aplicar();
+    });
+  });
+  buscar.addEventListener("input", aplicar);
+})();
+</script>
+{% endif %}
+{% endblock %}

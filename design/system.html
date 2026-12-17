@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>VictorIA · sistema de diseño</title>
+<style>
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    --text-xs: 12px;  --text-sm: 13px;  --text-base: 15px; --text-md: 17px;
+    --text-lg: 22px;  --text-xl: 28px;  --text-2xl: 34px;  --text-display: 76px;
+    --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+    --space-6: 24px; --space-8: 32px; --space-12: 48px;
+    --radius-control: 8px; --radius-card: 12px; --radius-sheet: 20px;
+    --accent: #007AFF; --color-danger: #FF3B30; --color-warning: #FF9500;
+    --color-success: #34C759; --borde-aviso: #B45309;
+    --bg-base: #FFFFFF; --bg-raised: #F2F2F7;
+    --text-primary: rgba(0,0,0,0.88); --text-secondary: rgba(0,0,0,0.66);
+    --text-tertiary: rgba(0,0,0,0.55); --separator: rgba(0,0,0,0.10);
+    --tinte-acento: color-mix(in srgb, var(--accent) 10%, var(--bg-base));
+    --tinte-aviso: color-mix(in srgb, var(--color-warning) 10%, var(--bg-base));
+    --persona-1: #B4432A; --persona-2: #8A6300; --persona-3: #8E3B6B; --persona-4: #2F6B4F;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.08);
+    --dur-fast: 200ms; --dur-base: 300ms;
+    --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: var(--space-8);
+    background: var(--bg-raised); color: var(--text-primary);
+    font-family: var(--font-sans); font-size: var(--text-base);
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 1376px; margin: 0 auto; display: grid; gap: var(--space-6); }
+  h1 { margin: 0; font-size: var(--text-2xl); letter-spacing: -0.02em; }
+  h2 { margin: 0 0 var(--space-4); font-size: var(--text-lg); letter-spacing: -0.01em; }
+  .sub { margin: var(--space-2) 0 0; color: var(--text-secondary); font-size: var(--text-sm); }
+  .card {
+    background: var(--bg-base); border-radius: var(--radius-card);
+    box-shadow: var(--shadow-sm); padding: var(--space-6);
+  }
+  .etiqueta {
+    font-size: var(--text-xs); color: var(--text-tertiary);
+    text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 var(--space-3);
+  }
+  .mono { font-family: var(--font-mono); }
+
+  /* --- swatches --- */
+  .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-4); }
+  .sw { display: grid; gap: var(--space-2); }
+  .sw-muestra { height: 56px; border-radius: var(--radius-control); border: 1px solid var(--separator); }
+  .sw-nombre { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-primary); }
+  .sw-valor { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-tertiary); }
+
+  /* --- escala de texto --- */
+  .escala { display: grid; gap: var(--space-3); }
+  .escala-fila { display: grid; grid-template-columns: 130px 1fr; align-items: baseline; gap: var(--space-4); }
+  .escala-token { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-tertiary); }
+
+  /* --- espaciado y radios --- */
+  .barras { display: grid; gap: var(--space-2); }
+  .barra-fila { display: grid; grid-template-columns: 90px 1fr 60px; align-items: center; gap: var(--space-3); }
+  .barra { height: 12px; background: var(--tinte-acento); border-left: 2px solid var(--accent); border-radius: 2px; }
+  .radios { display: flex; gap: var(--space-4); flex-wrap: wrap; }
+  .radio-caja {
+    width: 120px; height: 72px; background: var(--bg-raised);
+    border: 1px solid var(--separator); display: grid; place-items: center;
+    font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary);
+  }
+
+  /* --- componentes --- */
+  .btn {
+    height: 44px; padding: 0 var(--space-4); border-radius: var(--radius-control);
+    border: 1px solid var(--separator); background: var(--bg-base);
+    color: var(--text-primary); font-family: inherit; font-size: var(--text-base);
+    cursor: pointer; transition: opacity var(--dur-fast) var(--ease-spring);
+  }
+  .btn:hover { opacity: 0.7; }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn.primary { background: var(--text-primary); color: var(--bg-base); border-color: transparent; }
+
+  .fila {
+    display: grid; grid-template-columns: 110px 1fr auto;
+    gap: var(--space-3); align-items: baseline;
+    min-height: 44px; padding: var(--space-3) 0;
+    border-top: 1px solid var(--separator);
+  }
+  .fila:first-of-type { border-top: 0; }
+
+  .trading-fila {
+    display: grid; grid-template-columns: minmax(0,1fr) auto auto minmax(0,1.4fr);
+    gap: var(--space-3); align-items: baseline;
+    padding: var(--space-3) var(--space-4);
+    border-left: 3px solid var(--separator);
+  }
+  .trading-fila + .trading-fila { border-top: 1px solid var(--separator); }
+  .trading-fila-sin-respaldo { border-left-color: var(--borde-aviso); background: var(--tinte-aviso); }
+  .trading-fila-nombre { font-weight: 600; }
+  .trading-ticker { display: block; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-tertiary); }
+  .trading-insignia {
+    padding: 0 var(--space-2); border: 1px solid var(--separator);
+    border-radius: var(--radius-control); background: var(--bg-base);
+    font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .trading-veredicto-palabra {
+    padding: 0 var(--space-2); border: 1px solid var(--separator);
+    border-radius: var(--radius-control); background: var(--bg-base);
+    font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 600;
+    color: var(--text-primary);
+  }
+  .trading-sin-veredicto { font-size: var(--text-xs); font-style: italic; color: var(--text-tertiary); }
+  .trading-motivo { font-size: var(--text-sm); color: var(--text-secondary); }
+
+  .aviso {
+    border-left: 3px solid var(--borde-aviso); background: var(--tinte-aviso);
+    padding: var(--space-3) var(--space-4); border-radius: 0 var(--radius-control) var(--radius-control) 0;
+    font-size: var(--text-sm);
+  }
+
+  .vacio {
+    display: grid; place-items: center; gap: var(--space-2);
+    padding: var(--space-12) var(--space-6); text-align: center;
+    color: var(--text-tertiary); font-size: var(--text-sm);
+  }
+
+  .nota { font-size: var(--text-xs); color: var(--text-tertiary); margin: var(--space-3) 0 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>VictorIA · sistema de diseño</h1>
+    <p class="sub">Los valores salen de <span class="mono">ui/static/tokens.css</span>. Si algo discrepa, manda el CSS. Tema claro.</p>
+  </header>
+
+  <section class="card">
+    <p class="etiqueta">Color · fondos y texto</p>
+    <div class="swatches">
+      <div class="sw"><div class="sw-muestra" style="background:var(--bg-base)"></div><span class="sw-nombre">--bg-base</span><span class="sw-valor">#FFFFFF</span></div>
+      <div class="sw"><div class="sw-muestra" style="background:var(--bg-raised)"></div><span class="sw-nombre">--bg-raised</span><span class="sw-valor">#F2F2F7</span></div>
+      <div class="sw"><div class="sw-muestra" style="background:var(--separator)"></div><span class="sw-nombre">--separator</span><span class="sw-valor">rgba(0,0,0,.10)</span></div>
+      <div class="sw"><div class="sw-muestra" style="background:var(--text-primary)"></div><span class="sw-nombre">--text-primary</span><span class="sw-valor">rgba(0,0,0,.88)</span></div>
+      <div class="sw"><div class="sw-muestra" style="background:var(--text-secondary)"></div><span class="sw-nombre">--text-secondary</span><span class="sw-valor">rgba(0,0,0,.66)</span></div>
+      <div class="sw"><div class="sw-muestra" style="background:var(--text-tertiary)"></div><span class="sw-nombre">--text-tertiary</span><span class="sw-valor">rgba(0,0,0,.55)</span></div>
+      <div class="sw"><div class="sw-muestra" style="background:var(--accent)"></div><span class="sw-nombre">--accent</span><span class="sw-valor">#007AFF</span></div>
+      <div class="sw"><div class="sw-muestra" style="background:var(--borde-aviso)"></div><span class="sw-nombre">--borde-aviso</span><span class="sw-valor">#B45309</span></div>
+      <div class="sw"><div class="sw-muestra" style="background:var(--tinte-acento)"></div><span class="sw-nombre">--tinte-acento</span><span class="sw-valor">mezcla 10 %</span></div>
+      <div class="sw"><div class="sw-muestra" style="background:var(--tinte-aviso)"></div><span class="sw-nombre">--tinte-aviso</span><span class="sw-valor">mezcla 10 %</span></div>
+      <div class="sw"><div class="sw-muestra" style="background:var(--color-warning)"></div><span class="sw-nombre">--color-warning</span><span class="sw-valor">#FF9500</span></div>
+      <div class="sw"><div class="sw-muestra" style="background:var(--color-danger)"></div><span class="sw-nombre">--color-danger</span><span class="sw-valor">#FF3B30</span></div>
+    </div>
+    <p class="nota">Los semánticos no pasan AA como letra en tema claro: el estado va en el borde, el punto o la marca, nunca en el texto.</p>
+  </section>
+
+  <section class="card">
+    <p class="etiqueta">Tipografía</p>
+    <div class="escala">
+      <div class="escala-fila"><span class="escala-token">--text-2xl · 34</span><span style="font-size:var(--text-2xl);letter-spacing:-0.02em">Título grande</span></div>
+      <div class="escala-fila"><span class="escala-token">--text-xl · 28</span><span style="font-size:var(--text-xl)">Título de página</span></div>
+      <div class="escala-fila"><span class="escala-token">--text-lg · 22</span><span style="font-size:var(--text-lg)">Título de sección</span></div>
+      <div class="escala-fila"><span class="escala-token">--text-md · 17</span><span style="font-size:var(--text-md)">Subtítulo y énfasis</span></div>
+      <div class="escala-fila"><span class="escala-token">--text-base · 15</span><span style="font-size:var(--text-base)">Cuerpo. El tamaño por defecto de todo.</span></div>
+      <div class="escala-fila"><span class="escala-token">--text-sm · 13</span><span style="font-size:var(--text-sm);color:var(--text-secondary)">Texto secundario</span></div>
+      <div class="escala-fila"><span class="escala-token">--text-xs · 12</span><span style="font-size:var(--text-xs);color:var(--text-tertiary)">METADATOS Y ETIQUETAS</span></div>
+      <div class="escala-fila"><span class="escala-token">--text-display · 76</span><span style="font-size:var(--text-display);font-family:var(--font-mono);letter-spacing:-0.03em">18°</span></div>
+    </div>
+    <p class="nota">El 76 no es texto: es la cifra protagonista de una pantalla, una sola por pantalla.</p>
+  </section>
+
+  <section class="card">
+    <p class="etiqueta">Espaciado · rejilla de 4 px</p>
+    <div class="barras">
+      <div class="barra-fila"><span class="escala-token">--space-1</span><div class="barra" style="width:4px"></div><span class="escala-token">4</span></div>
+      <div class="barra-fila"><span class="escala-token">--space-2</span><div class="barra" style="width:8px"></div><span class="escala-token">8</span></div>
+      <div class="barra-fila"><span class="escala-token">--space-3</span><div class="barra" style="width:12px"></div><span class="escala-token">12</span></div>
+      <div class="barra-fila"><span class="escala-token">--space-4</span><div class="barra" style="width:16px"></div><span class="escala-token">16</span></div>
+      <div class="barra-fila"><span class="escala-token">--space-6</span><div class="barra" style="width:24px"></div><span class="escala-token">24</span></div>
+      <div class="barra-fila"><span class="escala-token">--space-8</span><div class="barra" style="width:32px"></div><span class="escala-token">32</span></div>
+      <div class="barra-fila"><span class="escala-token">--space-12</span><div class="barra" style="width:48px"></div><span class="escala-token">48</span></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <p class="etiqueta">Radios</p>
+    <div class="radios">
+      <div class="radio-caja" style="border-radius:var(--radius-control)">control · 8</div>
+      <div class="radio-caja" style="border-radius:var(--radius-card)">card · 12</div>
+      <div class="radio-caja" style="border-radius:var(--radius-sheet)">sheet · 20</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <p class="etiqueta">Botones</p>
+    <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
+      <button class="btn primary">Correr el consejo</button>
+      <button class="btn">Volver</button>
+    </div>
+    <p class="nota">El primario es casi negro, no el acento: el acento no da AA con texto blanco.</p>
+  </section>
+
+  <section class="card">
+    <p class="etiqueta">Fila de lista agrupada</p>
+    <div class="fila"><span class="mono" style="font-size:var(--text-xs);color:var(--text-tertiary)">09:00</span><span>Reunión de equipo</span><span class="mono" style="font-size:var(--text-sm);color:var(--text-secondary)">30 min</span></div>
+    <div class="fila"><span class="mono" style="font-size:var(--text-xs);color:var(--text-tertiary)">11:30</span><span>Revisar la cartera</span><span class="mono" style="font-size:var(--text-sm);color:var(--text-secondary)">10 min</span></div>
+  </section>
+
+  <section class="card" style="padding:0">
+    <div style="padding:var(--space-6) var(--space-6) var(--space-3)">
+      <p class="etiqueta" style="margin:0">Fila de posición · el componente que la revisión de UI tiene que resolver</p>
+    </div>
+    <div class="trading-fila">
+      <span class="trading-fila-nombre">NVIDIA<span class="trading-ticker">NVDA</span></span>
+      <span class="trading-insignia">accion</span>
+      <span class="trading-veredicto-palabra">comprar</span>
+      <span class="trading-motivo">descuento del 40 % respecto a máximos y liderazgo en AI</span>
+    </div>
+    <div class="trading-fila">
+      <span class="trading-fila-nombre">ServiceNow<span class="trading-ticker">NOW</span></span>
+      <span class="trading-insignia">accion</span>
+      <span class="trading-veredicto-palabra">vender</span>
+      <span class="trading-motivo">caída técnica y operativa sin señales de recuperación</span>
+    </div>
+    <div class="trading-fila trading-fila-sin-respaldo">
+      <span class="trading-fila-nombre">Palantir<span class="trading-ticker">PLTR</span></span>
+      <span class="trading-insignia">accion</span>
+      <span class="trading-veredicto-palabra">mantener</span>
+      <span class="trading-motivo">crecimiento en AI empresarial, pero alta volatilidad</span>
+    </div>
+    <div class="trading-fila">
+      <span class="trading-fila-nombre">IE00BYX5MX67</span>
+      <span class="trading-insignia">fondo</span>
+      <span class="trading-sin-veredicto">sin veredicto</span>
+      <span class="trading-motivo">serie insuficiente: 0 de 20 cierres</span>
+    </div>
+    <p class="nota" style="padding:0 var(--space-6) var(--space-6)">
+      Hoy <span class="mono">comprar</span>, <span class="mono">mantener</span> y <span class="mono">vender</span> se leen igual: mismo chip, mismo borde, mismo color. Sólo el borde izquierdo distingue el veredicto no respaldado.
+    </p>
+  </section>
+
+  <section class="card">
+    <p class="etiqueta">Aviso y estado vacío</p>
+    <div class="aviso">El tipo de cambio de USD no está guardado, así que el peso de esas posiciones no se puede calcular.</div>
+    <div class="vacio">
+      <span style="font-size:var(--text-md);color:var(--text-secondary)">Todavía no hay ninguna corrida</span>
+      <span>Corré el consejo para ver el veredicto de cada posición.</span>
+    </div>
+  </section>
+</main>
+</body>
+</html>

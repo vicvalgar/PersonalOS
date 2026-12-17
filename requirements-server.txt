@@ -1,0 +1,13 @@
+# VictorIA · dependencias ligeras para servidor (móvil / Termux / Linux)
+# Omite kokoro-onnx, onnxruntime y numpy (TTS local no aplica en el móvil).
+# Instalar con: python -m pip install -r requirements-server.txt
+
+fastapi>=0.110
+uvicorn>=0.27
+jinja2>=3.1
+pyyaml>=6.0
+pypdf>=5.0
+trafilatura>=2.0
+pillow>=10.0
+tzdata>=2024.1
+edge-tts>=6.1

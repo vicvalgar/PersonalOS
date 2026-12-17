@@ -1,0 +1,240 @@
+# VictorIA · Router de IA
+# Ver docs/adr/002-router-de-ia-fallo-cerrado.md y docs/adr/006-contexto-por-tarea-y-escalado.md
+#
+# REGLA CENTRAL: la clasificación se decide por QUIÉN PROCESA el dato,
+# no por quién entrenó el modelo. Un modelo de origen chino servido por un
+# procesador europeo, en infraestructura europea y bajo un DPA europeo,
+# no envía datos a China.
+#
+# Este archivo dice QUÉ ESTÁ PERMITIDO. La clasificación de los datos se
+# declara en el punto de origen; no se infiere aquí.
+#
+# Si un proveedor no admite el nivel del dato, la llamada no se hace.
+# Nunca se degrada a "envío igual".
+
+# Niveles: private | internal | public
+#   private  -> nunca sale del PC
+#   internal -> sólo procesadores con inferencia en la UE
+#   public   -> cualquiera
+
+clasificacion_por_defecto: private
+
+# Cadena de preferencia para inferencia local (ADR 007 §3).
+# Cada paso es un fallback real; el último es fallo cerrado, nunca degradación
+# silenciosa a un proveedor externo.
+preferencia_local:
+  - local-pc
+  - local-laptop
+
+proveedores:
+
+  # --- Locales: los únicos que pueden recibir datos private -----------------
+  # Cadena de preferencia (ADR 007): local-pc -> local-laptop -> escalado -> fallo cerrado.
+
+  # PC: la 5060 Ti. Se usa cuando el portátil está en la red de casa.
+  - nombre: local-pc
+    tipo: llama_server
+    procesador: local_pc
+    endpoint: "http://victoria-pc.local:8080"
+    clave_env: VICTORIA_PC_API_KEY
+    admite: [private, internal, public]
+    redes_de_confianza: [casa]        # Nunca en redes compartidas (ADR 007 §4)
+    timeout_salud_ms: 500
+    modelos:
+      # Medido en M1: docs/experimentos/M1-modelo-local.md
+      # 38-43 tok/s de generación hasta 32k de profundidad, ~465 tok/s de prefill.
+      grande: "${VICTORIA_MODELS_DIR}/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"
+      # Pendiente: medir un denso <=8B que quepa entero en VRAM y libere RAM.
+      chico: "${VICTORIA_MODELS_DIR}/<pendiente-M1b>.gguf"
+    coste: 0
+    nota: "llama-server en la LAN, con --api-key. Nunca expuesto fuera de la red local."
+    limites_medidos:
+      # M1: la RAM es el recurso escaso, no la VRAM (12,6 GiB de pico, 3,7 libres).
+      contexto_interactivo_max: 4096    # TTFT < 10 s
+      contexto_lote_max: 32768          # TTFT ~70 s, sólo por lotes
+      ttft_regla: "tokens_de_prompt / 450 segundos"
+
+  # Portátil: modelo chico. Se usa fuera de casa o si el PC no responde.
+  - nombre: local-laptop
+    tipo: llama_server
+    procesador: local_laptop
+    endpoint: local
+    admite: [private, internal, public]
+    modelos:
+      # Pendiente del experimento L1. Criterio: 1,5-4 B en Q4_K_M (1-2,5 GiB).
+      # El 35B-A3B NO es opción para el T490 (M1 §6).
+      chico: "${VICTORIA_MODELS_DIR}/<pendiente-L1>.gguf"
+    coste: 0
+    nota: "Modelo fuera del repositorio. Artefacto descargable, no código."
+
+  # El MoE del tutor (TutorIA, S4 de `odd/tasks/tutor-lector.md`). La dirección
+  # va completa porque el MoE escucha en esta máquina y no en la LAN.
+  - nombre: local-moe
+    tipo: llama_server
+    procesador: local_pc
+    endpoint: "http://127.0.0.1:8080"
+    admite: [private, internal, public]
+    modelos:
+      grande: "${VICTORIA_MODELS_DIR}/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"
+    coste: 0
+    timeout_salud_ms: 500
+    nota: "llama-server en esta máquina (C:\\models). El tutor lo nombra a propósito: S4 dice el MoE local y no la API."
+
+  # --- Gemini pago: primario externo y vía para datos internal ----------------
+  - nombre: gemini-paid
+    tipo: api_externa
+    procesador: google
+    region_procesador: us
+    tier: pago
+    endpoint: "https://generativelanguage.googleapis.com/v1beta/openai"
+    clave_env: GEMINI_API_KEY_PAID
+    admite: [internal, public]
+    terminos_verificados: true
+    modelos:
+      grande: gemini-3-flash-preview
+      chico: gemini-3-flash-preview
+    nota: "Tier de pago de Gemini (5 EUR). Autorizado para internal y relevo directo tras Mistral; excluido del Asesor Financiero."
+
+  # --- Respaldos y proveedores fuera de la UE: sólo public -------------------
+  # Ordenados por velocidad y disponibilidad gratuita verificada (S8).
+  - nombre: groq
+    tipo: api_externa
+    procesador: groq
+    region_procesador: us
+    endpoint: us
+    clave_env: GROQ_API_KEY
+    admite: [public]
+    terminos_verificados: false
+    modelos:
+      # Verificados contra GET /openai/v1/models el 2026-11-22. `whisper-*`
+      # queda fuera: es audio, no chat. `gpt-oss-120b` es el que razona; el 20b
+      # es el chico para tareas de una línea.
+      grande: openai/gpt-oss-120b
+      chico: openai/gpt-oss-20b
+    nota: "Primero de la cadena gratuita de respaldo (S8)."
+
+  - nombre: cloudflare
+    tipo: api_externa
+    procesador: cloudflare
+    region_procesador: us
+    endpoint: "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1"
+    clave_env: CLOUDFLARE_API_TOKEN
+    admite: [public]
+    terminos_verificados: false
+    modelos:
+      grande: "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+      chico: "@cf/meta/llama-3.1-8b-instruct-fast"
+    nota: "Workers AI (10.000 Neurons/día, reset diario UTC). Requiere CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_API_TOKEN."
+
+  # OpenRouter es un agregador: la ruta decide quién procesa, y puede enrutar
+  # a la API de primera parte del dueño del modelo. Sin fijar la ruta no hay
+  # garantía del procesador, así que queda en public.
+  - nombre: openrouter
+    tipo: api_externa
+    procesador: variable
+    region_procesador: variable
+    endpoint: variable
+    clave_env: OPENROUTER_API_KEY
+    admite: [public]
+    terminos_verificados: false
+    modelos:
+      # Verificado el 2026-11-26: evita bucles largos de 4096 tok de razonamiento.
+      grande: baidu/ernie-5.5-flash-preview:free
+      chico: openrouter/free
+    nota: "Segundo de la cadena gratuita de respaldo (S8). El procesador depende de la ruta elegida. No usar para internal."
+
+  # --- Opcionales para rotación multi-cuenta / multi-API gratuita (public) ---
+  # Sólo entran en rotación si su variable de entorno existe en `.env`.
+  - nombre: groq-2
+    tipo: api_externa
+    procesador: groq
+    region_procesador: us
+    endpoint: "https://api.groq.com/openai/v1"
+    clave_env: GROQ_API_KEY_2
+    admite: [public]
+    terminos_verificados: false
+    modelos:
+      grande: openai/gpt-oss-120b
+      chico: openai/gpt-oss-20b
+    nota: "Segunda cuenta opcional de Groq para rotar tandas del Asesor."
+
+  - nombre: openrouter-2
+    tipo: api_externa
+    procesador: variable
+    region_procesador: variable
+    endpoint: "https://openrouter.ai/api/v1"
+    clave_env: OPENROUTER_API_KEY_2
+    admite: [public]
+    terminos_verificados: false
+    modelos:
+      grande: baidu/ernie-5.5-flash-preview:free
+      chico: openrouter/free
+    nota: "Segunda cuenta opcional de OpenRouter para rotar tandas del Asesor."
+
+  - nombre: sambanova
+    tipo: api_externa
+    procesador: sambanova
+    region_procesador: us
+    endpoint: "https://api.sambanova.ai/v1"
+    clave_env: SAMBANOVA_API_KEY
+    admite: [public]
+    terminos_verificados: false
+    modelos:
+      # Verificado contra /v1/models el 2026-11-26: único modelo sin 402 en tier gratis.
+      grande: GLM-5.3
+      chico: GLM-5.3
+    nota: "Tier gratuito con reseteo diario (200k TPD/modelo) para rotar tandas del Asesor."
+
+  - nombre: gemini
+    tipo: api_externa
+    procesador: google
+    region_procesador: us
+    endpoint: us
+    clave_env: GEMINI_API_KEY
+    admite: [public]
+    terminos_verificados: false
+    modelos:
+      # Verificado contra POST /v1beta/openai/chat/completions el 2026-11-22:
+      # contesta con `content` no vacío a 4096 tokens. Ojo: los ids del listado
+      # de `/v1beta/models` NO son los que acepta el endpoint compatible con
+      # OpenAI — `gemini-2.5-flash` figura en el listado y contesta 404 «no
+      # longer available to new users». Google recomienda `gemini-3.8-flash`,
+      # que hoy devuelve 503 por demanda; cuando se estabilice, ese es el id.
+      grande: gemini-3-flash-preview
+    nota: "Tercero de la cadena gratuita de respaldo (S8), y el que menos conviene: el tier gratuito puede usar los datos para mejorar sus productos."
+
+  - nombre: gemini-free
+    tipo: api_externa
+    procesador: google
+    region_procesador: us
+    endpoint: "https://generativelanguage.googleapis.com/v1beta/openai"
+    clave_env: GEMINI_API_KEY_V1_FREE
+    admite: [public]
+    terminos_verificados: false
+    modelos:
+      grande: gemini-3-flash-preview
+      chico: gemini-3-flash-preview
+    nota: "Clave gratuita de Gemini #1 para tareas públicas fuera del Asesor Financiero (p. ej. Lector)."
+
+  - nombre: gemini-free-2
+    tipo: api_externa
+    procesador: google
+    region_procesador: us
+    endpoint: "https://generativelanguage.googleapis.com/v1beta/openai"
+    clave_env: GEMINI_API_KEY_V1_FREE1
+    admite: [public]
+    terminos_verificados: false
+    modelos:
+      grande: gemini-3-flash-preview
+      chico: gemini-3-flash-preview
+    nota: "Clave gratuita de Gemini #2 para tareas públicas fuera del Asesor Financiero."
+
+# --- Escalado explícito (ADR 006 §1) ----------------------------------------
+# Cuando el modelo local no alcanza, el usuario puede redirigir UN pedido.
+# Se aprueba el payload, no la intención.
+escalado:
+  habilitado: true
+  modo_por_defecto: solo_pregunta   # solo_pregunta | fragmentos_marcados | payload_completo
+  persistente: false                # nunca: el escalado es por pedido
+  registrar_en: tool_call_log
+  contar_en_dashboard: true

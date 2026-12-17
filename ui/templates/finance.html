@@ -1,0 +1,372 @@
+{% extends "base.html" %}
+{% block titulo %}Gastos compartidos · PersonalOS{% endblock %}
+
+{% block contenido %}
+<p class="volver"><a href="/modulo/finance/personal">Cuentas, presupuesto y deudas →</a></p>
+
+{% if not datos.grupo %}
+  <h1>Gastos compartidos</h1>
+  <p class="sub">
+    Un grupo, la gente que lo forma y quién debe a quién. Empezá por el grupo: el
+    resto de la página aparece solo. Todo esto es <code>private</code> y no sale
+    del equipo.
+  </p>
+
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay ningún grupo</strong>
+      Un gasto compartido necesita un grupo y al menos dos personas. Creá el
+      primero aquí abajo.
+    </div>
+  </div>
+
+  <h2>Nuevo grupo</h2>
+  <form class="card formulario" data-api="/api/finance/grupos">
+    <div class="dos">
+      <label>Nombre
+        <input name="nombre" required placeholder="Piso">
+      </label>
+      <label>Moneda
+        <input name="moneda" value="EUR" maxlength="3">
+      </label>
+    </div>
+    <div class="acciones">
+      <button type="submit" class="btn primary">Crear grupo</button>
+      <span class="meta" role="status"></span>
+    </div>
+  </form>
+{% else %}
+  {% set g = datos.grupo %}
+  <header class="cabecera-grupo">
+    <div>
+      <p class="grupo-etiqueta">Grupo compartido</p>
+      <h1>{{ g.nombre }}</h1>
+      <p class="grupo-personas">{{ g.miembros|map(attribute='nombre')|join(' · ') }}{% if g.miembros %} · {% endif %}{{ g.miembros|length }} persona{{ 's' if g.miembros|length != 1 }}</p>
+    </div>
+    <div class="grupo-total">
+      <p class="grupo-etiqueta">Total del grupo</p>
+      <p class="cifra">{{ g.total|dinero(g.moneda) }}</p>
+      <p class="detalle">{{ g.gastos|length }} gasto{{ 's' if g.gastos|length != 1 }} · {{ g.miembros|length }} persona{{ 's' if g.miembros|length != 1 }}</p>
+    </div>
+  </header>
+
+  {% if datos.grupos|length > 1 %}
+    {# El grupo elegido viaja en la URL y no se guarda: no hay nada que recordar
+       entre visitas. El botón funciona sin JavaScript. #}
+    <form class="selector-grupo" method="get" action="/modulo/finance">
+      <label for="selector-grupo">Grupo</label>
+      <select id="selector-grupo" name="grupo">
+        {% for otro in datos.grupos %}
+          <option value="{{ otro.id }}"{% if otro.id == g.id %} selected{% endif %}>{{ otro.nombre }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn">Ver</button>
+    </form>
+  {% endif %}
+
+  <div class="rejilla-compartido">
+    <div class="columna-compartido">
+
+      <section class="card panel" aria-labelledby="t-nuevo">
+        <h2 id="t-nuevo">Añadir un gasto</h2>
+        {% if g.miembros|length < 2 %}
+          <div class="vacio">
+            <strong>Con una sola persona no hay nada que repartir</strong>
+            Un gasto compartido necesita al menos dos personas. Añadí la siguiente
+            en «Personas» y volvé a este formulario.
+          </div>
+        {% else %}
+          <p class="ayuda">Se reparte solo entre quienes elijas. Nada de cuentas a mano.</p>
+
+          <form class="formulario" data-api="/api/finance/gastos/participantes">
+            <input type="hidden" name="grupo_id" value="{{ g.id }}">
+
+            <div class="campos-gasto">
+              <label>Concepto
+                <input name="concepto" required placeholder="Compra del súper">
+              </label>
+              <label>Importe (€)
+                <input name="importe" required placeholder="47,20" inputmode="decimal">
+              </label>
+            </div>
+
+            <label>Fecha
+              <input name="fecha" type="date" value="{{ datos.hoy }}" required>
+            </label>
+
+            <fieldset class="bloque">
+              <legend class="grupo-etiqueta">¿Quién pagó?</legend>
+              <div class="opciones">
+                {% for m in g.miembros %}
+                  <label class="persona">
+                    <input type="radio" name="pagador_id" value="{{ m.id }}"{% if loop.first %} checked{% endif %} required>
+                    <span class="cuerpo"><span class="punto p{{ m.persona }}" aria-hidden="true"></span>{{ m.nombre }}</span>
+                  </label>
+                {% endfor %}
+              </div>
+            </fieldset>
+
+            <fieldset class="bloque">
+              <legend class="grupo-etiqueta">¿Quiénes participan?</legend>
+              <div class="opciones">
+                {% for m in g.miembros %}
+                  <label class="persona">
+                    <input type="checkbox" name="participantes" value="{{ m.id }}" checked>
+                    <span class="cuerpo"><span class="punto p{{ m.persona }}" aria-hidden="true"></span>{{ m.nombre }}</span>
+                  </label>
+                {% endfor %}
+              </div>
+              <button type="button" class="btn" data-todos>Todos</button>
+            </fieldset>
+
+            <div class="acciones">
+              <button type="submit" class="btn primary">Añadir gasto</button>
+              <span class="meta" role="status"></span>
+            </div>
+          </form>
+
+          <details class="bloque">
+            <summary class="btn">Reparto desigual / por ticket</summary>
+            <p class="ayuda">Indica cuánto corresponde a cada persona (p. ej. tras dividir un ticket). Si dejas el total vacío, se calcula sumando las partes.</p>
+            <form class="formulario" data-api="/api/finance/gastos/reparto">
+              <input type="hidden" name="grupo_id" value="{{ g.id }}">
+              <div class="campos-gasto">
+                <label>Concepto
+                  <input name="concepto" required placeholder="Ticket bar">
+                </label>
+                <label>Total (€, opcional)
+                  <input name="importe" placeholder="Se suma solo" inputmode="decimal">
+                </label>
+              </div>
+              <label>Fecha
+                <input name="fecha" type="date" value="{{ datos.hoy }}" required>
+              </label>
+              <fieldset class="bloque">
+                <legend class="grupo-etiqueta">¿Quién pagó?</legend>
+                <div class="opciones">
+                  {% for m in g.miembros %}
+                    <label class="persona">
+                      <input type="radio" name="pagador_id" value="{{ m.id }}"{% if loop.first %} checked{% endif %} required>
+                      <span class="cuerpo"><span class="punto p{{ m.persona }}" aria-hidden="true"></span>{{ m.nombre }}</span>
+                    </label>
+                  {% endfor %}
+                </div>
+              </fieldset>
+              <div class="dos">
+                {% for m in g.miembros %}
+                  <label>{{ m.nombre }} (€)
+                    <input name="partes.{{ m.id }}" placeholder="0,00" inputmode="decimal">
+                  </label>
+                {% endfor %}
+              </div>
+              <div class="acciones">
+                <button type="submit" class="btn primary">Añadir reparto desigual</button>
+                <span class="meta" role="status"></span>
+              </div>
+            </form>
+          </details>
+        {% endif %}
+      </section>
+
+      <section aria-labelledby="t-gastos">
+        <div class="titulo-lista">
+          <h2 id="t-gastos">Gastos del grupo</h2>
+          <span class="cuenta">{{ g.gastos|length }} movimiento{{ 's' if g.gastos|length != 1 }} · {{ g.total|dinero(g.moneda) }}</span>
+        </div>
+
+        {% if g.gastos %}
+          <ul class="lista-gastos">
+            {% for gasto in g.gastos %}
+              <li class="gasto p{{ gasto.persona }}" data-gasto="{{ gasto.id }}">
+                <span class="punto p{{ gasto.persona }}" aria-hidden="true"></span>
+                <div>
+                  <h3 class="concepto">{{ gasto.concepto }}</h3>
+                  <p class="partes">Pagó {{ gasto.pagador }} · {% if gasto.participantes|length == 1 %}participa{% else %}participan{% endif %} {{ gasto.participantes|join(', ') }} · <span class="cada-uno">{% if gasto.desigual %}≈ {% endif %}{{ gasto.cada_uno|dinero(gasto.moneda) }} cada uno</span>{% if gasto.estado != 'cerrado' %} · borrador, sin cerrar{% endif %}</p>
+                </div>
+                <p class="importe">{{ gasto.importe|dinero(gasto.moneda) }}</p>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div class="card">
+            <div class="vacio">
+              <strong>Todavía no hay gastos en «{{ g.nombre }}»</strong>
+              Añadí el primero arriba: se reparte solo entre quienes elijas.
+            </div>
+          </div>
+        {% endif %}
+      </section>
+
+      {#- A14: quién puso el dinero. Reutiliza la tabla de barras de la cartera
+          (`.composicion-*`): una fila por persona, el importe y el porcentaje
+          escritos al lado. Cuenta sólo los gastos cerrados, que son los que
+          suman en el total de la cabecera: el gráfico y el total dicen lo
+          mismo. Entra todo el mundo, aunque haya puesto cero. -#}
+      <section aria-labelledby="t-pagado">
+        <div class="titulo-lista">
+          <h2 id="t-pagado">Quién puso el dinero</h2>
+          <span class="cuenta">gastos cerrados · {{ g.total|dinero(g.moneda) }}</span>
+        </div>
+
+        {% if g.total %}
+          <div class="card composicion">
+            <div class="composicion-fila composicion-encabezado">
+              <span>Persona</span>
+              <span>Puso</span>
+              <span class="composicion-pct">% del grupo</span>
+              <span class="composicion-valor">Importe</span>
+            </div>
+            {% for f in g.pagado %}
+              <div class="composicion-fila" data-pagado="{{ f.miembro_id }}">
+                <span class="composicion-nombre"><span class="punto p{{ f.persona }}" aria-hidden="true"></span> {{ f.nombre }}</span>
+                {#- La barra es decorativa: el importe va en texto a la derecha. -#}
+                <span class="composicion-carril" aria-hidden="true"><span style="width: {{ f.ancho }}%"></span></span>
+                <span class="composicion-pct"><span class="etiqueta-campo">% del grupo</span>{{ f.porcentaje }} %</span>
+                <span class="composicion-valor"><span class="etiqueta-campo">Importe</span>{{ f.total|dinero(g.moneda) }}</span>
+              </div>
+            {% endfor %}
+            <p class="composicion-pie">
+              <span>Total {{ g.total|dinero(g.moneda) }}</span>
+              <span>{{ g.pagado|length }} persona{{ 's' if g.pagado|length != 1 }} · sólo gastos cerrados</span>
+            </p>
+          </div>
+        {% else %}
+          <div class="card">
+            <div class="vacio">
+              <strong>Todavía no hay gastos cerrados que repartir</strong>
+              Un gasto en borrador no suma en el total del grupo, así que
+              tampoco aparece acá. Cerrá el primero y el reparto aparece solo.
+            </div>
+          </div>
+        {% endif %}
+      </section>
+
+    </div>
+
+    <aside class="lateral-compartido" aria-label="Quién debe a quién">
+
+      <section class="card panel" aria-labelledby="t-deudas">
+        <h2 id="t-deudas">Quién debe a quién</h2>
+        {% if g.transferencias %}
+          <p class="ayuda">Con {{ g.transferencias|length }} transferencia{{ 's' if g.transferencias|length != 1 }} el grupo queda a cero.</p>
+          <ul class="traspasos">
+            {% for t in g.transferencias %}
+              <li class="traspaso" data-transferencia="{{ t.de_id }}:{{ t.a_id }}">
+                <span class="punto p{{ t.de_persona }}" aria-hidden="true"></span>
+                <span class="texto"><strong>{{ t.de_nombre }}</strong> → <strong>{{ t.a_nombre }}</strong></span>
+                <span class="importe-sm">{{ t.importe|dinero(g.moneda) }}</span>
+                <button type="button" class="btn" data-liquidar
+                        data-grupo="{{ g.id }}" data-de="{{ t.de_id }}" data-a="{{ t.a_id }}">marcar pagada</button>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="ayuda">No hay nada pendiente: el grupo está a cero.</p>
+        {% endif %}
+      </section>
+
+      <section class="card panel" aria-labelledby="t-personas">
+        <h2 id="t-personas">Personas</h2>
+        <ul class="lista-personas">
+          {% for m in g.miembros %}
+            <li><span class="punto p{{ m.persona }}" aria-hidden="true"></span>{{ m.nombre }}</li>
+          {% endfor %}
+        </ul>
+        <form class="formulario" data-api="/api/finance/miembros">
+          <input type="hidden" name="grupo_id" value="{{ g.id }}">
+          <label>Nombre
+            <input name="nombre" required placeholder="Marta">
+          </label>
+          <div class="acciones">
+            <button type="submit" class="btn primary">Añadir persona</button>
+            <span class="meta" role="status"></span>
+          </div>
+        </form>
+      </section>
+
+    </aside>
+  </div>
+{% endif %}
+
+{#- La bandeja de Telegram no se pinta acá: AvaricIA es de gastos y deudas, y la
+    bandeja es la puerta de entrada de la captura. Si una nota tiene que ser un
+    gasto, se decide desde Notas, no desde el módulo que lleva la cuenta. -#}
+
+<p class="meta">
+  Importes en unidades menores; <code>a_centimos</code> convierte y <code>formatear</code> muestra ·
+  el reparto se guarda exacto y la línea «cada uno» es una aproximación ·
+  sin modelo · datos <code>private</code>, no salen del equipo
+</p>
+
+<script>
+const hoy = new Date().toISOString().slice(0, 10);
+document.querySelectorAll('input[type=date]').forEach(i => { if (!i.value) i.value = hoy; });
+
+// «Todos» marca a todo el grupo como participante; no envía nada.
+document.querySelectorAll('button[data-todos]').forEach(boton => {
+  boton.addEventListener('click', () => {
+    document.querySelectorAll('input[name="participantes"]').forEach(c => { c.checked = true; });
+  });
+});
+
+// Los formularios mandan JSON. `participantes` es una lista (una casilla por
+// persona), así que no vale el Object.fromEntries de las demás páginas.
+document.querySelectorAll('form[data-api]').forEach(form => {
+  const estado = form.querySelector('.meta');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const cuerpo = {};
+    new FormData(form).forEach((valor, clave) => {
+      if (clave === 'participantes') {
+        (cuerpo.participantes = cuerpo.participantes || []).push(valor);
+      } else if (clave.startsWith('partes.')) {
+        const mid = clave.slice('partes.'.length);
+        if (String(valor).trim() !== '') {
+          (cuerpo.partes = cuerpo.partes || {})[mid] = valor;
+        }
+      } else {
+        cuerpo[clave] = valor;
+      }
+    });
+    estado.textContent = 'guardando…';
+    try {
+      const r = await fetch(form.dataset.api, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cuerpo),
+      });
+      const j = await r.json();
+      if (!r.ok || !j.ok) { estado.textContent = j.error || 'no se pudo guardar'; return; }
+      estado.textContent = 'guardado';
+      setTimeout(() => location.reload(), 400);
+    } catch (err) {
+      estado.textContent = 'error de red';
+    }
+  });
+});
+
+// Un traspaso se da por hecho con sus ids: el importe lo pone el servidor.
+document.querySelectorAll('button[data-liquidar]').forEach(boton => {
+  boton.addEventListener('click', async () => {
+    boton.disabled = true;
+    try {
+      const r = await fetch('/api/finance/liquidaciones/transferencia', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          grupo_id: boton.dataset.grupo,
+          de_id: boton.dataset.de,
+          a_id: boton.dataset.a,
+        }),
+      });
+      const j = await r.json();
+      if (!r.ok || !j.ok) { alert(j.error || 'no se pudo guardar'); boton.disabled = false; return; }
+      location.reload();
+    } catch (err) {
+      alert('error de red');
+      boton.disabled = false;
+    }
+  });
+});
+</script>
+{% endblock %}

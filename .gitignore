@@ -1,0 +1,94 @@
+# VictorIA · Reglas de exclusión
+# Ver docs/adr/001-tres-planos-de-datos.md y docs/adr/002-router-de-ia-fallo-cerrado.md
+
+# --- Secretos y configuración local -----------------------------------------
+.env
+.env.local
+*.local.yaml
+
+# --- Planos derivado y operativo (ADR 001) ----------------------------------
+data/
+backups/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+index/
+cache/
+logs/
+*.log
+
+# --- Modelos: artefactos descargables, no código (ADR 006) ------------------
+models/
+*.gguf
+*.safetensors
+*.onnx
+*.bin
+
+# --- Python -----------------------------------------------------------------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Node / UI --------------------------------------------------------------
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# --- Documentos generados ---------------------------------------------------
+# El conjunto de evaluación guarda rutas y encabezados, nunca texto del vault.
+docs/eval/*.private.jsonl
+# Resultados de evaluación: contienen el razonamiento completo del modelo citando
+# apuntes reales del máster. Se quedan en local para inspección, no en el repo.
+# El resumen vive en docs/eval/LINEA_BASE.md.
+docs/eval/resultados-*.json
+
+# --- Sistema ----------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+data/
+
+# Capturas de pantalla para revisar la UI a mano
+capturas/
+
+# Carpetas de consulta externa: material para subir a un modelo, no fuente.
+consultas-externas/
+
+# Datos privados vivos de cartera (ISINs e importes reales) y tooling local
+design/cartera-datos-vivos.json
+.pi/
+
+# impeccable-ignore-start
+# Salida efimera, estado de ejecucion y overrides por maquina.
+# El prefijo **/ cubre .impeccable en la raiz o en un espacio de trabajo anidado.
+# Los artefactos compartidos se versionan: config.json, live/config.json,
+# design.json, surfaces/*.md y critique/ignore.md. PRODUCT.md y DESIGN.md tambien.
+**/.impeccable/config.local.json
+**/.impeccable/hook.cache.json
+**/.impeccable/hook.pending.json
+**/.impeccable/*.png
+**/.impeccable/review/
+**/.impeccable/questions/
+**/.impeccable/live/server.json
+**/.impeccable/live/sessions/
+**/.impeccable/live/previews/
+**/.impeccable/live/annotations/
+**/.impeccable/live/cache/
+**/.impeccable/live/manual-edit-apply-transaction.json
+**/.impeccable/live/manual-edit-events.jsonl
+**/.impeccable/live/manual-edit-evidence/
+**/.impeccable/live/pending-manual-edits.json
+**/.impeccable/live/deferred-svelte-component-accepts.json
+**/.impeccable/live/*.png
+# impeccable-ignore-end

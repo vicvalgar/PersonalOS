@@ -1,0 +1,26 @@
+# VictorIA · El buzón de la nube (S3, S4 de odd/tasks/buzon-nube.md)
+#
+# Con el webhook, Telegram entrega en un Worker y el Worker deja cada mensaje en
+# un repo privado, un JSON por mensaje. Este fichero dice dónde está esa carpeta
+# en este equipo. El botón «Buscar nuevos» de la bandeja la lee cuando se lo
+# piden, y al arrancar se bebe de ella.
+#
+# El fichero es OPCIONAL: sin él la aplicación arranca igual y la bandeja avisa
+# que el buzón no está configurado. Un buzón mal puesto no puede impedir abrir
+# la app.
+
+# La carpeta con los JSON del repo. Relativa a la raíz del proyecto si no es
+# absoluta.
+ruta: "data/buzon"
+
+# La traída, opcional: lo que hay que ejecutar para bajar lo nuevo del repo
+# antes de leer. Se ejecuta con `subprocess` (shell) y con un techo de 60 s; si
+# devuelve un código distinto de cero, la bandeja lo dice en el aviso y lo que
+# ya está en disco entra igual. Sin esta línea se lee lo que haya.
+#
+# SEGURIDAD: es un comando de ESTE fichero, que escribe el dueño de la máquina.
+# Nunca puede llegar desde una petición HTTP: si algún día alguien acepta una
+# ruta por query string y la mete acá, el botón de la bandeja se convierte en
+# ejecución remota de comandos. Por eso está comentado: nadie trae de la red
+# sin haberlo pedido.
+# traer: "git -C data/buzon pull --ff-only"

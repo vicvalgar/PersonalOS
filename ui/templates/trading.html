@@ -1,0 +1,737 @@
+{% extends "base.html" %}
+{% block titulo %}Análisis · PersonalOS{% endblock %}
+
+{% block contenido %}
+{#- Tres modos y una sola pantalla, porque son las preguntas del mismo módulo:
+    el consejo sobre **la cartera entera** —que es lo principal y lo primero
+    (A13)—, el informe de **un** instrumento, que sigue en la misma página, y el
+    consejo solo, que es lo que se pinta cuando el POST que lo corre falla.
+    Cero JavaScript en los tres: los formularios hacen POST y el servidor
+    redirige con 303 a lo que quedó guardado, y todo lo demás son enlaces. En el
+    informe, las auditorías van justo después del debate y no al pie: son la
+    razón del módulo (L10), y enterrarlas desperdicia lo único que este módulo
+    hace que TradingAgents no hacía. -#}
+
+{#- Las dos lecturas de un ticker, cuando las dos existen. Un solo bloque para
+    las dos pantallas: el informe y el consejo no se eligen, no se promedian y no
+    se traducen entre escalas. Se enseñan juntos, cada uno con su fecha, y manda
+    el `creado` más reciente. La desfasada ofrece volver a correrla, que es la
+    única forma de resolver la contradicción: no se resuelve eligiendo, se
+    resuelve actualizando. Si falta una de las dos, el bloque no se pinta. -#}
+{% macro bloque_contradiccion(c) %}
+  {% if c %}
+    <section class="card trading-seccion trading-contradiccion">
+      <h3 class="trading-seccion-titulo">Dos lecturas de {{ c.ticker }} que no coinciden</h3>
+      <dl class="trading-datos">
+        <div class="trading-contradiccion-informe">
+          <dt>Informe
+            {%- if c.vigente == 'informe' %} <span class="trading-marca trading-marca-local">vale hoy</span>
+            {%- elif c.desfasada == 'informe' %} <span class="trading-marca">desfasado</span>{% endif %}
+          </dt>
+          <dd>
+            <span class="trading-veredicto-palabra">{{ c.informe.palabra }}</span>
+            <span class="consejo-nota">{% if c.informe.fecha_consta %}{{ c.informe.fecha }}{% else %}fecha no consta{% endif %}</span>
+          </dd>
+        </div>
+        <div class="trading-contradiccion-consejo">
+          <dt>Consejo
+            {%- if c.vigente == 'consejo' %} <span class="trading-marca trading-marca-local">vale hoy</span>
+            {%- elif c.desfasada == 'consejo' %} <span class="trading-marca">desfasado</span>{% endif %}
+          </dt>
+          <dd>
+            <span class="trading-veredicto-palabra">{{ c.consejo.palabra }}</span>
+            <span class="consejo-nota">{% if c.consejo.fecha_consta %}{{ c.consejo.fecha }}{% else %}fecha no consta{% endif %}</span>
+          </dd>
+        </div>
+      </dl>
+      <p class="consejo-nota">{{ c.nota }}</p>
+      {% if c.desfasada == 'consejo' %}
+        <form method="post" action="/modulo/trading/consejo">
+          <button class="btn" type="submit">Volver a correr el consejo</button>
+          <p class="consejo-nota">Una corrida cuesta llamadas al modelo y cambia el consejo.</p>
+        </form>
+      {% elif c.desfasada == 'informe' %}
+        <form method="post" action="/modulo/trading/analizar">
+          <input type="hidden" name="ticker" value="{{ c.informe.ticker }}">
+          <button class="btn" type="submit">Volver a analizar {{ c.informe.ticker }}</button>
+          <p class="consejo-nota">Un análisis cuesta llamadas al modelo y tarda alrededor de un minuto.</p>
+        </form>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endmacro %}
+
+{% if datos.error %}
+  {#- El error va arriba y la pantalla sigue: un id que no existe o un análisis
+      que no se pudo guardar no borra lo que el usuario escribió ni la lista de
+      los informes que sí están. -#}
+  <div class="card trading-error">
+    <div class="vacio">
+      <strong>No se pudo completar</strong>
+      {{ datos.error }}
+    </div>
+  </div>
+{% endif %}
+
+{#- El consejo de la cartera, entero, en un solo bloque: la foto, el reparto, los
+    veredictos, lo que no se pudo analizar y la lectura de redes. Se pinta en dos
+    modos —`analisis`, donde es lo primero de la pantalla, y `consejo`, donde va
+    solo porque el POST que lo corre acaba de fallar— y por eso es una macro: dos
+    copias del mismo bloque se arreglan una vez y se rompen dos.
+
+    `con_volver` es la única diferencia: en la pantalla principal no hay a dónde
+    volver, porque el consejo **es** la pantalla. -#}
+{% macro bloque_consejo(datos, con_volver) %}
+  {#- T8: el consejo por posición. La pantalla lee la última corrida guardada
+      (T7) y no corre nada al abrirse: mirar no cuesta dinero. Correr es un POST
+      que redirige con 303, porque la corrida no es idempotente y dos POST son
+      dos corridas.
+
+      **El orden lo pidió el usuario.** «El Consejo sobre mi cartera está muy
+      pequeño y además me he metido y no está actualizado con el del día de hoy,
+      así que no me gusta como está planteado ahora mismo la sección de análisis.
+      Además con el propio análisis que devuelva debería de ser más visual, y no
+      dejarlo abajo sobre lo que tengo.» Así que la pantalla abre con el consejo
+      —el mapa, la corrida y las tres columnas— y las secciones por veredicto
+      bajan a ser la evidencia de lo que el consejo miró. -#}
+  {% if con_volver %}
+    <p class="volver"><a href="/modulo/trading">Los informes de un instrumento</a></p>
+  {% endif %}
+  {#- S3: la pantalla es el mapa del tablero A. La cabecera dice el titular en
+      palabras —cuántas posiciones tienen veredicto— y a su derecha va un cuadro
+      por posición: la cartera entera de un vistazo, antes de leer una sola fila.
+      El mapa se genera de los datos; no hay una cifra escrita a mano, así que la
+      leyenda, la etiqueta y los cuadros no pueden discrepar. -#}
+  {% set mapa = datos.mapa %}
+  <header class="mapa-cabecera">
+    <div class="mapa-cabecera-texto">
+      <p class="mapa-ceja">Análisis</p>
+      {% if mapa.total %}
+        {% if mapa.con_veredicto %}
+          <h1>{{ mapa.con_veredicto }} de {{ mapa.total }} activos con veredicto.</h1>
+          <p class="mapa-entradilla">Cada cuadro es una acción, una materia o una referencia de mercado. Los llenos son los activos con veredicto; el borde discontinuo identifica BTC y ETH.</p>
+        {% else %}
+          <h1>Todavía no hay consejo: 0 de {{ mapa.total }} activos tienen veredicto.</h1>
+          <p class="mapa-entradilla">Cada cuadro es una acción, una materia o una referencia de mercado. Ninguno está lleno porque la última corrida no devolvió veredicto. Actualiza para pedir uno nuevo.</p>
+        {% endif %}
+      {% else %}
+        <h1>Todavía no hay ninguna corrida del consejo</h1>
+        <p class="mapa-entradilla">Ejecuta el consejo y cada posición de tu cartera sale con su veredicto y su motivo. Tarda y cuesta dinero, así que no se ejecuta solo al abrir la pantalla.</p>
+      {% endif %}
+      {#- La foto dice de cuándo es. La corrida de hoy se anuncia como de hoy
+          —con su hora— y una de otro día dice qué día fue: es la diferencia
+          entre una foto de esta mañana y la de la semana pasada, que es justo lo
+          que el usuario vino a saber. -#}
+      {% if datos.corrida %}
+        {% if datos.hoy.es_de_hoy %}
+          <p class="mapa-foto">La última corrida es de hoy, a las {{ datos.hoy.hora }}.</p>
+        {% elif datos.corrida.fecha_local %}
+          <p class="mapa-foto">Esta foto es del {{ datos.corrida.fecha_local }}.</p>
+        {% else %}
+          <p class="mapa-foto">Esta foto no tiene una fecha que se pueda leer.</p>
+        {% endif %}
+        {#- Si la cartera cambió desde la corrida se dice, con las cuentas y sin
+            concordancia: «1 de las 3 posiciones son» no concuerda, y armar la
+            concordancia en la plantilla es una cuenta que nadie prueba. Las dos
+            cifras salen de datos que ya están: la corrida guardó lo que analizó
+            y la cartera se lee en vivo. Si la cartera no se pudo leer, no hay
+            `composicion` y no se afirma nada. -#}
+        {% if datos.composicion %}
+          {% set analizadas = datos.corrida.posiciones|length %}
+          {% set siguen = datos.posiciones|length %}
+          {% set vivas = datos.composicion|sum(attribute='posiciones') %}
+          {% set entraron = vivas - siguen %}
+          {% if siguen < analizadas or entraron > 0 %}
+            <p class="mapa-foto-nota">Tu cartera cambió desde entonces — analizadas: {{ analizadas }} · siguen: {{ siguen }}{% if entraron > 0 %} · entraron después: {{ entraron }}{% endif %}</p>
+          {% endif %}
+        {% endif %}
+      {% endif %}
+    </div>
+    {% if mapa.cuadros %}
+      <ul class="mapa" role="img" aria-label="{{ mapa.aria }}">
+        {#- El logo de la empresa va como fondo del cuadro y no como un <img> dentro:
+    el cuadro sigue siendo el mismo elemento —clase, título y contenido vacío—
+    y el color de fondo sigue diciendo el estado. Las referencias (BTC, ETH)
+    llevan logo como cualquier otra pieza y se distinguen por el borde
+    discontinuo, que el logo no reemplaza. El logo se sirve del disco y no de la
+    red por visita (`core/logos.py`), y sin logo el servidor contesta el
+    monograma, así que la pieza nunca queda rota. -#}
+{% for c in mapa.cuadros %}<li class="mapa-cuadro mapa-cuadro-{{ c.estado }}{% if c.referencia %} mapa-cuadro-referencia{% endif %}" title="{{ c.titulo }}"{% if c.ticker %} style="background-image: url('/logo/{{ c.ticker }}'); background-size: 72%; background-position: center; background-repeat: no-repeat"{% endif %}></li>{% endfor %}
+      </ul>
+    {% endif %}
+  </header>
+
+  {#- La leyenda: una fila por estado que de verdad ocurre, con su cuenta y su
+      motivo en una línea. Un estado que no ocurre no se lista: una leyenda con
+      siete filas de cero enseña a no leerla. -#}
+  {% if mapa.estados %}
+    <ul class="mapa-leyenda">
+      {% for e in mapa.estados %}
+        <li>
+          {% if e.clave in ('comprar', 'mantener', 'vender', 'sin_analizar') %}
+            <a class="mapa-leyenda-enlace" href="#sec-{{ e.clave }}">
+              <span class="mapa-muestra mapa-cuadro-{{ e.clave }}" aria-hidden="true"></span>
+              <b>{{ e.nombre }}</b> <span class="mapa-num">{{ e.cuantas }}</span>
+            </a>
+          {% else %}
+            <span class="mapa-muestra mapa-cuadro-{{ e.clave }}" aria-hidden="true"></span>
+            <b>{{ e.nombre }}</b> <span class="mapa-num">{{ e.cuantas }}</span>
+          {% endif %}
+          <span class="mapa-leyenda-motivo">{{ e.motivo }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  {#- La corrida: de cuándo es la foto y el botón que pide otra. El botón no
+      tiene guardia, ni espera, ni tope: «pudiendo hacerlo varias veces en el día
+      solo si yo quiero (nadie más)». Nada lo pulsa por el usuario, y el aviso de
+      lo que cuesta va antes del botón, porque el coste se sabe antes de pulsar. -#}
+  <section class="mapa-corrida" aria-label="La corrida">
+    <dl class="mapa-corrida-datos">
+      <div>
+        <dt>Corrida del</dt>
+        <dd class="mapa-num">{% if datos.corrida and datos.corrida.fecha_local %}{{ datos.corrida.fecha_local }}{% else %}—{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Modelo</dt>
+        <dd>{% if datos.corrida and datos.corrida.modelo %}{{ datos.corrida.modelo }}{% else %}—{% endif %}</dd>
+      </div>
+    </dl>
+    <form method="post" action="/modulo/trading/consejo">
+      <p class="mapa-aviso">
+        <svg class="mapa-icono" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 7v4M8 5v.1"/></svg>
+        <span>Antes de pulsar: una corrida cuesta dinero —cuesta unos 0,21 USD— y cambia el consejo: dos corridas iguales dieron veredictos distintos.</span>
+      </p>
+      <div class="acciones">
+        <button class="btn primary" type="submit">
+          <svg class="mapa-icono" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.5-3.5M13 2v3h-3"/></svg>
+          {% if datos.corrida %}Actualizar ahora{% else %}Correr el consejo{% endif %}
+        </button>
+        <button class="btn" type="submit" name="incluir_cartera" value="1">Con mi cartera (Q14)</button>
+      </div>
+    </form>
+  </section>
+
+  {% if datos.corrida %}
+    {% set r = datos.corrida.resumen %}
+    {#- Las tres columnas del tablero: lo que tienes, los totales por moneda y
+        la auditoría con las redes. Reemplazan a la barra del reparto y a la
+        tarjeta de «Lo que tienes»: las dos decían lo mismo en dos sitios y
+        ninguna decía cuántas posiciones piden lectura de redes. -#}
+    <div class="mapa-columnas">
+      <section>
+        <h2>Lo que tienes</h2>
+        {% if datos.composicion %}
+          <div class="mapa-reparto" role="img" aria-label="Composición de la cartera por clase">
+            {% for c in datos.composicion %}{% if c.peso is not none %}
+              <span class="mapa-reparto-seg mapa-serie-{{ loop.index0 % 6 + 1 }}" style="width: {{ c.peso }}%"></span>
+            {% endif %}{% endfor %}
+          </div>
+          <ul class="mapa-clases">
+            {% for c in datos.composicion %}
+              <li>
+                <span class="mapa-muestra mapa-serie-{{ loop.index0 % 6 + 1 }}" aria-hidden="true"></span>
+                {{ c.clase }}
+                <b class="mapa-num">{{ c.posiciones }}{% if c.peso is not none %} · {{ c.peso }} %{% else %} · sin peso{% endif %}</b>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="mapa-nota">No se pudo leer la cartera, así que no hay reparto que enseñar.</p>
+        {% endif %}
+      </section>
+      <section>
+        <h2>Totales por moneda</h2>
+        {% if r.monedas %}
+          {% for m in r.monedas %}
+            <p class="mapa-moneda"><b class="mapa-num">{{ m.moneda }} {% if m.valor is not none %}{{ m.valor }}{% else %}sin valor{% endif %}</b> · {{ m.posiciones }} posiciones</p>
+          {% endfor %}
+          <p class="mapa-nota">No hay total único: no hay tipo de cambio para todas las posiciones.</p>
+        {% else %}
+          <p class="mapa-nota">La corrida no guardó ningún total por moneda.</p>
+        {% endif %}
+      </section>
+      <section>
+        <h2>Auditoría y redes</h2>
+        <p class="mapa-linea"><b class="mapa-num">{{ r.respaldados }}</b> respaldados · <b class="mapa-num">{{ r.sin_respaldo }}</b> sin respaldo · <b class="mapa-num">{{ r.sin_auditar }}</b> sin auditar</p>
+        {% if r.con_veredicto %}
+          <p class="mapa-nota">La auditoría dice «sin respaldo», no «falso»: sólo sabe si la cifra está en el material que se le dio al modelo.</p>
+        {% else %}
+          <p class="mapa-nota">Auditoría vacía: no hay veredictos que auditar.</p>
+        {% endif %}
+        <p class="mapa-linea"><b class="mapa-num">{{ datos.redes.piden }} de {{ r.total }}</b> piden lectura de redes · <b class="mapa-num">{{ datos.redes.con_veredicto }}</b> con veredicto</p>
+        {% if datos.redes.no_piden %}
+          <p class="mapa-nota"><b class="mapa-num">{{ datos.redes.no_piden_total }}</b> sin nada que leer: {% for c in datos.redes.no_piden %}{{ c.cuantas }} {{ c.clase }}{{ ', ' if not loop.last }}{% endfor %}.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <p class="mapa-meta">
+      Corrida {{ datos.corrida.id }} · {{ datos.corrida.creado }}
+      {%- if datos.corrida.proveedor %} · {{ datos.corrida.proveedor }}{% endif %}
+    </p>
+
+    {#- El veredicto es la sección, y la sección la separa el espacio y una regla
+        fina, no una tarjeta: cuatro cajas idénticas compitiendo no dejan que
+        nada mande. El título dice la palabra en el tamaño del título de la
+        página: es la respuesta, y estaba en 22 px, que es el tamaño de un
+        subtítulo. Cada fila lleva delante el punto de su veredicto —la misma
+        escala, en una columna que se recorre con el ojo— y el punto es
+        decorativo: la sección ya dice la palabra. -#}
+    {% for b in datos.bloques %}
+      <section class="consejo-seccion" id="sec-{{ b.palabra }}">
+        <div class="consejo-seccion-cabecera">
+          <span class="consejo-punto consejo-punto-{{ b.palabra }}"></span>
+          <h2 class="consejo-seccion-titulo">{{ b.palabra|capitalize }}</h2>
+          <span class="consejo-seccion-cuenta">{{ b.cuantas }}</span>
+        </div>
+        {% for p in b.filas %}
+          <article class="consejo-posicion">
+            <span class="consejo-punto consejo-punto-{{ b.palabra }}" aria-hidden="true"></span>
+            <div class="consejo-posicion-cuerpo">
+              <div class="consejo-posicion-cabecera">
+                <span class="consejo-posicion-nombre">{{ p.instrumento }}</span>
+                {% if p.ticker %}<span class="consejo-posicion-ticker">{{ p.ticker }}</span>{% endif %}
+                {#- La clase es una etiqueta mono discreta, sin borde: una píldora
+                    por fila convierte la página en un formulario. -#}
+                <span class="consejo-posicion-clase">{{ p.clase or 'sin clase' }}{% if p.referencia %} · referencia{% endif %}</span>
+              </div>
+              <p class="consejo-posicion-motivo">
+                {%- if p.motivo %}{{ p.motivo }}{% else %}sin motivo escrito{% endif %}
+              </p>
+              {{ bloque_contradiccion(p.contradiccion) }}
+              {% if not p.respaldado %}
+                <span class="consejo-posicion-aviso">
+                  {%- if p.auditado %}Sin respaldo: la auditoría no encontró sus cifras en los informes.
+                  {%- else %}Sin auditar.{% endif -%}
+                </span>
+              {% endif %}
+              {% if p.error %}<p class="consejo-nota">{{ p.error }}</p>{% endif %}
+            </div>
+          </article>
+        {% endfor %}
+      </section>
+    {% endfor %}
+
+
+    {#- Lo que no se pudo analizar, agrupado por motivo: trece fondos con el mismo
+        «serie insuficiente» son una línea con un trece, no trece filas iguales. -#}
+    {% if datos.sin_analizar %}
+      <section class="consejo-seccion" id="sec-sin_analizar">
+        <div class="consejo-seccion-cabecera">
+          <span class="consejo-punto consejo-punto-sin"></span>
+          <h2 class="consejo-seccion-titulo">Sin analizar</h2>
+          <span class="consejo-seccion-cuenta">{{ r.sin_analizar }}</span>
+        </div>
+        {% for g in datos.sin_analizar %}
+          <div class="consejo-grupo">
+            <div class="consejo-grupo-cabecera">
+              <span class="consejo-grupo-cuenta">{{ g.cuantas }}</span>
+              <span class="consejo-grupo-motivo">{{ g.motivo }}</span>
+            </div>
+            {% if g.explicacion %}<p class="consejo-nota">{{ g.explicacion }}</p>{% endif %}
+            <p class="consejo-grupo-cuales">{{ g.cuales|join(' · ') }}</p>
+          </div>
+        {% endfor %}
+      </section>
+    {% endif %}
+
+  {% endif %}
+
+  {#- S3: la lectura de redes no se descarta. Se pinta siempre, y cuando no hay
+      datos dice por qué en vez de quedar en blanco: una sección vacía no
+      distingue «no aplica» de «se perdió», y el usuario pidió esta lectura por
+      su nombre. -#}
+  <h2>La lectura de redes</h2>
+  <div class="card trading-redes">
+    <p class="trading-redes-titulo">Sin datos, y este es el motivo.</p>
+    <p class="trading-linea">
+      La pediste y no se descarta: el análisis pide la lectura de redes a las
+      clases que la tienen, y el debate de esas posiciones la recibe con los
+      demás informes. Lo que esta corrida no guardó es el texto —guarda nueve
+      campos por posición y el informe de redes no es uno de ellos—, así que acá
+      no hay nada que mostrar. Falta el texto, no la lectura.
+    </p>
+    {% if datos.corrida %}
+      {#- Las cifras van en la rejilla de datos y no en una frase: «1 de las 3
+          posiciones son» no concuerda, y armar la concordancia en la plantilla
+          es una cuenta que nadie prueba. -#}
+      <dl class="trading-datos trading-redes-datos">
+        <div>
+          <dt>Piden lectura de redes</dt>
+          <dd>
+            {%- if datos.redes.piden %}
+              {{ datos.redes.piden }} de {{ datos.corrida.resumen.total }}
+              ({% for c in datos.redes.piden_clases %}{{ c }}{{ ', ' if not loop.last }}{% endfor %})
+            {%- else %}
+              ninguna
+            {%- endif %}
+          </dd>
+        </div>
+        <div>
+          <dt>De esas, con veredicto</dt>
+          <dd>{{ datos.redes.con_veredicto }}</dd>
+        </div>
+        <div>
+          <dt>Sin mensajes que leer</dt>
+          <dd>
+            {%- if datos.redes.no_piden %}
+              {{ datos.redes.no_piden_total }}:
+              {% for c in datos.redes.no_piden %}{{ c.clase }} ({{ c.cuantas }}){{ ', ' if not loop.last }}{% endfor %}
+            {%- else %}
+              ninguna
+            {%- endif %}
+          </dd>
+        </div>
+      </dl>
+    {% else %}
+      <p class="trading-linea">
+        Todavía no hay ninguna corrida guardada, así que no hay nada que leer de
+        tu cartera. Cuando corras el consejo, esta sección dirá a qué posiciones
+        se les pidió la lectura de redes y a cuáles no.
+      </p>
+    {% endif %}
+  </div>
+
+  {% set sc = datos.scorecard %}
+  <details class="card" id="trading-scorecard" style="margin-top: 1rem;">
+    <summary>
+      Scorecard de aciertos del Asesor
+      {%- if sc and sc.evaluados %} · {{ sc.aciertos }}/{{ sc.evaluados }} ({{ sc.tasa_acierto_pct }} %){% endif -%}
+    </summary>
+    {% if sc and sc.evaluados %}
+      <p class="mapa-linea" style="margin-top: 0.75rem;">
+        <b>{{ sc.tasa_acierto_pct }} %</b> de acierto sobre <b>{{ sc.evaluados }}</b> veredictos evaluados (de {{ sc.total_veredictos }} totales) ·
+        Comprar: {{ sc.por_veredicto.comprar.aciertos }}/{{ sc.por_veredicto.comprar.evaluados }} ·
+        Mantener: {{ sc.por_veredicto.mantener.aciertos }}/{{ sc.por_veredicto.mantener.evaluados }} ·
+        Vender: {{ sc.por_veredicto.vender.aciertos }}/{{ sc.por_veredicto.vender.evaluados }}
+      </p>
+      <ul class="bandeja-lista" style="margin-top: 0.5rem;">
+        {% for u in sc.ultimos %}
+          <li class="notas-fila">
+            <div class="bandeja-texto">
+              <span class="bandeja-titulo">{{ u.instrumento }}{% if u.ticker %} ({{ u.ticker }}){% endif %} · {{ u.veredicto|upper }}</span>
+              <span class="bandeja-detalle">{{ u.fecha }} → {{ u.fecha_actual }} · {{ u.precio_base }} → {{ u.precio_actual }} ({{ '%+.1f'|format(u.retorno_pct) }} %)</span>
+            </div>
+            <div class="notas-accion">
+              <span>{{ 'Acierto' if u.acierto else 'Fallo' }}</span>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="trading-linea" style="margin-top: 0.75rem;">
+        Todavía no hay suficientes corridas pasadas con precios posteriores para evaluar aciertos.
+      </p>
+    {% endif %}
+  </details>
+
+{% endmacro %}
+
+{#- El formulario de un instrumento y la lista de los informes guardados, en un
+    solo bloque porque se pinta en dos sitios: debajo del consejo en la pantalla
+    principal (A13) y en la pantalla del informe que no existe, donde no hay
+    consejo que enseñar. El título lo pone cada sitio: en la pantalla principal
+    el `h1` ya es el del consejo, y el formulario es lo segundo. -#}
+{% macro formulario_instrumento(datos) %}
+  <div class="card">
+    <form class="formulario" method="post" action="/modulo/trading/analizar">
+      {#- El aviso va antes del campo y del botón: el análisis tarda y cuesta, y
+          el usuario tiene que saberlo antes de pulsar, no después. -#}
+      <p class="trading-aviso">
+        <strong>Antes de pulsar:</strong> el análisis hace varias llamadas a un modelo de lenguaje, tarda alrededor de un minuto y cuesta dinero.
+      </p>
+      <label for="trading-ticker">Ticker
+        <input id="trading-ticker" type="text" name="ticker" value="{{ datos.ticker }}"
+               placeholder="AAPL" required>
+      </label>
+
+      {#- La cartera y el escalado. Son dos casillas y no una porque son dos
+          decisiones: incluir la posición y mandarla afuera. Las dos van
+          apagadas por defecto, así que quien pulsa sin tocar nada obtiene el
+          informe de sólo datos públicos. -#}
+      <div class="trading-cartera">
+        <label class="trading-casilla" for="trading-cartera">
+          <input id="trading-cartera" type="checkbox" name="incluir_cartera" value="1">
+          <span>Incluir mi posición en este ticker</span>
+        </label>
+
+        {#- El aviso, antes del botón y como texto visible: no es una nota al pie
+            ni un tooltip. Dice qué sale, a dónde va y qué queda registrado, en
+            ese orden, porque es el orden en que se necesita saberlo. -#}
+        <div class="trading-cartera-aviso">
+          <p><strong>Si marcás «Incluir mi posición», esto es lo que pasa:</strong></p>
+          <p><strong>Qué sale del equipo:</strong> la cantidad, el coste medio, el valor actual y el peso de tu posición. No es el ticker, que es público: es la posición — cuánto tenés, a cuánto te salió y cuánto pesa en tu cartera.</p>
+          <p><strong>A dónde va:</strong> a los servidores de Mistral (o respaldo Groq/OpenRouter/Gemini si no está disponible), porque ahora mismo no hay un modelo local disponible. Si el modelo local está levantado, el pedido va ahí y nada de esto sale de tu equipo.</p>
+          <p><strong>Queda registrado:</strong> la corrida se anota en el registro con su modo y la clasificación que se sobrescribió, y el informe guarda que salió a Mistral — el campo se llama «escalado». Lo vas a ver en la cabecera del informe.</p>
+        </div>
+
+        <label class="trading-casilla trading-casilla-dependiente" for="trading-escalar">
+          <input id="trading-escalar" type="checkbox" name="escalar" value="1">
+          <span>Permitir que salga a Mistral si el modelo local no está</span>
+        </label>
+        <p class="trading-dependencia">
+          Incluir tu posición y mandarla afuera son dos decisiones distintas. Esta segunda casilla sólo cuenta si marcás la primera: sin la posición dentro no hay nada que enviar.
+        </p>
+      </div>
+
+      <div class="acciones">
+        <button class="btn primary" type="submit">Analizar</button>
+      </div>
+    </form>
+  </div>
+
+  {% if datos.informes %}
+    <h2>Los informes que ya tenés</h2>
+    <ul class="trading-lista">
+      {% for i in datos.informes %}
+        <li>
+          <a href="/modulo/trading?informe={{ i.id }}">{{ i.ticker or 'Sin ticker' }}</a>
+          <span class="trading-lista-meta">{{ i.fecha }} · {% if i.rating %}{{ i.rating }}{% else %}sin rating{% endif %} · {{ i.tokens }} tokens · {{ i.llamadas }} llamadas</span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="card trading-vacio">
+      <div class="vacio">
+        <strong>Todavía no hay ningún informe</strong>
+        Escribí un ticker arriba y el análisis lo genera. Tarda alrededor de un minuto y cuesta dinero.
+      </div>
+    </div>
+  {% endif %}
+{% endmacro %}
+
+{#- Tres modos, y el primero es el de la pantalla principal: el consejo de la
+    cartera —lo primero, sin clic y sin redirect (A13)— y debajo el formulario de
+    un instrumento, que no se va porque el usuario sigue queriendo analizar un
+    ticker. El modo `consejo` queda para el POST que falló: ahí se dice el error
+    con el consejo solo, sin el formulario, porque el usuario acaba de pulsar ese
+    botón y lo que quiere saber es qué pasó con la corrida. -#}
+{% macro bloque_tesis_y_eventos(datos) %}
+<section class="card" id="trading-tesis" aria-labelledby="t-tesis" style="margin-top: 24px;">
+  <h2 id="t-tesis">Memoria de tesis y alertas técnicas</h2>
+
+  {% if datos.eventos %}
+    <div style="margin-bottom: 14px;">
+      <p class="consejo-nota" style="margin-bottom: 6px;"><strong>Eventos detectados (sin LLM):</strong></p>
+      <ul class="trading-lista">
+        {% for ev in datos.eventos %}
+          <li>
+            <span class="alerta-badge {{ ev.severidad }}">{{ ev.severidad|upper }}</span>
+            <strong>{{ ev.titulo }}</strong>
+            <span class="trading-lista-meta">{{ ev.detalle }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  {% if datos.tesis %}
+    <ul class="trading-lista" style="margin-bottom: 12px;">
+      {% for t in datos.tesis %}
+        <li>
+          <strong>{{ t.ticker }}</strong>: {{ t.tesis }}
+          <span class="trading-lista-meta">
+            {% if t.invalidacion %}Invalidación: {{ t.invalidacion }}{% endif %}
+            {% if t.precio_objetivo %}{% if t.invalidacion %} · {% endif %}Obj: {{ t.precio_objetivo }}{% endif %}
+          </span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="consejo-nota">Aún no hay tesis guardadas. Añade una para que el consejo recuerde tus criterios y objetivos.</p>
+  {% endif %}
+
+  <details>
+    <summary class="btn">Guardar o actualizar tesis</summary>
+    <form class="formulario" method="post" action="/modulo/trading/tesis" style="margin-top: 10px;">
+      <div class="dos">
+        <label>Ticker
+          <input name="ticker" required placeholder="NVDA">
+        </label>
+        <label>Precio objetivo (opcional)
+          <input name="precio_objetivo" placeholder="165.00">
+        </label>
+      </div>
+      <label>Tesis principal
+        <textarea name="tesis" rows="2" required placeholder="Motivo de inversión, ventaja competitiva y horizonte..."></textarea>
+      </label>
+      <div class="dos">
+        <label>Catalizadores (opcional)
+          <input name="catalizadores" placeholder="Resultados Q4, nuevos lanzamientos...">
+        </label>
+        <label>Condición de invalidación (opcional)
+          <input name="invalidacion" placeholder="Pérdida de margen bruto o caída < 100">
+        </label>
+      </div>
+      <div class="acciones">
+        <button class="btn primary" type="submit">Guardar tesis</button>
+      </div>
+    </form>
+  </details>
+</section>
+{% endmacro %}
+
+{% if datos.modo == "consejo" %}
+  {{ bloque_consejo(datos, true) }}
+{% elif datos.modo == "analisis" %}
+  {{ bloque_consejo(datos, false) }}
+  <h2>Analizar un instrumento</h2>
+  <p class="sub">Un informe de mercado sobre datos públicos: cuatro analistas, un debate y dos auditorías que marcan lo que el debate afirma sin respaldo.</p>
+  {{ formulario_instrumento(datos) }}
+  {{ bloque_tesis_y_eventos(datos) }}
+{% elif datos.informe %}
+  {#- El informe: primero qué se analizó y cuánto costó, después el análisis en
+      el orden en que se produjo, y al final las dos auditorías. -#}
+  <p class="volver"><a href="/modulo/trading">Todos los informes</a></p>
+  <p class="etiqueta">Informe {{ datos.informe.id }} · análisis del {{ datos.informe.fecha }}</p>
+  <h1>{{ datos.informe.ticker }}</h1>
+
+  <div class="card trading-cabecera">
+    <dl class="trading-datos">
+      <div>
+        <dt>Rating</dt>
+        {#- El rating es una palabra de las cinco que admite el gestor, no un
+            número: un 4 sobre 5 parecería una medida y no lo es. -#}
+        <dd class="trading-rating">{% if datos.informe.rating %}{{ datos.informe.rating }}{% else %}Sin rating{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Fecha del análisis</dt>
+        <dd>{{ datos.informe.fecha }}</dd>
+      </div>
+      <div>
+        <dt>Proveedor</dt>
+        <dd>{% if datos.informe.proveedor %}{{ datos.informe.proveedor }}{% else %}sin proveedor{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Modelo</dt>
+        <dd>{% if datos.informe.modelo %}{{ datos.informe.modelo }}{% else %}sin modelo{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Tokens</dt>
+        <dd>{{ datos.informe.tokens_entrada }} entrada · {{ datos.informe.tokens_salida }} salida</dd>
+      </div>
+      <div>
+        <dt>Llamadas</dt>
+        <dd>{{ datos.informe.llamadas }}</dd>
+      </div>
+      {#- Las dos que dicen qué pasó con la cartera. Alguien que abre un informe
+          viejo tiene que poder saber si sus posiciones estaban dentro, y si
+          salieron del equipo. Un informe anterior al consejo dice «no incluida»,
+          que es la verdad: no se pidió. -#}
+      <div>
+        <dt>Cartera</dt>
+        <dd>{% if datos.informe.cartera_incluida %}incluida{% else %}no incluida{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Escalado</dt>
+        <dd>{% if datos.informe.escalado %}sí, salió a Mistral{% elif datos.informe.cartera_incluida %}no salió del equipo{% else %}no se pidió{% endif %}</dd>
+      </div>
+    </dl>
+    {#- En qué se apoya el rating. Va justo debajo de la cabecera, antes de la
+        advertencia, porque un rating calculado sobre tres de las cuatro etapas
+        no puede tener la misma pinta que uno sobre las cuatro: la frase ya trae
+        las etapas que faltan y su motivo, y no se pinta si no falta ninguna. -#}
+    {% if datos.informe.apoyo %}
+      <p class="aviso">{{ datos.informe.apoyo }}</p>
+    {% endif %}
+    {#- La advertencia va pegada al rating, no en una nota al pie: es una
+        opinión de un modelo sobre datos públicos, no un consejo. -#}
+    <p class="trading-caveat">
+      El rating es la opinión de un modelo sobre datos públicos. No es una recomendación de inversión ni un consejo: es una lectura del material que se le pasó.
+    </p>
+    <p class="consejo-meta">generado {{ datos.informe.creado }} · tokens y llamadas medidos en esta corrida; sin precio en euros porque no hay un precio verificado para el modelo</p>
+  </div>
+
+  {{ bloque_contradiccion(datos.informe.contradiccion) }}
+
+  {% if datos.informe.error %}
+    {#- Lo que falló en esta corrida, tal como lo dijo el servicio. Una etapa
+        caída no se puede leer como «hoy no hay datos»: se lee como lo que es. -#}
+    <p class="aviso"><strong>Lo que falló en este informe:</strong> {{ datos.informe.error }}</p>
+  {% endif %}
+
+  <h2>Los cuatro analistas</h2>
+  {% for s in datos.analistas %}
+    <div class="card trading-seccion{% if s.fallo %} trading-fallo{% endif %}">
+      <h3 class="trading-seccion-titulo">{{ s.titulo }}{% if s.fallo %}<span class="trading-marca">falló</span>{% endif %}</h3>
+      {% for linea in s.lineas %}
+        <p class="trading-linea">{{ linea }}</p>
+      {% else %}
+        <p class="trading-linea trading-vacia">Sin texto: esta parte no se generó.</p>
+      {% endfor %}
+    </div>
+  {% endfor %}
+
+  <h2>El debate</h2>
+  {% for s in datos.debate %}
+    <div class="card trading-seccion{% if s.fallo %} trading-fallo{% endif %}">
+      <h3 class="trading-seccion-titulo">{{ s.titulo }}{% if s.fallo %}<span class="trading-marca">falló</span>{% endif %}</h3>
+      {% for linea in s.lineas %}
+        <p class="trading-linea">{{ linea }}</p>
+      {% else %}
+        <p class="trading-linea trading-vacia">Sin texto: el debate no llegó a producir esta parte.</p>
+      {% endfor %}
+    </div>
+  {% endfor %}
+
+  {% if datos.consejo %}
+    {#- El consejo sobre la cartera: la única sección que puede llevar datos
+        `private` (L13), y por eso lleva su insignia con el modo en que se
+        obtuvo. Sin la cartera pedida no se pinta nada: una tarjeta vacía se
+        leería como «el modelo no tenía nada que decir», que es otra cosa. -#}
+    <h2>{{ datos.consejo.titulo }}</h2>
+    <div class="card trading-seccion trading-consejo{% if datos.consejo.fallo %} trading-fallo{% endif %}">
+      <h3 class="trading-seccion-titulo">{{ datos.consejo.titulo }}
+        {%- if datos.consejo.escalado %}
+          <span class="trading-marca">salió a Mistral</span>
+        {%- elif datos.consejo.fallo %}
+          <span class="trading-marca trading-marca-local">no salió del equipo</span>
+        {%- else %}
+          <span class="trading-marca trading-marca-local">modelo local</span>
+        {%- endif %}
+      </h3>
+      {% for linea in datos.consejo.lineas %}
+        <p class="trading-linea">{{ linea }}</p>
+      {% else %}
+        <p class="trading-linea trading-vacia">Sin texto: el consejo no llegó a generarse.</p>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {#- Las dos auditorías, inmediatamente después del debate: lo que el debate
+      afirma y no está en los informes de los analistas se marca con el borde de
+      aviso del sistema. El número sigue escrito —«1 sin respaldo»—, así que el
+      color no sustituye a la cifra. -#}
+  <h2>Las auditorías</h2>
+  {% for a in datos.auditorias %}
+    <div class="card trading-auditoria">
+      <h3 class="trading-seccion-titulo">{{ a.titulo }}</h3>
+      {% if a.cabecera %}
+        <p class="trading-auditoria-cabecera">{{ a.cabecera }}</p>
+      {% endif %}
+      {% for l in a.lineas %}
+        <p class="trading-auditoria-linea{% if l.sin_respaldo %} sin-respaldo{% endif %}">{% if l.clave %}<span class="trading-auditoria-clave">{{ l.clave }}</span>{% endif %}{{ l.texto }}</p>
+      {% else %}
+        {% if not a.cabecera %}
+          <p class="trading-linea trading-vacia">Sin texto: no hay auditoría que leer.</p>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% endfor %}
+
+  <p class="consejo-meta">las auditorías dicen «sin respaldo», nunca «falso»: no saben si una cifra es verdad, sólo si está en el material que se le dio al modelo</p>
+
+{% else %}
+  {#- Sin informe: el formulario y la lista de los que ya existen. Es la pantalla
+      del `?informe=N` que no existe o que no es un número: el error se dice
+      arriba y acá sigue estando todo lo que el usuario puede hacer. El enlace al
+      consejo apunta a la pantalla principal, que es donde el consejo vive. -#}
+  <h1>Análisis</h1>
+  <p class="sub">Un informe de mercado sobre datos públicos: cuatro analistas, un debate y dos auditorías que marcan lo que el debate afirma sin respaldo.</p>
+  <p class="volver"><a href="/modulo/trading">El consejo sobre tu cartera</a></p>
+  {{ formulario_instrumento(datos) }}
+  {{ bloque_tesis_y_eventos(datos) }}
+{% endif %}
+{% endblock %}

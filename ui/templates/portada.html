@@ -1,0 +1,307 @@
+{% extends "base.html" %}
+{% from "_iconos.html" import icono %}
+{% from "_clima_escena.html" import escena %}
+{% block titulo %}Portada · PersonalOS{% endblock %}
+
+{% block contenido %}
+{#- Dirección 01, «Columna diaria» (design/Old/dashboard/01-columna-diaria.html):
+    una columna estrecha con la fecha y el clima, y otra ancha con la cartera,
+    las notas y lo que espera una decisión. Cada bloque pinta lo que su módulo
+    ya devuelve y tiene su estado vacío: un dato que falta se omite, nunca se
+    pinta como 0 ni como None. El tiempo es un bloque más, con la misma tarjeta
+    y el mismo título con icono y enlace que los demás (S2): no lleva tinte
+    propio porque el cielo ya es el fondo de la página, y un tinte encima lo
+    ensuciaría. Los demás se tiñen según lo que son (design/system.md,
+    «Tintes»); si se tiñe todo, ningún bloque destaca. El título de cada bloque
+    es también su puerta al módulo, así el acceso no gasta una fila más de alto.
+
+    El orden y lo que se ve son una preferencia (S6) y se eligen en Opciones: la
+    plantilla recorre `datos.bloques` —ya sin los ocultos y en el orden guardado—
+    y pinta el suyo. La columna la decide el bloque y no el orden, así que lo que
+    el usuario mueve es el orden de lectura y no la rejilla; una columna que se
+    queda sin bloques no se pinta, y la otra ocupa el ancho entero. -#}
+{% set MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] %}
+
+{#- Una fecha ISO en corto: «2026-11-06» se lee «6 nov». -#}
+{% macro fecha_corta(iso) -%}
+{% if iso and iso|length >= 10 %}{{ iso[8:10]|int }} {{ MESES[iso[5:7]|int - 1] }}{% else %}—{% endif %}
+{%- endmacro %}
+
+{#- Un número con un decimal y coma decimal: 4.2 se lee «4,2». -#}
+{% macro decimal(valor) -%}
+{{ '%.1f'|format(valor)|replace('.', ',') }}
+{%- endmacro %}
+
+{#- La probabilidad de lluvia: sin dato, una raya. Un 0 % afirmaría que no
+    llueve, y eso no consta. -#}
+{% macro probabilidad(valor) -%}
+{% if valor is none %}sin dato de lluvia{% else %}{{ valor }} % de probabilidad{% endif %}
+{%- endmacro %}
+
+<header class="cabecera portada-intro">
+  <div>
+    <p class="portada-ceja">Tu centro de mando</p>
+    <h1>Lo importante, <em>hoy.</em></h1>
+    <p class="sub">Una vista breve de lo que merece tu atención ahora.</p>
+  </div>
+  <div class="portada-momento" aria-label="Momento actual">
+    <span class="portada-momento-dia">{{ datos.ahora.fecha[:1]|upper }}{{ datos.ahora.fecha[1:] }}</span>
+    <span class="portada-momento-hora">{{ datos.ahora.hora }}</span>
+  </div>
+</header>
+
+<nav class="portada-atajos" id="portada-atajos" aria-label="Atajos rápidos">
+  <a class="portada-atajo" href="/modulo/finance">{{ icono("finance") }}<span>Registrar gasto</span></a>
+  <a class="portada-atajo" href="/modulo/captura">{{ icono("captura") }}<span>Añadir nota</span></a>
+  <a class="portada-atajo" href="/modulo/lector">{{ icono("lector") }}<span>Leer artículo</span></a>
+  <a class="portada-atajo" href="/modulo/trading">{{ icono("trading") }}<span>Analizar cartera</span></a>
+</nav>
+
+{#- El cielo ocupa la página entera (A1): la capa del degradado y su escena. El
+    bloque vive en `_cielo.html` porque la pantalla del Clima pinta el mismo
+    cielo (S3), y `data-cielo` y `data-noche` ya vienen puestos en el `body`. -#}
+{% include "_cielo.html" %}
+
+{% set estrecha = datos.bloques|selectattr('columna', 'equalto', 'estrecha')|list %}
+{% set ancha = datos.bloques|selectattr('columna', 'equalto', 'ancha')|list %}
+
+{#- Un protagonista por estado (S7). Antes las cinco cifras grandes medían lo
+    mismo, así que nada mandaba: la cartera, la temperatura y los contadores
+    competían de igual a igual y el ojo no tenía por dónde entrar. Manda lo que
+    espera una decisión; si no hay nada que decidir, manda la cartera. El clima
+    nunca: es ambiente, no una tarea. La clase la lee tokens.css, y aquí sólo se
+    decide quién la lleva. -#}
+{% set protagonista = 'pendientes' if (datos.pendientes.deudas or datos.pendientes.borradores) else 'cartera' %}
+
+{% if datos.alertas %}
+<section class="card portada-alertas" id="portada-alertas" aria-label="Alertas activas">
+  <div class="portada-alertas-cabecera">
+    <span class="portada-ceja">Atención proactiva</span>
+    <span class="portada-alertas-conteo">{{ datos.alertas|length }} {{ 'aviso' if datos.alertas|length == 1 else 'avisos' }}</span>
+  </div>
+  <ul class="alerta-lista">
+    {% for a in datos.alertas %}
+      <li class="alerta-fila">
+        <span class="alerta-badge {{ a.severidad }}">{{ a.severidad|upper }}</span>
+        <a class="alerta-titulo" href="{{ a.enlace }}">{{ a.titulo }}</a>
+        {% if a.detalle %}<span class="alerta-detalle">{{ a.detalle }}</span>{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<div class="portada{% if datos.columnas == 'una' %} portada-una{% endif %}">
+
+  {% if estrecha %}
+  {#- Columna estrecha: la fecha y el clima. -#}
+  <div class="portada-columna">
+   {% for b in estrecha %}
+    {% if b.clave == 'ahora' %}
+    <section class="card widget" id="portada-ahora" aria-labelledby="w-ahora">
+      <h2 id="w-ahora">Ahora</h2>
+      {#- La fecha empieza en mayúscula: el usuario no quiere minúsculas en los
+          textos de la portada (A4), y el backend la manda en minúscula. -#}
+      <p class="ahora-fecha">{{ datos.ahora.fecha[:1]|upper }}{{ datos.ahora.fecha[1:] }}</p>
+      <p class="ahora-hora">{{ datos.ahora.hora }}</p>
+    </section>
+    {% elif b.clave == 'clima' %}
+    {#- El tiempo, como una tarjeta más (S2): la misma que la cartera y los días,
+        con el título de puerta al módulo. Sin tinte propio: el cielo ya es el
+        fondo de la página. Conserva el contenido de la minisla que hubo aquí
+        —lugar, máximo, condición con su dibujo, probabilidad, máximo y mínimo,
+        milímetros y la fecha de la previsión vieja— con las clases de los otros
+        bloques. -#}
+    <section class="card widget" id="portada-clima" data-tono="clima" aria-labelledby="w-clima">
+      <h2 id="w-clima"><a href="/modulo/clima">{{ icono("clima") }}<span>El tiempo</span></a></h2>
+      {% if datos.clima.lugar %}<p class="detalle">{{ datos.clima.lugar }}</p>{% endif %}
+      {% set hoy = datos.clima.hoy %}
+      {% if hoy %}
+        {#- La cifra grande es el máximo del día: es el dato que hay. La
+            temperatura de ahora no la da la previsión diaria. -#}
+        <p class="cifra">{{ hoy.t_max|round|int }}°</p>
+        <p class="detalle">
+          {{ escena(hoy.descripcion, clase='clima-escena') }}
+          <span>{{ hoy.descripcion[:1]|upper }}{{ hoy.descripcion[1:] }}</span>
+        </p>
+        <p class="detalle">{{ probabilidad(hoy.prob_lluvia) }}</p>
+        <p class="clima-meta">máx {{ hoy.t_max|round|int }}° · mín {{ hoy.t_min|round|int }}°</p>
+        <p class="clima-meta">{{ decimal(hoy.lluvia_mm) }} mm</p>
+        {#- La portada no sale a la red: si la caché es vieja, se dice de cuándo es
+            en vez de llamarla «hoy». -#}
+        {% if datos.clima.desactualizado %}
+          <p class="pie">Previsión del {{ fecha_corta(hoy.fecha) }}</p>
+        {% endif %}
+      {% else %}
+        <div class="vacio">
+          <strong>Sin previsión ahora mismo</strong>
+          {% if datos.clima.error %}{{ datos.clima.error }}. {% endif %}Abrí el clima para consultarla.
+        </div>
+      {% endif %}
+    </section>
+
+    {% elif b.clave == 'dias' %}
+    {% if datos.clima.proximos %}
+      <section class="card widget tinte-dias" id="portada-dias" data-tono="clima" aria-labelledby="w-dias">
+        <h2 id="w-dias"><a href="/modulo/clima">{{ icono("clima") }}<span>Los próximos días</span></a></h2>
+        <ul class="dias">
+          {% for d in datos.clima.proximos %}
+            <li>
+              <span class="dia">{{ d.dia_semana|capitalize }}</span>
+              <span class="temps">{{ d.t_max|round|int }}° <span class="min">{{ d.t_min|round|int }}°</span></span>
+              {% if d.prob_lluvia is none %}
+                <span class="prob cero">—</span>
+              {% else %}
+                <span class="prob">{{ d.prob_lluvia }} %</span>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+    {% endif %}
+   {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if ancha %}
+  {#- Columna ancha: la cartera, las notas y lo que espera una decisión. -#}
+  <div class="portada-columna">
+   {% for b in ancha %}
+    {% if b.clave == 'cartera' %}
+    <section class="card widget tinte-cartera{% if protagonista == 'cartera' %} protagonista{% endif %}" id="portada-cartera" data-tono="cartera" aria-labelledby="w-cartera">
+      <h2 id="w-cartera"><a href="/modulo/cartera">{{ icono("cartera") }}<span>Cartera</span></a></h2>
+      {% if datos.cartera.filas %}
+        <div class="cartera-cabeza">
+          <div>
+            {% if datos.cartera.total %}
+              <p class="cifra">{{ datos.cartera.total }} EUR</p>
+            {% elif datos.cartera.valorado %}
+              {#- Falta el precio de alguna posición: hay total parcial, no cero. -#}
+              <p class="cifra">{{ datos.cartera.valorado }} EUR</p>
+            {% endif %}
+            <p class="detalle">{{ datos.cartera.posiciones }} {{ 'posición' if datos.cartera.posiciones == 1 else 'posiciones' }} · {{ datos.cartera.con_ticker }} con ticker{% if not datos.cartera.total %} · sin precio en parte de la cartera{% endif %}</p>
+          </div>
+          {% set cambio = datos.cartera.cambio %}
+          {% if cambio %}
+            {#- El estado va en el triángulo, no en la letra: --color-success y
+                --color-danger no llegan a AA como texto en tema claro. -#}
+            <p class="cambio {{ 'sube' if cambio.sube else 'baja' }}">
+              {{ cambio.texto }}
+              {#- La variación es siempre desde la valoración anterior: «hoy» sólo
+                  cuando las dos son de días consecutivos y la última es de hoy. -#}
+              <span class="cuando">{% if cambio.hoy %}hoy{% else %}desde el {{ fecha_corta(cambio.desde) }}{% endif %}</span>
+            </p>
+          {% endif %}
+        </div>
+        <ul class="pesos">
+          {% for f in datos.cartera.filas %}
+            <li>
+              <span class="nombre">
+                <a class="portada-pos-enlace" href="/modulo/cartera#r-{{ f.instrumento|replace('.', '-')|replace('=', '-') }}">{{ f.instrumento }}</a>
+                {#- El nombre de la clase lo pone el módulo: la portada pinta lo
+                    mismo que la cartera sin traducir por su cuenta. -#}
+                <small>{% if f.ticker %}{{ f.ticker }} · {% endif %}{{ f.clase_nombre }}</small>
+              </span>
+              {#- La barra es decorativa: el peso real va en texto al lado. -#}
+              <span class="composicion-carril" aria-hidden="true"><span style="width: {{ f.ancho }}%"></span></span>
+              <span class="pct">{{ f.peso }} %</span>
+            </li>
+          {% endfor %}
+        </ul>
+        {% if datos.cartera.valorado_el %}
+          <p class="pie">Valorado el {{ fecha_corta(datos.cartera.valorado_el) }}</p>
+        {% endif %}
+        {%- if datos.cartera.tipos_viejos %}
+          {#- El total es real, pero convertido con el cambio de otro día. -#}
+          <p class="pie">Tipos del BCE del {{ fecha_corta(datos.cartera.tipos_el) }}</p>
+        {%- endif %}
+      {% else %}
+        <div class="vacio">
+          <strong>Sin posiciones valoradas</strong>
+          {#- Sin precio no hay valor ni peso: se dice cuántas esperan, no un 0. -#}
+          {% if datos.cartera.posiciones %}
+            {{ datos.cartera.posiciones }} {{ 'posición espera' if datos.cartera.posiciones == 1 else 'posiciones esperan' }} un precio para poder valorarse.
+          {% else %}
+            Registrá una compra y la cartera se construye sola.
+          {% endif %}
+        </div>
+      {% endif %}
+    </section>
+    {% elif b.clave == 'notas' %}
+    <section class="card widget tinte-notas" id="portada-notas" data-tono="captura" aria-labelledby="w-notas">
+      {#- El enlace lleva su propia clase porque es el único título del bloque
+          que es una frase entera: se le da aire en tokens.css sin tocar el
+          resto de los títulos, que son una palabra. -#}
+      <h2 id="w-notas"><a class="enlace-notas" href="/modulo/captura">{{ icono("captura") }}<span>Notas sin organizar</span></a></h2>
+      {% if datos.notas.total %}
+        <p class="cuenta-notas">
+          <span class="num">{{ datos.notas.total }}</span>
+          {{ 'espera' if datos.notas.total == 1 else 'esperan' }} en la bandeja
+        </p>
+        {% if datos.notas.ultimas %}
+          <ul class="recientes">
+            {% for n in datos.notas.ultimas %}
+              <li><span class="titulo">{{ n.titulo }}</span></li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      {% else %}
+        <div class="vacio">
+          <strong>La bandeja está vacía</strong>
+          Mandá una nota al bot y aparece aquí.
+        </div>
+      {% endif %}
+    </section>
+    {% elif b.clave == 'pendientes' %}
+    <section class="card widget tinte-aviso{% if protagonista == 'pendientes' %} protagonista{% endif %}" id="portada-pendientes" data-tono="finance" aria-labelledby="w-finance">
+      <h2 id="w-finance"><a href="/modulo/finance">{{ icono("finance") }}<span>Pendiente de decidir</span></a></h2>
+      {% if datos.pendientes.deudas or datos.pendientes.borradores %}
+        <ul class="pendientes">
+          {% if datos.pendientes.deudas %}
+            <li>
+              <span class="num">{{ datos.pendientes.deudas }}</span>
+              <span class="que">{{ 'deuda pendiente de cobro' if datos.pendientes.deudas == 1 else 'deudas pendientes de cobro' }}</span>
+            </li>
+          {% endif %}
+          {% if datos.pendientes.borradores %}
+            {#- El borde de advertencia es estado, no decoración: es el gasto que
+                espera que alguien lo confirme. -#}
+            <li class="avisa">
+              <span class="num">{{ datos.pendientes.borradores }}</span>
+              <span class="que">{{ 'gasto compartido por confirmar' if datos.pendientes.borradores == 1 else 'gastos compartidos por confirmar' }}</span>
+            </li>
+          {% endif %}
+        </ul>
+      {% else %}
+        <div class="vacio">
+          <strong>Nada espera una decisión</strong>
+          Sin deudas pendientes ni gastos por confirmar.
+        </div>
+      {% endif %}
+    </section>
+    {% endif %}
+   {% endfor %}
+  </div>
+  {% endif %}
+
+</div>
+<script>
+(() => {
+  const nodos = document.querySelectorAll(".portada-momento-hora, .ahora-hora");
+  if (!nodos.length || typeof Intl === "undefined") return;
+  const fmt = new Intl.DateTimeFormat("es-ES", {
+    timeZone: "Europe/Madrid",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  const refrescar = () => {
+    const hora = fmt.format(new Date());
+    nodos.forEach((n) => { n.textContent = hora; });
+  };
+  refrescar();
+  setInterval(refrescar, 15000);
+})();
+</script>
+{% endblock %}

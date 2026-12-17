@@ -1,0 +1,137 @@
+{#- La tarjeta de la bandeja de Telegram (S1, S4, S5), que vive en su propia
+    pantalla, `/bandeja` (S2). Ya no se comparte con Notas ni con AvaricIA: Notas
+    se queda con lo que está en Obsidian y AvaricIA con sus gastos y deudas.
+
+    Espera `datos` —el estado del bot, los chips y la lista, de `_datos_telegram`
+    en `app.py`—, `volver` —la pantalla a la que vuelven los POST— y `ruta` —la
+    dirección de esta misma pantalla, para los chips, que son GETs de una vista y
+    no escrituras—, y, si la hay, `aviso_telegram` con el resultado de la última
+    escritura.
+
+    La tarjeta no finge que hay alguien escuchando (S4): si el bot no está, dice
+    el motivo en vez de una frase amable. Y lo pendiente se ve con su texto y su
+    hora, porque lo que no se pudo clasificar no se tira (S2).
+
+    Cuatro cosas que son enlaces GET y formularios POST de verdad, sin
+    JavaScript: los chips llevan a la vista filtrada (S4), cada fila pendiente
+    deja fijar su clasificación (S5) y las dos clasificaciones que son trabajo de
+    otro módulo sólo enlazan a su formulario: escribir la transacción o la
+    posición desde acá sería un segundo camino para el mismo dato (L5). El texto
+    del mensaje no viaja a esos formularios porque ninguno lee parámetros de la
+    URL: pasarlo sería inventar un campo que la otra pantalla no entiende.
+
+    La cuarta es «Buscar nuevos»: lee la carpeta del buzón de la nube
+    (S4 de `buzon-nube.md`) sin pasar por Telegram. No lleva campos: la ruta y
+    el comando de la traída salen de `buzon.yaml`, nunca de la petición. -#}
+<section class="card panel" aria-labelledby="t-telegram">
+  <h2 id="t-telegram">Telegram <span class="cuenta">{{ datos.total }}</span></h2>
+
+  {% if aviso_telegram %}
+    <p class="aviso">{{ aviso_telegram }}</p>
+  {% endif %}
+
+  {% if datos.en_la_nube %}
+    {#- S1 de `buzon-nube.md`: con el webhook puesto, Telegram entrega en la nube
+        y el PC no pregunta. No es un fallo —no hay hilo a propósito— y decir
+        «no arrancó» sería mentir al revés. -#}
+    <p class="ayuda">Los mensajes los recibe la nube: el PC los lee del buzón.</p>
+  {% elif datos.escuchando %}
+    <p class="ayuda">El bot está escuchando: lo que llegue se guarda solo.</p>
+  {% else %}
+    <p class="ayuda">{{ datos.motivo }}</p>
+  {% endif %}
+
+  {#- POST de verdad y 303 a la vuelta, como los demás formularios de la casa:
+      sin JavaScript, y recargar no repite la pasada. -#}
+  <form class="formulario" method="post" action="/telegram/refrescar">
+    <input type="hidden" name="volver" value="{{ volver }}">
+    <div class="acciones">
+      <button class="btn primary" type="submit">Refrescar ahora</button>
+    </div>
+  </form>
+
+  {#- S4: un chip por clasificación con su conteo, todos enlazados. El
+      vocabulario lo pone `core/telegram.py`, así que un chip a cero también se
+      pinta: dice que esa clasificación existe y que hoy está vacía. El activo se
+      distingue por el `aria-current` y por el peso visual del botón. -#}
+  <nav class="opciones" aria-label="Clasificaciones de la bandeja de Telegram">
+    {% for c in datos.clasificaciones %}
+      <a class="btn{% if c.activa %} primary{% endif %}"
+         data-clasificacion="{{ c.clave }}"
+         {% if c.activa %}aria-current="true" {% endif %}
+         href="{{ ruta }}?clasificacion={{ c.clave }}">{{ c.etiqueta }} <span class="cuenta">{{ c.cuenta }}</span></a>
+    {% endfor %}
+  </nav>
+
+  {% if datos.pendientes %}
+    {#- S3: la fila es una lista de cuatro piezas —miniatura, texto, fecha y
+        acción—, no la rejilla de `.fila`, cuya primera columna mide 110 px y
+        aplastaba el mensaje en vertical. El texto se queda el ancho que le toca
+        y la fecha y la acción van al lado. La miniatura es la imagen del
+        artículo, servida desde casa (`/miniatura/<clave>`, S1), y cuando no hay
+        imagen —sin red, sin `og:image`— cae al monograma de hoy: el sitio de un
+        «para leer» y el tipo en todo lo demás. Un enlace se reconoce por su
+        imagen y su título, nunca por su URL.
+
+        S4: en una foto, `fila.miniatura` es su propia imagen, pedida por
+        `/adjunto/<update_id>/miniatura`; la descarga la hace el servidor cuando
+        el navegador la pide. Un documento no tiene miniatura y se lee por su
+        nombre, que va en el detalle junto con su tipo. Un adjunto guardado no
+        pinta el `motivo` del bot: el hueco que lo nombraba ya no existe. -#}
+    <ul class="bandeja-lista">
+      {% for fila in datos.pendientes %}
+        <li class="bandeja-fila" data-update="{{ fila.update_id }}">
+          <span class="bandeja-miniatura" aria-hidden="true">
+            {%- if fila.miniatura -%}
+              <img src="{{ fila.miniatura }}" alt="" loading="lazy" width="34" height="34">
+            {%- else -%}
+              {{ fila.inicial }}
+            {%- endif -%}
+          </span>
+          <span class="bandeja-texto">
+            <span class="bandeja-titulo">
+              {% if fila.url %}
+                <a href="{{ fila.url }}" rel="noopener noreferrer">{{ fila.titulo }}</a>
+              {% else %}
+                {{ fila.titulo }}
+              {% endif %}
+            </span>
+            {#- S2: el texto que escribió la persona, sin la URL y recortado por
+                la hoja a una línea y media. Si no añade nada al título, no se
+                repite. -#}
+            {% if fila.preview %}<span class="bandeja-preview">{{ fila.preview }}</span>{% endif %}
+            <span class="bandeja-detalle">
+              {{ fila.clasificacion_etiqueta }}{% if fila.dominio %} · {{ fila.dominio }}{% endif %}{% if fila.detalle_adjunto %} · {{ fila.detalle_adjunto }}{% endif %}{% if fila.motivo %} · {{ fila.motivo }}{% endif %}
+            </span>
+          </span>
+          <span class="bandeja-fecha">{{ fila.cuando }}</span>
+          <span class="bandeja-accion">
+            {% if fila.clasificacion == "deuda" %}
+              <a class="btn" href="{{ datos.vuelta_de_deuda }}">Cargar la deuda en Finanzas</a>
+            {% elif fila.clasificacion == "posicion" %}
+              <a class="btn" href="{{ datos.vuelta_de_posicion }}">Cargar la posición en Cartera</a>
+            {% else %}
+              {#- S5: fijar la etiqueta y volver a esta misma vista, con su filtro.
+                  `deuda` y `posicion` no están en la lista a propósito (L5). -#}
+              <form class="acciones" method="post" action="/telegram/reclasificar">
+                <input type="hidden" name="update_id" value="{{ fila.update_id }}">
+                <input type="hidden" name="volver" value="{{ volver }}">
+                <input type="hidden" name="filtro" value="{{ datos.filtro }}">
+                <select name="clasificacion" aria-label="Reclasificar «{{ fila.titulo }}»">
+                  {% for opcion in datos.reclasificables %}
+                    <option value="{{ opcion.clave }}"{% if fila.clasificacion == opcion.clave %} selected{% endif %}>{{ opcion.etiqueta }}</option>
+                  {% endfor %}
+                </select>
+                <button class="btn" type="submit">Reclasificar</button>
+              </form>
+            {% endif %}
+          </span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% elif datos.filtro %}
+    <p class="ayuda">No hay nada en «{{ datos.etiqueta_filtro }}».</p>
+  {% else %}
+    <p class="ayuda">No hay nada pendiente de clasificar.</p>
+  {% endif %}
+</section>

@@ -1,0 +1,32 @@
+# PersonalOS
+
+> Modular, local-first, privacy-focused personal OS and AI second brain built with FastAPI (zero-JS SSR), SQLite (WAL + FTS5), and a Cloudflare Worker webhook inbox.
+
+## Architecture & Core Invariants
+
+- **Zero-JS Server-Rendered UI** (`ui/templates/`, `ui/static/tokens.css`, `ui/static/app.css`): Every web screen renders HTML on the server via Jinja2 and submits mutations with `<form method="post">` + `303 See Other` redirects. Regression tests (`tests/test_ui_smoke.py`) forbid `<script`, `onclick=`, and `javascript:`.
+- **Fail-Closed Privacy Router** (`core/router.py`, `providers.yaml`, [ADR 002](docs/adr/002-router-de-ia-fallo-cerrado.md)): Every AI call declares `private`, `internal`, or `public`. Requests fail closed if the authorized provider for that tier lacks credentials or is unreachable; private data never falls back to external APIs.
+- **Fault-Isolated Module Registry** (`modules/registry.py`, [ADR 003](docs/adr/003-dashboard-como-espina.md)): The FastAPI shell (`app.py`) discovers modules dynamically via `ModuloBase`; missing vaults, API keys, or optional modules degrade gracefully without crashing the dashboard.
+- **Single SQLite Database** (`core/db.py`, [ADR 001](docs/adr/001-tres-planos-de-datos.md)): Uses SQLite in WAL mode + FTS5 full-text search for Obsidian vaults (`core/cerebro.py`) alongside module tables.
+- **Financial Precision & Multi-Agent Council** (`core/money.py`, `modules/markets/`, `modules/trading/`): Shared expenses store integer minor units (cents) enforced by SQLite `CHECK` constraints (`sum(split) = amount`), while market holdings use `Decimal` (never `float`). The investment council compacts context batches (`MAX_CARACTERES_TANDA`), restricts rotation to free-tier providers (`modules/trading/respaldo.py`), and audits figures deterministically (`modules/trading/verificacion.py`).
+
+## Repository Map
+
+- `app.py`: FastAPI application shell, dashboard, auth/origin guards (`core/acceso.py`, `core/guardia.py`), and router registration.
+- `core/`: Shared infrastructure (`db.py`, `router.py`, `config.py`, `cerebro.py`, `cerebro_router.py`, `patrimonio.py`, `proactivo.py`, `backup.py`, `telegram.py`).
+- `modules/`: Domain modules (`agenda`, `capture`, `finance`, `markets`, `reader`, `trading`, `weather`) following `queries()` / `commands()` / `crear_router(shell)`.
+- `nube/`: Standalone Cloudflare Worker (`src/index.js`) for Telegram webhook buffering + morning weather cron, tested via `node --test nube/test/*.test.js`.
+- `scripts/datos_de_ejemplo.py`: Idempotent synthetic demo seeder (shared expenses, articles, Linköping weather, Warhammer painting notes, LMT/NVDA/AMD portfolio).
+
+## Key Endpoints
+
+- Web UI: `/`, `/modulo/clima`, `/modulo/captura`, `/modulo/cartera`, `/modulo/trading`, `/modulo/finance`, `/modulo/lector`, `/modulo/agenda`, `/bandeja`, `/consumo`, `/opciones`
+- JSON APIs: `/estado`, `/api/patrimonio`, `/api/proactivo/alertas`, `/api/proactivo/briefing`, `/api/cerebro/buscar`, `/api/cerebro/grafo`, `/api/cerebro/lint`, `/api/trading/scorecard`, `/api/trading/tesis`
+
+## Commands for Agents
+
+- **Demo seed & run**: `python scripts/datos_de_ejemplo.py --dir ./demo-data` then `VICTORIA_ENV=demo VICTORIA_DATA_DIR=./demo-data VICTORIA_VAULT_ROOT=./demo-data/vault-demo uvicorn app:app --port 8000`
+- **Python tests**: `python -m pytest -q`
+- **Worker tests**: `node --test nube/test/*.test.js`
+- **Agent rules**: [AGENTS.md](AGENTS.md)
+- **ADRs**: [docs/adr/](docs/adr/)

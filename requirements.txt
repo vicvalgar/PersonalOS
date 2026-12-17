@@ -1,0 +1,20 @@
+# VictorIA · dependencias del backend
+# Instalar con: python -m pip install -r requirements.txt
+
+fastapi>=0.110
+uvicorn[standard]>=0.27
+jinja2>=3.1
+pyyaml>=6.0
+
+# Sólo para desarrollo y pruebas
+pytest>=8.0
+
+# Reader + TTS (F6). Todo local: después de la descarga del modelo, nada sale
+# del equipo. Kokoro 82M en fp32 — int8 es una regresión en CPUs sin VNNI
+# (RTF 0,27 -> 1,26) y deja de ser tiempo real.
+kokoro-onnx>=0.4
+numpy>=2.0
+onnxruntime>=1.17
+trafilatura>=2.0
+pypdf>=5.0
+edge-tts>=6.1

@@ -1,0 +1,4264 @@
+/* VictorIA · tokens de UI
+   Fuente única del aspecto (03_UI_ESTILO_APPLE.md §2).
+   Ningún componente usa un valor literal de color, tipografía o radio. */
+
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+
+  --text-xs: 12px;  --text-sm: 13px;  --text-base: 15px; --text-md: 17px;
+  --text-lg: 22px;  --text-xl: 28px;  --text-2xl: 34px;
+  /* Cifra protagonista de una pantalla (la temperatura del clima). No es un
+     tamaño de texto: no se usa para leer, sólo para un número que manda. */
+  --text-display: 76px;
+
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+  --space-6: 24px; --space-8: 32px; --space-12: 48px;
+
+  --radius-control: 8px; --radius-card: 12px; --radius-sheet: 20px;
+
+  --accent: #007AFF;
+  /* El texto que se apoya sobre el acento. Sobre `#007AFF` el blanco da 4,02:1 y
+     AA pide 4,5:1 para texto normal, así que el activo de la navegación no
+     pasaba. El negro da 5,23:1. Es la misma decisión que ya se tomó con los tres
+     semánticos: una superficie rellena lleva texto oscuro. Cada preset de acento
+     declara su propio valor, porque el que pasa depende del color. */
+  --texto-sobre-acento: #000000;
+  --color-danger: #FF3B30;
+  --color-warning: #FF9500;
+  --color-success: #34C759;
+  /* El borde de un estado es un componente, no texto: WCAG 1.4.11 le pide 3:1
+     contra el fondo. El naranja de relleno como borde daba 2,20:1 sobre blanco
+     y 1,97:1 sobre --bg-raised, así que el aviso se veía igual que un bloque
+     cualquiera. Este tono, más oscuro, da 5,02:1 y 4,50:1. */
+  --borde-aviso: #B45309;
+  /* El verde y el rojo de la variación del mosaico de Cartera. Siguen como token
+     propio y no como mezcla con --text-primary, que era lo que había antes del
+     35 %: atado al color del texto, en oscuro salía pastel.
+
+     Tratamiento 2 «Salón» (design/cartera-tratamientos/tablero-2-salon.html,
+     elegido por el usuario): la pieza pasa a clara y el estado se oscurece para
+     leerse como texto de pieza. Dan 5,95:1 y 6,16:1 sobre la pieza claro y
+     5,66:1 y 5,86:1 sobre --bg-raised (la tabla), los cuatro por encima del
+     4,5:1 de AA. ΔE76 entre los dos: 179,8 —la distancia grande es querida, no
+     un efecto: los dos estados no se confunden ni en pantallas mal calibradas. */
+  --cartera-up: #1B6E33;
+  --cartera-dn: #B3261E;
+  /* --- El mosaico de Cartera: dos superficies y un borde --------------------
+     El mosaico **no está dentro de una tarjeta**: `closest('.card')` da null y
+     su fondo es transparente, así que se apoya en la página. Son dos
+     superficies, no tres.
+
+     Tratamiento 2 «Salón» (design/cartera-tratamientos/tablero-2-salon.html,
+     elegido por el usuario): se deshace el verde y la pieza se aclara. El dolor
+     que nombra el usuario era de legibilidad: «con el fondo verde no se
+     apreciaba bien nada, el mosaico parecía gris y la fuente también». Las
+     medidas decían lo mismo: con la pieza oscura #2E2E2E el texto claro de
+     pieza quedaba a 8,12:1 pero la pieza entera se hundía contra la página.
+
+     Ahora el lienzo es la **pared cálida neutra** #E9E4DB y la pieza una
+     porcelana #FAF8F3 con TEXTO OSCURO (la Regla del Texto Oscuro, aplicada al
+     mosaico: superficie clara, tinta oscura). El texto de pieza pasa a
+     15,53:1 primario y 6,81:1 secundario, nada por debajo de 12 px.
+
+     El contorno lo sigue definiendo el **borde de 1 px, no el relleno**: pieza
+     contra lienzo da 1,16:1 y ningún par de grises claros pasa el 3:1 de WCAG
+     1.4.11 —la misma conclusión que ya dejó escrita la re-auditoría del verde.
+     El borde #6E6A62 da 4,25:1 contra el lienzo y 5,07:1 contra la pieza, y
+     ese 1 px es lo que dibuja cada pieza. */
+  --cartera-canvas: #E9E4DB;
+  --cartera-tile: #FAF8F3;
+  /* El borde de 1 px de la pieza: gris grafito cálido, medido contra
+     las dos superficies (ver arriba). */
+  --cartera-edge: #6E6A62;
+  /* La pieza es clara en claro y oscura en oscuro, así que su texto cambia de
+     polaridad con el tema, al revés de como estaba: en claro tinta oscura (sobre
+     #FAF8F3 da 15,53:1) y en oscuro tinta clara (12,63:1 sobre #26262B). */
+  --cartera-tile-texto: rgba(0,0,0,0.88);
+  --cartera-tile-texto-2: rgba(0,0,0,0.66);
+  /* La tinta remota de la pieza («—» sin dato, códigos de detalle). Sube del
+     55 % global al 60 %: el 55 % sobre la porcelana daba 4,47:1, por debajo del
+     4,5:1 de AA; al 60 % da 5,41:1. */
+  --cartera-tile-texto-3: rgba(0,0,0,0.60);
+
+  --bg-base: #FFFFFF;
+  --bg-raised: #F2F2F7;
+  /* Tres niveles de texto, los tres con AA (>=4,5:1) sobre --bg-base y
+     --bg-raised. El terciario estaba en 0.34 (2,38:1) y no se leía; para que
+     llegue a AA tendría que igualarse al secundario, así que el secundario sube
+     a 0.66 y la jerarquía se mantiene: 0.88 / 0.66 / 0.55. */
+  --text-primary: rgba(0,0,0,0.88);
+  --text-secondary: rgba(0,0,0,0.66);
+  --text-tertiary: rgba(0,0,0,0.55);
+  --separator: rgba(0,0,0,0.10);
+
+  /* Dos tintes de fondo, y sólo dos: el bloque que debe tener presencia y el que
+     espera una decisión. No son colores nuevos, son una mezcla de un token con
+     --bg-base. Al 10 % los dos son lo bastante suaves para que el texto siga
+     pasando AA encima: --text-primary da 14,85:1 y 15,47:1 en claro y 16,47:1 y
+     15,99:1 en oscuro; --text-secondary, 6,90:1 y 7,04:1 en claro y 8,63:1 y
+     8,50:1 en oscuro. El tinte nunca sustituye al estado: el color de estado
+     sigue yendo en el borde, en el punto o en la marca, no en la letra. */
+  --tinte-acento: color-mix(in srgb, var(--accent) 10%, var(--bg-base));
+  --tinte-aviso: color-mix(in srgb, var(--color-warning) 10%, var(--bg-base));
+
+  /* Un tono por bloque, para que cada tarjeta se distinga de las demás. Medido:
+     sin tinte, cuatro de las seis tarjetas de la portada y las cinco de la
+     cartera eran el mismo #1C1C1E. El tinte es bajo a propósito —distingue sin
+     competir con el contenido— y el texto se queda en --text-primary. */
+  --tinte-cartera: color-mix(in srgb, var(--color-success) 10%, var(--bg-base));
+  --tinte-notas: color-mix(in srgb, var(--accent) 10%, var(--bg-base));
+  --tinte-dias: color-mix(in srgb, var(--cielo-sol) 10%, var(--bg-base));
+
+  /* Cuánto se tiñe el fondo de un módulo. Es un velo, no un tinte de tarjeta:
+     va sobre --bg-base y lo único que hace es que un módulo no se vea igual que
+     la portada. Se repite en los dos bloques oscuros porque en oscuro mezcla
+     sobre negro y al 6 % no se vería. */
+  --velo-modulo: 6%;
+
+  /* Y cuánto se tiñe el cielo de la portada. Más alto que el del módulo porque
+     el cielo sólo se ve en el aire entre tarjetas —las tarjetas son opacas— y
+     ahí el velo es todo el color que hay. Medido: el sol deja el alto de la
+     página en #FCF2DF, y --text-primary encima sigue en 15,16:1. */
+  --velo-cielo: 14%;
+  /* Sobre qué se mezcla el cielo. En claro, el fondo de la página; en oscuro
+     cambia a `--bg-raised` (ver el bloque del cielo, más abajo). */
+  --cielo-base: var(--bg-base);
+
+  /* Un color por persona en los gastos compartidos. Los cuatro pasan AA sobre
+     los dos fondos claros, con contrastes de 5,56, 5,43, 7,03 y 6,29. */
+  --persona-1: #B4432A;
+  --persona-2: #8A6300;
+  --persona-3: #8E3B6B;
+  --persona-4: #2F6B4F;
+
+  /* La escala de series del reparto: seis pasos del acento hacia el texto. No es
+     una paleta nueva —cada paso es una mezcla de dos tokens que ya existen— y
+     cambia con el tema, porque el acento y el texto cambian. Seis es el tope de
+     clases que la cartera real tiene; una séptima vuelve al primer paso. */
+  --serie-1: var(--accent);
+  --serie-2: color-mix(in srgb, var(--accent) 72%, var(--text-primary));
+  --serie-3: color-mix(in srgb, var(--accent) 48%, var(--text-primary));
+  --serie-4: color-mix(in srgb, var(--accent) 30%, var(--text-primary));
+  --serie-5: color-mix(in srgb, var(--accent) 16%, var(--text-primary));
+  --serie-6: color-mix(in srgb, var(--accent) 8%, var(--text-primary));
+
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+  --shadow-md: 0 4px 16px rgba(0,0,0,0.08);
+
+  /* Paleta de cielo: el color de las escenas del clima. No es acento ni estado:
+     es trazo de dibujo, y por eso vive aparte. Las nubes se quedan en
+     --text-primary para que el color sea el acento del dibujo, no su relleno. */
+  --cielo-sol: #E8A317;
+  --cielo-lluvia: #2E7CC4;
+  --cielo-nieve: #7FA8C9;
+  --cielo-nubes: #6E7F8F;
+  /* Sobre qué se mezcla el cielo cuando ya es de noche. No es un quinto cielo:
+     es el mismo con otra luz, así que la noche cambia la base y no el matiz. */
+  --cielo-noche: #0E1626;
+
+  --dur-fast: 200ms; --dur-base: 300ms;
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* --- Presets de acento (S3) ---------------------------------------------------
+   Ocho presets, cada uno con **su** color de texto encima: el que pasa AA depende
+   del fondo, así que el par se declara junto y no se hereda. Los valores son los
+   de la tabla medida de la especificación (20 colores de Tailwind probados: sólo
+   11 pasan AA en los dos temas; los naranjas, verdes y cianes de la escala 600 no
+   llegan con texto blanco y bajan a la 700).
+
+   Tres bloques por preset, porque hay tres caminos hasta el color:
+     1. el claro, aquí, con `data-acento` y sin tema (o con el tema claro);
+     2. el oscuro elegido, con `data-theme="dark"` (más abajo);
+     3. el oscuro del sistema, sin `data-theme`, dentro de `prefers-color-scheme`.
+   Los dos caminos al oscuro tienen que dar el mismo par o el acento cambiaría al
+   elegir el tema; `tests/test_opciones.py` lo comprueba.
+
+   «Actual» es el acento que ya estaba: se declara igual que los otros siete para
+   que la pantalla pueda enseñar su par medido, y sus valores son los de `:root`.
+   El bloque va antes del tema oscuro: en oscuro mandan las reglas de más abajo. */
+
+html[data-acento="actual"] {
+  --accent: #007AFF;
+  --texto-sobre-acento: #000000;
+}
+html[data-acento="azul"] {
+  --accent: #2563EB;
+  --texto-sobre-acento: #FFFFFF;
+}
+html[data-acento="indigo"] {
+  --accent: #4F46E5;
+  --texto-sobre-acento: #FFFFFF;
+}
+html[data-acento="violeta"] {
+  --accent: #7C3AED;
+  --texto-sobre-acento: #FFFFFF;
+}
+html[data-acento="rosa"] {
+  --accent: #E11D48;
+  --texto-sobre-acento: #FFFFFF;
+}
+html[data-acento="verde"] {
+  --accent: #15803D;
+  --texto-sobre-acento: #FFFFFF;
+}
+html[data-acento="ambar"] {
+  --accent: #B45309;
+  --texto-sobre-acento: #FFFFFF;
+}
+html[data-acento="grafito"] {
+  --accent: #475569;
+  --texto-sobre-acento: #FFFFFF;
+}
+
+html[data-theme="dark"] {
+  --accent: #0A84FF;
+  /* Sobre el acento oscuro el negro da 5,76:1; el blanco, 3,65:1. */
+  --texto-sobre-acento: #000000;
+  /* Sobre negro el naranja de relleno ya pasa de sobra (7,74:1), así que el
+     borde conserva el color de advertencia original. */
+  --borde-aviso: #FF9500;
+  /* Tratamiento 2 «Salón» en oscuro. Sobre la pieza #26262B el verde da 7,61:1
+     y el rojo 5,39:1 (AA de texto); sobre la tarjeta #1C1C1E, 8,59:1 y 6,09:1
+     (para la tabla). ΔE76 entre los dos: 113,9. El rojo sube respecto del
+     #FF3B30 de antes con el mismo motivo de siempre: en oscuro los estados
+     necesitan luz, no saturación. */
+  --cartera-up: #3ED17A;
+  --cartera-dn: #FF6B5F;
+  /* En oscuro la pieza va **un paso por encima** del lienzo y casi dos sobre la
+     página: lienzo #16161A, pieza #26262B, tarjeta #1C1C1E. Pieza contra lienzo
+     da 1,20:1 —por eso, igual que en claro, el contorno lo dibuja el borde:
+     #8F8F97 da 5,62:1 contra el lienzo y 4,69:1 contra la pieza, los dos por
+     encima del 3:1 de WCAG 1.4.11. El texto de pieza da aquí 12,63:1. */
+  --cartera-tile: #26262B;
+  --cartera-edge: #8F8F97;
+  --cartera-canvas: #16161A;
+  /* La pieza es clara en claro y oscura en oscuro: su texto cambia de polaridad
+     con el tema, así que el bloque oscuro repone los tres niveles que en :root
+     van como tinta oscura (ver :root). Sobre #26262B: 12,63:1, 6,33:1 y 5,62:1,
+     los tres por encima del 4,5:1 de AA. */
+  --cartera-tile-texto: rgba(255,255,255,0.92);
+  --cartera-tile-texto-2: rgba(255,255,255,0.66);
+  --cartera-tile-texto-3: rgba(255,255,255,0.62);
+  --bg-base: #000000;
+  --bg-raised: #1C1C1E;
+  --text-primary: rgba(255,255,255,0.92);
+  --text-secondary: rgba(255,255,255,0.66);
+  --text-tertiary: rgba(255,255,255,0.46);
+  --separator: rgba(255,255,255,0.14);
+
+  /* --tinte-acento no se repite aquí: se mezcla con el --accent y el --bg-base
+     de este tema y el oscuro lo resuelve solo (#010D1A).
+
+     --tinte-aviso sí se repite, y con más mezcla. Al 10 % sobre negro da
+     #1A0F00, con una luminancia de 0,0054: el bloque de aviso se veía como un
+     bloque cualquiera, que es justo lo que el borde naranja intenta evitar. Al
+     20 % da #331E00, luminancia 0,0163, y el texto sigue a 15,83:1. El tinte no
+     sustituye al estado: el color de estado sigue yendo en el borde. */
+  --tinte-aviso: color-mix(in srgb, var(--color-warning) 20%, var(--bg-base));
+
+  /* --tinte-acento también se repite, y por un motivo medido. La definición
+     clara mezcla sobre --bg-base, que en oscuro es NEGRO: al 10 % daba #010D1A,
+     con luminancia 0,004, MÁS OSCURO que una tarjeta sin teñir (#1C1C1E,
+     luminancia 0,011). El tinte hundía la caja en vez de darle color, y por eso
+     el tema oscuro se lee plano: teñir era restar. Sobre --bg-raised el tinte
+     conserva el valor y solo cambia el tono. */
+  --tinte-acento: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
+
+  /* Los mismos tres tonos, al 15 % sobre --bg-raised. En oscuro hace falta más
+     mezcla que en claro para que el tono se lea, pero no tanta como para perder
+     el valor de la superficie. Medido con --text-primary encima: cartera
+     #203627 10,9:1 · notas #192C40 11,9:1 · días #3B301D 10,8:1. */
+  --tinte-cartera: color-mix(in srgb, var(--color-success) 30%, var(--bg-raised));
+  --tinte-notas: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
+  --tinte-dias: color-mix(in srgb, var(--cielo-sol) 30%, var(--bg-raised));
+
+  /* El velo del módulo, con más mezcla que en claro: sobre negro el 6 % no se
+     ve. Al 12 % el fondo deja de ser #000000 sin llegar a competir con la
+     tarjeta, que sigue en --bg-raised. */
+  --velo-modulo: 12%;
+
+  /* El del cielo, por el mismo motivo: sin esto se quedaría en el 14 % del
+     claro, que sobre negro se pierde. Medido con el sol: #4A3A14, y
+     --text-primary encima en 9,60:1. */
+  --velo-cielo: 22%;
+  /* Y se mezcla sobre `--bg-raised`, no sobre negro: sobre negro el cielo
+     restaba luz y la portada se veía más oscura que sus tarjetas. */
+  --cielo-base: var(--bg-raised);
+
+  /* Los mismos cuatro matices, aclarados hasta pasar AA sobre negro. */
+  --persona-1: #D46147;
+  --persona-2: #AB7B00;
+  --persona-3: #BF6699;
+  --persona-4: #41946D;
+  /* Los mismos tres del cielo, aclarados para que se lean sobre negro. */
+  --cielo-sol: #F5C044;
+  --cielo-lluvia: #5FA8E8;
+  --cielo-nieve: #A6C9E4;
+  --cielo-nubes: #8A9BAC;
+  --cielo-noche: #070B12;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.40);
+  --shadow-md: 0 4px 16px rgba(0,0,0,0.55);
+}
+
+/* Los mismos ocho presets en el tema oscuro elegido. La especificidad
+   (elemento + dos atributos) gana a `html[data-acento]` y a
+   `html[data-theme="dark"]` sin depender del orden. */
+html[data-theme="dark"][data-acento="actual"] {
+  --accent: #0A84FF;
+  --texto-sobre-acento: #000000;
+}
+html[data-theme="dark"][data-acento="azul"] {
+  --accent: #60A5FA;
+  --texto-sobre-acento: #000000;
+}
+html[data-theme="dark"][data-acento="indigo"] {
+  --accent: #818CF8;
+  --texto-sobre-acento: #000000;
+}
+html[data-theme="dark"][data-acento="violeta"] {
+  --accent: #A78BFA;
+  --texto-sobre-acento: #000000;
+}
+html[data-theme="dark"][data-acento="rosa"] {
+  --accent: #FB7185;
+  --texto-sobre-acento: #000000;
+}
+html[data-theme="dark"][data-acento="verde"] {
+  --accent: #4ADE80;
+  --texto-sobre-acento: #000000;
+}
+html[data-theme="dark"][data-acento="ambar"] {
+  --accent: #FBBF24;
+  --texto-sobre-acento: #000000;
+}
+html[data-theme="dark"][data-acento="grafito"] {
+  --accent: #94A3B8;
+  --texto-sobre-acento: #000000;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) {
+    --accent: #0A84FF;
+    --texto-sobre-acento: #000000;
+    --borde-aviso: #FF9500;
+    --bg-base: #000000;
+    --bg-raised: #1C1C1E;
+    --text-primary: rgba(255,255,255,0.92);
+    --text-secondary: rgba(255,255,255,0.66);
+    --text-tertiary: rgba(255,255,255,0.46);
+    --separator: rgba(255,255,255,0.14);
+
+    /* Mismo motivo que en el bloque oscuro de arriba: al 10 % sobre negro el
+       tinte de aviso desaparece. */
+    --tinte-aviso: color-mix(in srgb, var(--color-warning) 20%, var(--bg-base));
+
+    /* Y los tintes de módulo, que también hay que repetir aquí. Sin esto, con
+       «tema: sistema» el `<html>` no lleva `data-theme` y las tarjetas caían a
+       la definición clara, que mezcla sobre --bg-base = negro: medido, la
+       cartera daba #051409 en vez de #203627. */
+    --tinte-acento: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
+    --tinte-cartera: color-mix(in srgb, var(--color-success) 30%, var(--bg-raised));
+    --tinte-notas: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
+    --tinte-dias: color-mix(in srgb, var(--cielo-sol) 30%, var(--bg-raised));
+
+    /* Y el velo del módulo, por el mismo motivo que los tintes: sin esto, con
+       «tema: sistema» el velo se quedaría en el 6 % del tema claro, que sobre
+       negro no se ve. */
+    --velo-modulo: 12%;
+
+    /* Y el del cielo, que se quedaría en el 14 % del claro. */
+    --velo-cielo: 22%;
+    --cielo-base: var(--bg-raised);
+
+    /* Los mismos cuatro matices, aclarados hasta pasar AA sobre negro. */
+    --persona-1: #D46147;
+    --persona-2: #AB7B00;
+    --persona-3: #BF6699;
+    --persona-4: #41946D;
+    --cielo-sol: #F5C044;
+    --cielo-lluvia: #5FA8E8;
+    --cielo-nieve: #A6C9E4;
+    --cielo-noche: #070B12;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.40);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.55);
+  }
+
+  /* Y los mismos ocho presets en el oscuro del sistema, que es el caso de
+     «tema: sistema»: el `<html>` no lleva `data-theme` y el par oscuro tiene que
+     salir igual que si se hubiera elegido. */
+  html:not([data-theme="light"])[data-acento="actual"] {
+    --accent: #0A84FF;
+    --texto-sobre-acento: #000000;
+  }
+  html:not([data-theme="light"])[data-acento="azul"] {
+    --accent: #60A5FA;
+    --texto-sobre-acento: #000000;
+  }
+  html:not([data-theme="light"])[data-acento="indigo"] {
+    --accent: #818CF8;
+    --texto-sobre-acento: #000000;
+  }
+  html:not([data-theme="light"])[data-acento="violeta"] {
+    --accent: #A78BFA;
+    --texto-sobre-acento: #000000;
+  }
+  html:not([data-theme="light"])[data-acento="rosa"] {
+    --accent: #FB7185;
+    --texto-sobre-acento: #000000;
+  }
+  html:not([data-theme="light"])[data-acento="verde"] {
+    --accent: #4ADE80;
+    --texto-sobre-acento: #000000;
+  }
+  html:not([data-theme="light"])[data-acento="ambar"] {
+    --accent: #FBBF24;
+    --texto-sobre-acento: #000000;
+  }
+  html:not([data-theme="light"])[data-acento="grafito"] {
+    --accent: #94A3B8;
+    --texto-sobre-acento: #000000;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+
+/* Portada · dirección visual nueva: editorial, calmada y orientada a decisión. */
+.portada-intro {
+  align-items: flex-end;
+  background: transparent;
+  border: 0;
+  padding: 20px 0 34px;
+  margin-bottom: 0 !important;
+}
+.portada-intro h1 {
+  font-size: clamp(2.35rem, 4vw, 4.5rem);
+  line-height: .98;
+  letter-spacing: -.065em;
+  font-weight: 650;
+  max-width: 9ch;
+}
+.portada-intro h1 em { color: var(--accent); font-style: normal; }
+.portada-ceja {
+  margin: 0 0 14px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.portada-intro .sub { max-width: 34ch; margin-top: 18px; font-size: 16px; line-height: 1.45; }
+.portada-momento {
+  display: grid;
+  gap: 5px;
+  text-align: right;
+  padding-bottom: 5px;
+  color: var(--text-secondary);
+}
+.portada-momento-dia { font-size: 13px; text-transform: capitalize; }
+.portada-momento-hora { color: var(--text-primary); font: 500 28px/1 var(--font-mono); letter-spacing: -.06em; }
+.portada { gap: 20px; align-items: start; }
+.portada-columna { gap: 20px; }
+.portada .card {
+  border: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
+  border-radius: 18px;
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--text-primary) 5%, transparent);
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+.portada .card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  box-shadow: 0 18px 38px color-mix(in srgb, var(--text-primary) 9%, transparent);
+}
+.portada .widget > h2 { letter-spacing: -.02em; }
+.portada .widget.protagonista { border-top: 3px solid var(--accent); }
+.portada .widget.protagonista .cifra { font-size: clamp(2.2rem, 4vw, 4rem); letter-spacing: -.07em; }
+.portada .cifra { letter-spacing: -.06em; }
+.portada .pesos li { min-height: 42px; }
+.portada .tinte-notas, .portada .tinte-dias { background: color-mix(in srgb, var(--bg-base) 92%, var(--accent)); }
+.portada .tinte-aviso { background: color-mix(in srgb, var(--bg-base) 94%, var(--color-warning)); }
+@media (max-width: 700px) {
+  .portada-intro { align-items: flex-start; padding-top: 8px; }
+  .portada-intro h1 { font-size: 3rem; }
+  .portada-momento { display: none; }
+}
+
+@media (forced-colors: active) {
+  .card, .fila, .aviso, .cabecera { border: 1px solid CanvasText; }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  /* `--bg-pantalla` lo pone cada módulo (ver «El velo de un módulo» más abajo).
+     La portada, las pantallas del shell y cualquier página sin módulo se
+     quedan en --bg-base, que es el valor por defecto. */
+  background: var(--bg-pantalla, var(--bg-base));
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  /* Una cadena sin punto de corte —una URL, un ISIN, un nombre de fichero—
+     ensancha su contenedor y arrastra la página. Se parte en cualquier punto
+     antes que desbordar. */
+  overflow-wrap: anywhere;
+}
+
+/* `minmax(0, 1fr)` y no `1fr`: con `1fr` el mínimo del carril es `auto`, así que
+   una cadena larga sin punto de corte ensancha la columna y desborda la página.
+   Con el mínimo en 0 la columna puede encogerse y el contenido se parte. */
+.shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
+
+/* El ancho de la barra por tramo. Antes eran 220 px fijos y ninguna media query
+   la tocaba: en un móvil de 360 px la barra se comía 220. Por debajo de 900 la
+   barra desaparece y su sitio lo ocupa el menú (ver el bloque de 899 px). */
+@media (min-width: 900px) and (max-width: 1279px) {
+  .shell { grid-template-columns: 180px minmax(0, 1fr); }
+  aside { padding: var(--space-4) var(--space-2); }
+}
+
+/* Por debajo de 900 la barra desaparece y su sitio lo ocupa el menú. El panel se
+   apoya en el `aside` —que es `position:sticky`, así que es su bloque
+   contenedor— y no en el `<details>`, que solo mide lo que mide su botón. */
+.menu-movil { display: none; }
+
+@media (max-width: 899px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  aside {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-2) var(--space-4);
+    border-right: 0;
+    border-bottom: 1px solid var(--separator);
+  }
+  .marca { padding: 0; font-size: var(--text-base); }
+  .nav-escritorio { display: none; }
+  .menu-movil { display: block; }
+  .menu-movil summary {
+    display: block;
+    list-style: none;
+    cursor: pointer;
+    min-height: 44px;
+    line-height: 42px;
+    padding: 0 var(--space-4);
+    border: 1px solid var(--separator);
+    border-radius: var(--radius-control);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+  }
+  .menu-movil summary::-webkit-details-marker { display: none; }
+  .menu-movil summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .menu-movil .panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    background: var(--bg-raised);
+    border-bottom: 1px solid var(--separator);
+    padding: var(--space-2) var(--space-4) var(--space-4);
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+  main { padding: var(--space-6) var(--space-4); }
+}
+
+aside {
+  background: var(--bg-raised);
+  border-right: 1px solid var(--separator);
+  padding: var(--space-6) var(--space-3);
+}
+@supports (backdrop-filter: blur(1px)) {
+  aside {
+    background: color-mix(in srgb, var(--bg-raised) 78%, transparent);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+}
+
+/* En escritorio la barra se queda quieta mientras la página corre. Va en un
+   bloque `min-width`, no en la regla de arriba: el bloque móvil de 899 está
+   ANTES en el archivo y una regla suelta posterior lo pisaría, dejando el
+   `height:100vh` en el móvil. */
+@media (min-width: 900px) {
+  aside {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow: hidden auto;
+  }
+}
+
+.marca {
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  padding: 0 var(--space-3) var(--space-6);
+}
+
+nav a {
+  /* Fila de dos piezas: el icono y su palabra. El `gap` las separa y el
+     `padding` es el mismo por los cuatro lados, así que las diez entradas
+     arrancan en la misma vertical. */
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: background var(--dur-fast) var(--ease-spring);
+}
+nav a:hover { color: var(--text-primary); }
+
+/* El icono es un SVG en línea de 16 px: no es una fuente ni una imagen que se
+   descargue aparte, y hereda el color de la letra, así que aquí sólo hay que
+   fijar el tamaño. `flex: none` evita que la palabra larga lo aplaste cuando la
+   barra se estrecha a 180 px. */
+.icono {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* Cada módulo lleva en el menú el icono de su color: el mismo que tiñe el fondo
+   cuando estás dentro. El dibujo es decoración redundante —la palabra ya dice
+   qué módulo es— así que no necesita AA de texto; aun así los siete tonos se
+   ven sobre los dos fondos de la barra. Portada y Opciones llevan icono pero no
+   tono: no están en el mapa de colores, así que se quedan con `currentColor` y
+   el dibujo toma el color de la letra del menú, como la palabra. */
+nav a[data-tono] .icono { color: var(--tono); }
+
+/* El activo se marca con una barra y un lavado del propio texto, no con un
+   relleno de acento: era el único bloque saturado del marco y pesaba más que
+   cualquier cosa del contenido. La barra es indicador no textual (WCAG 1.4.11
+   pide 3:1) y --accent da 4,02:1 en claro y 5,76:1 en oscuro. Como LETRA no
+   llegaría, por eso la palabra se queda en --text-primary. El lavado usa
+   color-mix sobre --text-primary para que sirva en los dos temas: --bg-base en
+   oscuro es negro y haría un agujero en la barra. */
+nav a[aria-current="page"] {
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Un módulo se marca con SU color. La barra era la del acento en todas, así que
+   en Cartera se veía una barra azul al lado de un punto verde y las dos señales
+   se contradecían. El selector pide `[data-tono]` y no `var(--tono)` a secas:
+   Portada y Opciones heredan el tono del `body` y se pintarían del color del
+   módulo en el que estás. */
+nav a[data-tono][aria-current="page"] {
+  box-shadow: inset 3px 0 0 var(--tono);
+}
+
+/* El tope de 880 dejaba una banda muerta a la derecha en cuanto la ventana
+   pasaba de 1164 px, porque no había `margin-inline: auto`. A 1200 el tope solo
+   entra en pantallas muy anchas y centra en vez de arrinconar. La medida de
+   lectura la llevan sus propios bloques (`.lector-texto` y las notas del
+   consejo, a 62ch), no este tope: por eso subirlo no alarga las líneas.
+
+   `width:100%` no es adorno: `main` es un ítem de rejilla y los márgenes
+   automáticos anulan el estiramiento, así que sin el ancho explícito la
+   columna se encogía a su contenido —739 px medidos a 1440— y dejaba 240 px
+   muertos a la derecha. Con el ancho, ocupa el carril y solo centra cuando
+   el tope entra de verdad. */
+main {
+  padding: var(--space-12) var(--space-8);
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+}
+
+h1 {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0 0 var(--space-2);
+}
+.sub { color: var(--text-secondary); margin: 0 0 var(--space-8); font-size: var(--text-base); }
+
+/* La cabecera de la portada es una banda: al correr la página el título se
+   queda y el contenido pasa por debajo, así que el scroll tiene una referencia.
+   Los márgenes negativos la llevan a los bordes de `main` sin tocar su relleno,
+   que comparten trece plantillas.
+
+   Pegajosa solo de 900 para arriba: por debajo, la barra superior ya es
+   `sticky` con `z-index: 5` y las dos bandas se pelearían por el mismo borde.
+
+   La banda lleva SOLO el título. Con la ceja dentro medía 111 px de alto y se
+   comía el 12 % de una ventana de 900 para siempre; con el título solo son 70.
+   La ceja se queda debajo, dentro del relleno de `main`, y corre con el texto. */
+/* `:not(.fila)` no es un adorno: `cabecera` es también el nombre de la fila de
+   cabecera de las tablas (`fila cabecera`), y la banda se le aplicaba a ella.
+   Ver el bloque de abajo. */
+.cabecera:not(.fila) { margin-bottom: var(--space-2); }
+.cabecera h1 { margin-bottom: 0; }
+@media (min-width: 900px) {
+  /* La banda del título, **nunca la cabecera de una tabla**. Las dos se llaman
+     `cabecera`, y esta regla le daba a la fila de cabecera de las tablas los
+     márgenes negativos de la banda: la fila medía 1187 px dentro de una tarjeta
+     de 1125, y `.card { overflow: hidden }` recortaba «Instrumento» por la
+     izquierda y «Valor» por la derecha. Se excluye por la clase que sólo tiene
+     la fila, así que las siete tablas quedan arregladas de una. */
+  .cabecera:not(.fila) {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: calc(-1 * var(--space-12)) calc(-1 * var(--space-8)) var(--space-2);
+    padding: var(--space-4) var(--space-8) var(--space-3);
+    background: color-mix(in srgb, var(--bg-base) 85%, transparent);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--separator);
+  }
+
+  /* En la portada la banda toma el color del alto de su propio cielo. Con
+     `--bg-base` al 85 % la banda era un rectángulo opaco: en el tema oscuro
+     `--bg-base` es negro, así que el cielo quedaba tapado y el título se
+     apoyaba en un cuadro negro. El resto de las pantallas no lleva
+     `data-cielo` y conserva la banda de siempre. */
+  body[data-cielo] .cabecera:not(.fila) {
+    background: color-mix(in srgb, var(--cielo-alto) 85%, transparent);
+  }
+}
+
+/* El encabezado de sección sube a `--text-xl` y a peso 700. Estaba en 22 px y
+   peso 600, casi el mismo peso visual que el cuerpo: en una pantalla con seis
+   secciones no se veía dónde empieza cada una. La jerarquía se hace con tamaño
+   y peso, no añadiendo contenedores. */
+h2 {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: var(--space-8) 0 var(--space-3);
+}
+
+/* El contorno va completo y no como barra lateral. Sobre una caja con radio de
+   control una barra de 3 px a la izquierda no sigue la curva, desaparece en
+   modo de alto contraste forzado y el detector la cuenta como `side-tab`. Con
+   el borde entero el token no cambia (`--borde-aviso`, que ya pasa 3:1 sobre el
+   fondo elevado) pero la forma sí: se lee como estado, igual que el borde de
+   una tarjeta, y el radio se respeta. */
+.aviso {
+  background: var(--tinte-aviso);
+  border: 1px solid var(--borde-aviso);
+  border-radius: var(--radius-control);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.card {
+  background: var(--bg-raised);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.fila {
+  display: grid;
+  grid-template-columns: 110px 1fr auto;
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  min-height: 44px;
+}
+.fila + .fila { border-top: 1px solid var(--separator); }
+.fila .dia { font-weight: 600; }
+.fila .desc { color: var(--text-secondary); font-size: var(--text-sm); }
+/* La celda «Cantidad · coste medio» lleva dos cifras. En un solo color y un solo
+   peso se leen como una: «10 a 45,20 EUR» no dice cuál es cuál. La cantidad va
+   en texto primario y en negrita; el «a» y el coste medio siguen secundarios. */
+.fila .desc .dato { color: var(--text-primary); font-weight: 600; }
+
+/* La tabla de posiciones tiene tres columnas anchas y, con la tarjeta a 1100 px,
+   la cantidad quedaba a la izquierda y el valor a la derecha: el ojo se perdía
+   entre las dos. Las columnas se acotan y se separan. */
+.tabla-posiciones .fila {
+  grid-template-columns: minmax(180px, 1.2fr) minmax(160px, 1fr) minmax(140px, auto);
+  column-gap: var(--space-8);
+}
+.fila .temp { font-family: var(--font-mono); font-size: var(--text-sm); white-space: nowrap; }
+.fila .lluvia { color: var(--accent); }
+
+.meta {
+  margin-top: var(--space-6);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+}
+
+/* La edad de los precios vive en la misma fila que «Actualizar precios»: la
+   edad y el remedio se leen juntos. Ahí el margen de `.meta` y el de `.aviso`
+   sólo descentran la fila —el aire lo pone el `gap`—, así que se anula. Con
+   `min-width: 0` la frase puede encogerse y partirse en vez de desbordar la
+   tarjeta cuando hay varias posiciones sin precio que nombrar. */
+.edad-precios {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vacio { text-align: center; padding: var(--space-12); color: var(--text-secondary); }
+.vacio strong { display: block; color: var(--text-primary); font-size: var(--text-md); margin-bottom: var(--space-2); }
+
+/* Dentro de una tarjeta el vacío no es una pantalla: es una frase. Centrado y
+   con 48 px por los cuatro lados, una tarjeta sin datos se convierte en un
+   bloque de nada gris de 150 px. Doce plantillas usan `.vacio` como pantalla
+   completa, así que el cambio se limita al interior de un widget. */
+.widget .vacio {
+  text-align: left;
+  padding: var(--space-2) 0 0;
+}
+.widget .vacio strong { font-size: var(--text-base); margin-bottom: var(--space-1); }
+
+a:focus-visible, button:focus-visible, summary:focus-visible,
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cuenta {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--text-tertiary);
+  margin-left: var(--space-2);
+}
+.fila .dia a { color: var(--accent); text-decoration: none; word-break: break-all; }
+.fila .dia a:hover { text-decoration: underline; }
+
+.formulario { padding: var(--space-4) var(--space-6); display: grid; gap: var(--space-4); }
+.formulario label {
+  display: grid; gap: var(--space-2);
+  font-size: var(--text-xs); color: var(--text-secondary);
+  text-transform: uppercase; letter-spacing: 0.04em;
+}
+.formulario input, .formulario textarea {
+  font-family: var(--font-sans); font-size: var(--text-base);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--separator);
+  background: var(--bg-base); color: var(--text-primary);
+  text-transform: none; letter-spacing: normal;
+  resize: vertical;
+}
+.formulario .dos { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+.formulario .acciones { display: flex; align-items: center; gap: var(--space-4); }
+.formulario .btn { min-height: 44px; min-width: 44px; }
+
+.fila.cabecera { font-size: var(--text-xs); color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.04em; }
+.fila.total { font-weight: 600; border-top: 2px solid var(--separator); }
+.clase { font-size: var(--text-xs); color: var(--text-tertiary); font-weight: 400; }
+
+.grafico { padding: var(--space-4); }
+.grafico svg { width: 100%; height: 180px; display: block; }
+.grafico .pie {
+  display: flex; justify-content: space-between;
+  font-family: var(--font-mono); font-size: var(--text-xs);
+  color: var(--text-tertiary); margin-top: var(--space-2);
+}
+.grafico .sube { color: var(--color-success); }
+.grafico .baja { color: var(--color-danger); }
+
+/* --- Botones -----------------------------------------------------------------
+   El sistema describe el botón en 03_UI_ESTILO_APPLE.md §4 y las plantillas ya
+   usaban `.btn` y `.btn primary` sin estilo. Se definen aquí una sola vez, con
+   tokens: el relleno usa --text-primary sobre --bg-base, que da AA en los dos
+   temas (los semánticos no dan AA con texto blanco y no se usan de relleno). */
+
+.btn {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-raised);
+  border: 1px solid var(--text-secondary);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: opacity var(--dur-fast) var(--ease-spring);
+}
+.btn:hover { opacity: 0.86; }
+.btn.primary {
+  color: var(--bg-base);
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+}
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+/* --- Opciones: apariencia ----------------------------------------------------
+   S1, S2 y S3. Reutiliza .card, .panel, .formulario, .bloque, .opciones, .btn,
+   .persona y .etiqueta; lo propio es la rejilla de la paleta, la muestra de cada
+   acento y la medida de su contraste.
+
+   La muestra es el par que el preset declara: el círculo lleva el color de acento
+   y la letra que va encima, así que se ve lo que el número dice. Los cuatro
+   valores llegan de la tabla de `core/preferencias.py` por estilo en línea —son
+   datos medidos, no diseño— y el tema elige cuál de los dos pares se pinta. No
+   hay ningún color literal en esta hoja: el acento sale de `--muestra-*`. */
+
+.paleta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-2);
+}
+
+/* La casilla real queda encima del chip, transparente, igual que en `.persona`:
+   el foco de teclado se ve en el chip con :focus-within y el nombre accesible
+   sale del <label>. */
+.formulario .acento {
+  position: relative;
+  display: block;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.formulario .acento input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.acento .cuerpo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--text-secondary);
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+  transition: background var(--dur-fast) var(--ease-spring),
+              border-color var(--dur-fast) var(--ease-spring);
+}
+.acento:hover .cuerpo { background: var(--bg-raised); }
+.formulario .acento input:checked + .cuerpo {
+  border: 2px solid var(--accent);
+  padding: calc(var(--space-2) - 1px) calc(var(--space-3) - 1px);
+  font-weight: 600;
+}
+.acento:focus-within .cuerpo { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.muestra {
+  grid-row: span 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--muestra-claro);
+  color: var(--texto-muestra-claro);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+html[data-theme="dark"] .muestra {
+  background: var(--muestra-oscuro);
+  color: var(--texto-muestra-oscuro);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .muestra {
+    background: var(--muestra-oscuro);
+    color: var(--texto-muestra-oscuro);
+  }
+}
+
+.acento-nombre { font-size: var(--text-base); color: var(--text-primary); }
+.acento-medida {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Opciones: el orden (S6) -------------------------------------------------
+   Dos listas, una por preferencia: el nombre a la izquierda y sus botones a la
+   derecha. Reutiliza .card, .panel, .bloque, .etiqueta, .ayuda y .btn; lo propio
+   es la fila, la marca de «oculto» y el grupo de botones.
+
+   Cada fila es un formulario porque sin JavaScript el botón pulsado es el único
+   dato que viaja: un formulario por lista no sabría a qué nombre aplicarlo. Los
+   botones se quedan en los 44 px del sistema aunque sean tres por fila: son el
+   único control de la pantalla y se pulsan con el dedo. */
+
+.orden { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.orden li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--separator);
+}
+.orden li:first-child { border-top: 0; }
+.orden .nombre {
+  font-size: var(--text-base);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+/* Un oculto se lee, pero se ve que no está en la app: el color baja a
+   --text-secondary y la marca lo dice con palabras, no sólo con el color. */
+.orden li.oculto .nombre { color: var(--text-secondary); }
+.orden .marca {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.orden .acciones { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.orden .btn {
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
+/* En una pantalla de 360 px el nombre y tres botones no caben en una fila: los
+   botones bajan debajo del nombre y la fila sigue leyéndose. */
+@media (max-width: 600px) {
+  .orden li { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* --- Gastos compartidos: la pantalla principal de Finance --------------------
+   Dirección 01, «Tarjetas cálidas» (design/Old/gastos-compartidos/). Reutiliza
+   .card, .formulario, .vacio y .btn; lo propio es la cabecera del grupo, la
+   lista de gastos y los traspasos. El color de persona va en el punto y en el
+   borde del gasto, nunca detrás de texto (design/system.md, «Personas»). */
+
+.volver { margin: 0 0 var(--space-4); font-size: var(--text-sm); }
+.volver a { color: var(--accent); text-decoration: none; }
+.volver a:hover { text-decoration: underline; }
+
+/* Un color por persona. `--persona` es el que elige cada clase p1..p4; sin
+   clase, el punto cae en el terciario y el borde en el separador. */
+.p1 { --persona: var(--persona-1); }
+.p2 { --persona: var(--persona-2); }
+.p3 { --persona: var(--persona-3); }
+.p4 { --persona: var(--persona-4); }
+
+.punto {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--persona, var(--text-tertiary));
+}
+
+.cabecera-grupo {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-bottom: var(--space-6);
+}
+.cabecera-grupo h1 { margin: var(--space-1) 0 0; }
+.grupo-etiqueta, .etiqueta {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.grupo-personas { margin: var(--space-2) 0 0; color: var(--text-secondary); }
+.grupo-total { text-align: right; }
+.grupo-total .cifra {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.grupo-total .detalle {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.selector-grupo {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+}
+.selector-grupo label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.selector-grupo select {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  color: var(--text-primary);
+  background: var(--bg-base);
+  border: 1px solid var(--text-secondary);
+  border-radius: var(--radius-control);
+}
+
+.rejilla-compartido {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--space-8);
+  align-items: start;
+}
+.columna-compartido { display: grid; gap: var(--space-8); min-width: 0; }
+.lateral-compartido { display: grid; gap: var(--space-4); }
+
+@media (max-width: 860px) {
+  .rejilla-compartido { grid-template-columns: minmax(0, 1fr); }
+}
+
+.panel { padding: var(--space-6); }
+.panel h2 { margin: 0; font-size: var(--text-lg); font-weight: 600; letter-spacing: -0.01em; }
+.panel .ayuda {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.panel .formulario { padding: 0; margin-top: var(--space-4); }
+
+/* El borde de un campo es información, no adorno: --separator (10 % de opacidad)
+   no llega al 3:1 que pide WCAG 1.4.11, así que en esta pantalla el borde va en
+   --text-secondary, como en el tablero 01. */
+.panel .formulario input,
+.panel .formulario select { border-color: var(--text-secondary); }
+
+.campos-gasto {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 168px;
+  gap: var(--space-3);
+}
+
+.bloque { margin: 0; padding: 0; border: 0; }
+.bloque legend { padding: 0; margin-bottom: var(--space-2); }
+.bloque .btn { margin-top: var(--space-2); }
+
+.opciones { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* La casilla real queda encima del chip, transparente: el foco de teclado se ve
+   en el chip con :focus-within y el nombre accesible sale del <label>. */
+.formulario .persona {
+  position: relative;
+  display: inline-flex;
+  gap: 0;
+  font-size: var(--text-base);
+  color: var(--text-primary);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.formulario .persona input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.persona .cuerpo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border: 1px solid var(--text-secondary);
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+  transition: background var(--dur-fast) var(--ease-spring),
+              border-color var(--dur-fast) var(--ease-spring);
+}
+.persona:hover .cuerpo { background: var(--bg-raised); }
+.formulario .persona input:checked + .cuerpo {
+  border: 2px solid var(--accent);
+  padding: 0 calc(var(--space-4) - 1px) 0 calc(var(--space-3) - 1px);
+  font-weight: 600;
+}
+.persona:focus-within .cuerpo { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.titulo-lista {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-3);
+}
+.titulo-lista h2 { margin: 0; }
+
+.lista-gastos { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.gasto {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+  background: var(--bg-raised);
+  border-left: 3px solid var(--persona, var(--separator));
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+}
+.gasto .concepto { margin: 0; font-size: var(--text-md); font-weight: 600; letter-spacing: -0.01em; }
+.gasto .partes { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.gasto .importe {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.traspasos { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.traspaso {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+.traspaso + .traspaso { border-top: 1px solid var(--separator); }
+.traspaso .texto { font-size: var(--text-sm); color: var(--text-secondary); }
+.traspaso .texto strong { color: var(--text-primary); font-weight: 600; }
+.traspaso .importe-sm {
+  font-size: var(--text-base);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.traspaso .btn { grid-column: 1 / -1; justify-self: start; }
+
+.lista-personas {
+  list-style: none;
+  margin: var(--space-3) 0 var(--space-4);
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.lista-personas li { display: flex; align-items: center; gap: var(--space-2); }
+
+/* --- Clima: el día completo ---------------------------------------------------
+   Dirección 05, «El día completo» (design/Old/clima/). Hoy va en la tarjeta ancha de
+   siempre y los seis días siguientes en tarjetas que se abren en su sitio; la
+   abierta ocupa la rejilla entera y se vuelve la vista del día: la franja de 24
+   horas y las seis cifras. Las escenas son trazo fino sin relleno: --text-primary
+   para el dibujo y la paleta del cielo sólo para el sol y las gotas. Reutiliza
+   .card, .vacio y .meta; lo propio es la tarjeta de hoy, la rejilla, la cara, la
+   franja y sus tooltips. */
+
+.hoy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  overflow: hidden;
+  margin-bottom: var(--space-6);
+}
+
+.hoy-datos {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: var(--space-6) var(--space-8);
+}
+
+/* La escena comparte el tono de la tarjeta: la separa la línea, no el marco. */
+.hoy-escena {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  border-left: 1px solid var(--separator);
+}
+.hoy-escena svg { width: 100%; max-width: 300px; height: auto; }
+/* El trazo se queda en 2,2 px al crecer la escena: el dibujo es el mismo. */
+.hoy-escena svg * { vector-effect: non-scaling-stroke; }
+
+.hoy-grados {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-display);
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.hoy-grados .unidad {
+  font-size: var(--text-lg);
+  color: var(--text-secondary);
+  vertical-align: super;
+}
+.hoy-cond { margin: var(--space-2) 0 0; font-size: var(--text-lg); font-weight: 500; }
+.hoy-meta {
+  margin: var(--space-3) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* El resumen de la semana: una frase, no un titular. Va encima de los días y en
+   un escalón de texto —--text-md, la misma que el título de un bloque—, no en
+   el de la temperatura grande: la cifra manda y esto es un comentario. La
+   línea se corta a 62ch, como el texto del lector, para que una frase no se
+   lea como un párrafo. */
+.resumen {
+  margin: 0 0 var(--space-6);
+  max-width: 62ch;
+  font-size: var(--text-md);
+  color: var(--text-primary);
+}
+
+.rejilla-dias {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  /* La tarjeta que se abre crece sola: las de su fila no se estiran con ella. */
+  align-items: start;
+}
+
+/* Cada día es un <details>: se abre en su sitio, sin JavaScript. Abierto ocupa
+   la rejilla entera y deja de ser tarjeta para volverse la vista del día. La
+   tarjeta de hoy no se abre: ya lo enseña todo. */
+.tarjeta-dia {
+  transition: box-shadow var(--dur-fast) var(--ease-spring);
+}
+.tarjeta-dia:hover { box-shadow: var(--shadow-md); }
+.tarjeta-dia[open] { grid-column: 1 / -1; box-shadow: var(--shadow-md); }
+
+/* La cara: el marcador nativo se retira y el sitio de «esto se abre» lo ocupa
+   la flecha. El <summary> ya es enfocable y hereda el anillo de :focus-visible. */
+.tarjeta-cara {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  list-style: none;
+  cursor: pointer;
+}
+.tarjeta-cara::-webkit-details-marker { display: none; }
+
+.cara-cabeza {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.cara-cabeza-fin {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.cara-nombre { font-weight: 600; }
+.cara-fecha {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.cara-escena { display: flex; align-items: center; justify-content: center; padding: var(--space-2) 0; }
+.cara-escena svg { width: 96px; height: 72px; }
+
+.cara-cond { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+
+.cara-pie {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.cara-temp {
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+.cara-temp .min { font-size: var(--text-sm); color: var(--text-secondary); }
+/* La probabilidad va en la paleta de texto, no en --cielo-lluvia: el cielo es
+   trazo, nunca texto (design/system.md). Como texto daba 4,38:1 sobre blanco y
+   2,54:1 en oscuro, por debajo de AA. El azul se queda en las gotas y las barras. */
+.cara-prob { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary); }
+.cara-prob.cero { color: var(--text-tertiary); }
+
+/* Trazo fino, no emoji: apunta abajo cerrada y arriba abierta. La rotación la
+   anula la regla global de prefers-reduced-motion (bloque final del archivo). */
+.tarjeta-flecha {
+  display: inline-flex;
+  align-self: center;
+  color: var(--text-tertiary);
+  transition: transform var(--dur-fast) var(--ease-spring);
+}
+.tarjeta-flecha svg { width: 12px; height: 12px; }
+.tarjeta-dia[open] .tarjeta-flecha {
+  color: var(--text-secondary);
+  transform: rotate(180deg);
+}
+
+/* El día abierto: la escena, el resumen, la franja de 24 horas y las seis
+   cifras. La separación la hace la línea, no el marco. */
+.dia-completo {
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-6);
+  border-top: 1px solid var(--separator);
+}
+
+.completo-cabeza {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: center;
+}
+/* La caja de la escena es la otra superficie del sistema: la tarjeta es
+   --bg-raised y la caja va en --bg-base. */
+.completo-escena {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: var(--bg-base);
+  border-radius: var(--radius-control);
+}
+.completo-escena svg { width: 160px; height: 120px; }
+/* El trazo se queda en 2,2 px al crecer la escena: el dibujo es el mismo. */
+.completo-escena svg * { vector-effect: non-scaling-stroke; }
+
+.completo-resumen { display: grid; gap: var(--space-1); }
+.completo-cond { margin: 0; font-size: var(--text-lg); font-weight: 600; }
+.completo-temps {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  color: var(--text-secondary);
+}
+.completo-temps strong { color: var(--text-primary); }
+.completo-lluvia {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* --- La franja de 24 horas ---------------------------------------------------
+   Dos capas: el SVG dibuja la curva de temperatura y las barras de probabilidad,
+   y una rejilla HTML de 24 celdas encima lleva el hover y el foco. Sin
+   JavaScript: el tooltip es CSS. La franja es la otra superficie de la tarjeta,
+   --bg-base, para que la caja se lea sobre --bg-raised. */
+.franja {
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  background: var(--bg-base);
+  border-radius: var(--radius-control);
+}
+.franja-titulo {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+.franja-grafico { position: relative; }
+.franja-grafico svg { width: 100%; height: auto; display: block; }
+
+.franja-horas {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+}
+.franja-hora { position: relative; border-radius: var(--radius-control); }
+.franja-hora:hover { background: var(--separator); }
+.franja-hora:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* El tooltip se queda dentro de los límites de la franja: pegado arriba y con la
+   primera y la última celda ancladas a su borde. Así la tarjeta puede seguir
+   recortando (overflow: hidden) sin cortar ningún tooltip.
+   El par es --text-primary de fondo y --bg-base de texto: 16,56:1 en claro y
+   17,55:1 en oscuro, muy por encima del 4,5:1 de AA. */
+.franja-tooltip {
+  position: absolute;
+  top: var(--space-1);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--text-primary);
+  color: var(--bg-base);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur-fast) var(--ease-spring),
+              visibility var(--dur-fast) var(--ease-spring);
+  pointer-events: none;
+}
+/* `:focus` además de `:focus-visible`: en táctil no hay hover y `:focus-visible`
+   no se dispara con un toque, así que el tooltip quedaría inalcanzable con el dedo.
+   El anillo de foco sigue siendo sólo de `:focus-visible`. */
+.franja-hora:hover .franja-tooltip,
+.franja-hora:focus .franja-tooltip,
+.franja-hora:focus-visible .franja-tooltip { opacity: 1; visibility: visible; }
+.franja-hora:first-child .franja-tooltip { left: 0; transform: none; }
+.franja-hora:last-child .franja-tooltip { left: auto; right: 0; transform: none; }
+
+/* Las seis cifras del día. */
+.datos-dia {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--separator);
+}
+.datos-dia div { display: grid; gap: var(--space-1); }
+.datos-dia dt {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.datos-dia dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .hoy { grid-template-columns: minmax(0, 1fr); }
+  .hoy-escena { border-left: 0; border-top: 1px solid var(--separator); }
+  .rejilla-dias { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .completo-cabeza { grid-template-columns: minmax(0, 1fr); }
+  .datos-dia { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* La franja de 24 horas no cabe en un móvil: a 360 px cada hora quedaría en 9 px,
+   imposible de apuntar. En vez de perder horas, se desplaza en horizontal con un
+   ancho mínimo por hora. El SVG y la rejilla de celdas comparten contenedor, así
+   que escalan juntos y la curva sigue alineada con sus horas. */
+@media (max-width: 700px) {
+  .franja { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .franja-grafico { min-width: 600px; }
+}
+
+/* --- Cartera: composición por peso -------------------------------------------
+   Dirección 03, «Barras ordenadas» (design/Old/cartera-resumen/). Una barra por
+   instrumento, ordenadas por peso y con una sola escala: el ancho es el valor
+   sobre el mayor, y el porcentaje va en texto al lado. Reutiliza .card y
+   .etiqueta; lo propio es la cabecera, la fila y el carril.
+
+   El carril va en --separator y no en --bg-raised como el tablero: la tarjeta
+   ya es --bg-raised y el carril desaparecería. Es el mismo trazo del carril del
+   presupuesto en Finance. */
+
+.composicion-cabecera {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.composicion-cabecera h2 { margin: 0; }
+
+.composicion-total { text-align: right; }
+.composicion-total .cifra {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.composicion-total .detalle {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.composicion { padding: var(--space-2) var(--space-4); }
+
+.composicion-fila {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 88px 104px;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  min-height: 52px;
+}
+.composicion-fila + .composicion-fila { border-top: 1px solid var(--separator); }
+
+.composicion-fila.composicion-encabezado {
+  min-height: 0;
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-2);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+}
+
+.composicion-nombre { font-weight: 500; }
+.composicion-nombre small {
+  display: block;
+  font-weight: 400;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.composicion-carril {
+  display: block;
+  height: 12px;
+  border-radius: var(--radius-control);
+  background: var(--separator);
+  overflow: hidden;
+}
+.composicion-carril > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  transition: width var(--dur-base) var(--ease-spring);
+}
+
+.composicion-pct {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.composicion-valor {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.composicion-fila.composicion-encabezado .composicion-pct,
+.composicion-fila.composicion-encabezado .composicion-valor {
+  font-family: var(--font-sans);
+  color: var(--text-tertiary);
+}
+
+.composicion-pie {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--separator);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+/* Estrecho: la fila se apila y cada dato lleva su etiqueta. Antes, por debajo de
+   640 px, se quedaban el nombre y el porcentaje y el valor en euros desaparecía:
+   eso es esconder un dato que decide. La regla vive en el bloque de densidad de
+   600 px, junto a las otras tres pantallas densas. */
+
+/* --- Cartera: el peso por clase, el peso por acción y la variación -----------
+   El usuario pidió dos cortes más del reparto —por clase y, dentro de las
+   acciones, cuánto pesa cada una— y saber si cada posición va arriba o abajo de
+   su coste. Reutiliza `.card`, `.composicion-fila`, `.composicion-carril` y
+   `.composicion-pie`; lo propio es la barra apilada, su leyenda y la variación
+   de la tabla de posiciones.
+
+   El sistema tiene **un solo acento y ninguna paleta categórica**: la identidad
+   la lleva la etiqueta, no el color. Por eso la rampa de series es un
+   `color-mix` del acento con `--text-primary` —no un color nuevo, y por eso no
+   entra en `:root`— y sólo separa porciones contiguas. Se mezcla con el color
+   del texto y no con `--bg-base` porque así la rampa se aleja del fondo en los
+   dos temas: en claro oscurece y en oscuro aclara, y ninguna porción se hunde en
+   la tarjeta. Cada trozo tiene su nombre y su porcentaje escritos al lado, así
+   que quitar el color no quita el dato.
+
+   La serie se numera por la clase, no por el orden en pantalla: esconder el
+   efectivo no puede recolorear el resto, o el mismo dato saldría con otro color
+   según lo que hubiera escondido antes. */
+
+.reparto { padding: var(--space-4); display: grid; gap: var(--space-3); }
+
+.reparto-barra {
+  display: flex;
+  height: 16px;
+  border-radius: var(--radius-control);
+  background: var(--separator);
+  overflow: hidden;
+}
+/* `min-width` para que una porción pequeña siga viéndose; las porciones encogen
+   para caber, así que la barra nunca se sale de la tarjeta. */
+.reparto-trozo { display: block; height: 100%; min-width: 2px; }
+
+.reparto .serie-1 { background: var(--accent); }
+.reparto .serie-2 { background: color-mix(in srgb, var(--accent) 72%, var(--text-primary)); }
+.reparto .serie-3 { background: color-mix(in srgb, var(--accent) 48%, var(--text-primary)); }
+.reparto .serie-4 { background: color-mix(in srgb, var(--accent) 30%, var(--text-primary)); }
+.reparto .serie-5 { background: color-mix(in srgb, var(--accent) 16%, var(--text-primary)); }
+.reparto .serie-6 { background: color-mix(in srgb, var(--accent) 6%, var(--text-primary)); }
+
+.reparto-leyenda { list-style: none; margin: 0; padding: 0; }
+.reparto-fila {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto auto;
+  grid-template-areas: "muestra nombre cifras quitar";
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+.reparto-fila + .reparto-fila { border-top: 1px solid var(--separator); }
+.reparto-muestra { grid-area: muestra; width: 12px; height: 12px; border-radius: 3px; }
+.reparto-nombre { grid-area: nombre; font-weight: 500; }
+.reparto-cifras {
+  grid-area: cifras;
+  display: flex;
+  gap: var(--space-3);
+  justify-content: flex-end;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.reparto-pct { min-width: 52px; text-align: right; color: var(--text-secondary); }
+.reparto-valor { text-align: right; }
+
+/* El enlace es el control: 44 px de alto para el dedo, y el foco de teclado ya
+   lo pinta la regla de `:focus-visible` de arriba. */
+.reparto-quitar {
+  grid-area: quitar;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--text-sm);
+  color: var(--accent);
+  text-decoration: none;
+}
+.reparto-quitar:hover { text-decoration: underline; }
+
+.reparto-vacio { margin: 0; color: var(--text-secondary); }
+.reparto-pie {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--separator);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+.reparto-pie a { color: var(--accent); }
+
+/* La variación de una posición. El color va en la flecha, que es una marca y no
+   letra: los semánticos no pasan AA como texto en tema claro (ver
+   design/system.md), así que la palabra —«arriba», «abajo»— es la que dice el
+   signo y la flecha sólo lo refuerza (WCAG 1.4.1). */
+.posicion-variacion {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.posicion-flecha { margin-right: var(--space-1); }
+.posicion-variacion.sube .posicion-flecha { color: var(--color-success); }
+.posicion-variacion.baja .posicion-flecha { color: var(--color-danger); }
+.posicion-variacion.igual .posicion-flecha { color: var(--text-tertiary); }
+
+/* --- Designer: el diagrama del brief -----------------------------------------
+   El brief guarda el Mermaid y la pantalla dibuja la misma cadena lineal en SVG:
+   una caja por pieza, en orden, y una flecha por hueco. Trazo fino como las
+   escenas del clima, sin relleno de color: --text-secondary para la caja y la
+   flecha, --text-primary para el nombre. La pieza que necesita IA lleva el trazo
+   discontinuo del `classDef ia` del Mermaid, y la leyenda lo dice con palabras:
+   el dibujo no inventa un color ni depende de distinguir un matiz.
+
+   La cadena larga se desplaza en horizontal con un ancho mínimo por caja, igual
+   que la franja de 24 horas del clima. Envolver en filas rompería el orden de
+   las flechas, que es justo lo que el dibujo tiene que decir. El ancho lo
+   calcula el servicio: aquí no hay cuentas. */
+
+.proyecto + .proyecto { margin-top: var(--space-4); }
+
+/* El SVG conserva su tamaño: si la cadena no cabe, se desplaza. Estirarlo para
+   que entre encogería las cajas hasta volver el texto ilegible. */
+.dibujo {
+  padding: var(--space-4);
+  border-top: 1px solid var(--separator);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.dibujo-svg { display: block; max-width: none; height: auto; }
+
+.dibujo-caja {
+  rx: var(--radius-control);
+  fill: var(--bg-base);
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.dibujo-caja.ia {
+  stroke: var(--text-primary);
+  stroke-dasharray: 4 3;
+}
+
+.dibujo-nombre {
+  fill: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+}
+
+.dibujo-flecha {
+  fill: none;
+  stroke: var(--text-tertiary);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.dibujo-vacio { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.dibujo-leyenda {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+/* --- Portada: la columna diaria ----------------------------------------------
+   Dirección 01, «Columna diaria» (design/Old/dashboard/01-columna-diaria.html): una
+   columna estrecha con la fecha y el clima, y otra ancha con la cartera, las
+   notas y lo que espera una decisión. Reutiliza .card, .vacio, .etiqueta,
+   .composicion-carril y .meta; lo propio es la rejilla de dos columnas, el
+   widget y sus listas.
+
+   Dos bloques van teñidos y sólo dos (design/system.md, «Tintes»): el clima, que
+   debe tener presencia, y lo que espera una decisión. El resto se queda en
+   --bg-raised: si se tiñe todo, ningún bloque destaca. El tinte no sustituye al
+   estado, que sigue yendo en el borde y en la marca. */
+
+.portada {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+.portada-columna {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  min-width: 0;
+}
+/* Cuando una columna se queda sin bloques —el usuario los ocultó en Opciones—
+   la otra ocupa el ancho entero. Sin esto la ancha caería en la pista de 300 px
+   y sus tarjetas quedarían aplastadas contra el borde. */
+.portada.portada-una { grid-template-columns: minmax(0, 1fr); }
+
+.widget { padding: var(--space-4) var(--space-6); }
+.widget.tinte-acento { background: var(--tinte-acento); }
+.widget.tinte-aviso { background: var(--tinte-aviso); }
+.widget.tinte-cartera { background: var(--tinte-cartera); }
+.widget.tinte-notas { background: var(--tinte-notas); }
+.widget.tinte-dias { background: var(--tinte-dias); }
+
+/* --- El velo de un módulo ------------------------------------------------
+   Dentro de un módulo el color se va a la página, no a las cajas. Todas las
+   tarjetas vuelven a --bg-raised —una sola superficie— y lo que distingue el
+   módulo es un velo bajo sobre --bg-base. Siete tarjetas con siete tonos se
+   leen como un carnaval, y un color que lo lleva todo deja de significar algo.
+
+   La portada va al revés a propósito: es una pantalla de resumen donde cada
+   bloque es un módulo distinto, así que ahí el tono sí distingue y vive en
+   `.widget.tinte-*`, que sólo usan sus plantillas.
+
+   El velo es bajo y se mide: el texto que no va dentro de una tarjeta —`h1`,
+   `h2`, un `.meta` suelto— se apoya en este fondo y tiene que seguir en AA. Lo
+   comprueba `tests/test_tokens_contraste.py`.
+
+   El tono de cada módulo se declara UNA vez, en `[data-tono]`, y lo usan dos
+   cosas: el velo de la página y el punto del menú lateral. Así no pueden
+   desincronizarse —si un módulo cambia de color, cambia en los dos sitios— y
+   el menú se lee como la leyenda del velo. */
+[data-tono="cartera"] { --tono: var(--color-success); }
+[data-tono="clima"] { --tono: var(--cielo-sol); }
+[data-tono="lector"] { --tono: var(--cielo-lluvia); }
+[data-tono="finance"] { --tono: var(--persona-1); }
+[data-tono="captura"] { --tono: var(--persona-4); }
+[data-tono="trading"] { --tono: var(--accent); }
+/* Papers es el octavo módulo y no quedaba ningún matiz libre: los siete
+   anteriores ya gastan el acento, el éxito, el sol, la lluvia y tres de las
+   cuatro personas. Se lleva `--persona-2`, el último medido que pasa AA sobre
+   los dos fondos (5,43:1 en claro y 7,03:1 en oscuro). */
+[data-tono="papers"] { --tono: var(--persona-2); }
+/* La agenda comparte el oro de papers a propósito: no hay una quinta persona en
+   la paleta, y un color nuevo para una entrada del menú no se justifica. */
+[data-tono="agenda"] { --tono: var(--persona-2); }
+
+/* La portada lleva `data-tono="portada"`, que no está en el mapa: `--tono` se
+   queda sin definir, `--bg-pantalla` sale inválido y entra el valor por defecto
+   de `body`. Es a propósito: en la portada el color vive en las tarjetas. */
+body[data-tono] {
+  --bg-pantalla: color-mix(in srgb, var(--tono) var(--velo-modulo), var(--bg-base));
+}
+
+/* El clima es la excepción: su fondo es el cielo del día —`data-cielo`, unas
+   líneas más abajo— y no un velo de módulo. El ámbar era un color que no
+   significaba nada y era justo lo que hacía fea la pantalla. Sin previsión no
+   hay cielo y la página se queda en el fondo pelado, en vez de volver al
+   ámbar. `--tono` se queda donde está: el punto del menú y el icono del bloque
+   siguen siendo los del clima. */
+body[data-tono="clima"] { --bg-pantalla: var(--bg-base); }
+
+/* Cartera es la segunda excepción, y por el mismo motivo: el color del módulo
+   competía con el dato. El verde de `--color-success` es el tono de Cartera y a
+   la vez el color de «sube» en el mosaico, así que la página teñida de verde
+   hacía que el verde dejara de significar estado y pasara a ser decoración. El
+   usuario: «El color verde de fondo para cartera no favorece ya que lía mucho
+   con lo del mosaico». Sin velo, el verde y el rojo son los únicos colores de
+   estado de la pantalla. `--tono` se queda: el punto del menú y el icono siguen
+   siendo los de Cartera. */
+body[data-tono="cartera"] { --bg-pantalla: var(--cartera-canvas); }
+/* El lienzo de Cartera es más oscuro que --bg-base, así que en el tema claro los
+   dos niveles de texto de la página se oscurecen para seguir pasando AA sobre
+   el verde: 6,20:1 y 5,13:1.
+
+   **El selector no puede ser `:not([data-theme="dark"])`.** Eso también se
+   cumple cuando no hay `data-theme` y el sistema está en oscuro: ahí las
+   tarjetas ya van oscuras por `prefers-color-scheme` y esta regla les ponía
+   texto negro encima, a 1,3:1. Era ilegible, y es el «no veo nada» que el
+   usuario reportó tres veces. El texto y el lienzo tienen que cambiar juntos. */
+html[data-theme="light"] body[data-tono="cartera"],
+html:not([data-theme]) body[data-tono="cartera"] {
+  --text-primary: rgba(0, 0, 0, 0.92);
+  --text-secondary: rgba(0, 0, 0, 0.78);
+}
+
+/* Sin elección de tema y sistema en oscuro: los tokens de Cartera vuelven a los
+   del tema oscuro, lienzo incluido. Va después del bloque de arriba a propósito:
+   misma especificidad, gana por orden. */
+/* El comentario del bloque de texto de arriba también vale al revés ahora: con
+   la pieza clara en claro, los tres niveles de texto de pieza (`--cartera-tile-
+   texto*`) cambian de polaridad con el tema. En :root van como tinta oscura,
+   así que el oscuro del sistema tiene que reponerlos en blanco, igual
+   que repone el resto de tokens de Cartera. */
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) body[data-tono="cartera"] {
+    --text-primary: rgba(255, 255, 255, 0.92);
+    --text-secondary: rgba(255, 255, 255, 0.66);
+    --cartera-up: #3ED17A;
+    --cartera-dn: #FF6B5F;
+    --cartera-tile: #26262B;
+    --cartera-edge: #8F8F97;
+    --cartera-canvas: #16161A;
+    --cartera-tile-texto: rgba(255,255,255,0.92);
+    --cartera-tile-texto-2: rgba(255,255,255,0.66);
+    --cartera-tile-texto-3: rgba(255,255,255,0.62);
+  }
+}
+
+/* El terciario no llega a AA sobre el lienzo de Cartera. `rgba(0,0,0,0.55)`
+   compuesto sobre `#D4D4D4` da **4,28:1**, y ya daba 4,48:1 con el lienzo
+   anterior: es un defecto que venía de antes y que el lienzo más oscuro sólo
+   empeora. Las tres notas `.meta` de esta pantalla —la edad de los precios y
+   dos más— suben a secundario, que da 6,16:1. El token global no se toca: en
+   las demás pantallas el terciario se apoya en `--bg-base` o en una tarjeta,
+   donde sí pasa. */
+body[data-tono="cartera"] .meta { color: var(--text-secondary); }
+
+/* El cielo de la portada. Es decoración y no dato: la descripción, la
+   probabilidad y las temperaturas las dice el bloque del clima, y esto sólo
+   repite su color en el fondo. Cuatro estados y la noche, que no es un quinto
+   cielo sino el mismo con otra luz.
+
+   La noche **no** cambia el matiz: cambia `--cielo-base`, la superficie sobre
+   la que el matiz se mezcla. Antes ponía `--cielo-fondo: var(--cielo-lluvia)`,
+   así que anochecer era pintar la página de azul lluvia y no oscurecerla —el
+   usuario lo dijo así: «si es de noche que se escurezca»—. Con la base oscura,
+   una nevada a las once de la noche sale de noche y sigue siendo nieve.
+
+   El degradado se apaga al 58 % del alto porque las tarjetas son opacas: lo
+   que se ve del cielo es el aire entre ellas, no su contenido, y más abajo la
+   página ya es una pila de cajas donde el tinte sólo ensuciaría los huecos. Es
+   un cielo en la parte de arriba, no un fondo teñido entero.
+
+   Sin previsión no hay `data-cielo` y la portada se queda en su fondo normal:
+   un despejado inventado afirmaría un tiempo que no consta. */
+/* `nubes` no usa `--text-secondary`: el gris del texto no es un cielo, y con él
+   la portada se leía como un fondo genérico. Encapotado tiene su propio tono,
+   entre la nieve y la lluvia, que se distingue de los otros tres. */
+body[data-cielo="sol"]    { --cielo-fondo: var(--cielo-sol); }
+body[data-cielo="nubes"]  { --cielo-fondo: var(--cielo-nubes); }
+body[data-cielo="lluvia"] { --cielo-fondo: var(--cielo-lluvia); }
+body[data-cielo="nieve"]  { --cielo-fondo: var(--cielo-nieve); }
+body[data-noche]          { --cielo-base: var(--cielo-noche); }
+
+/* El cielo se mezcla sobre `--cielo-base`, que en oscuro es `--bg-raised` y no
+   `--bg-base`. Sobre negro el cielo **restaba** luz: la portada se veía más
+   oscura que sus propias tarjetas y el título quedaba sobre una banda negra.
+   Sobre `--bg-raised` el cielo suma y se lee como un resplandor arriba. Es el
+   mismo error que ya se pagó con los tintes de módulo.
+
+   El alto del cielo es un token porque lo usan dos cosas: el degradado y la
+   banda del título, que es `sticky` y en el tema oscuro tapaba el cielo con un
+   rectángulo negro. Si se mezclara por separado en cada sitio, la banda y el
+   fondo podrían dejar de coincidir al cambiar el velo. */
+/* El cielo ocupa la página entera, no una banda que se apaga a los 45 %. Antes
+   el degradado moría en `--bg-base` a media altura y se leía como un tinte; el
+   usuario lo dijo dos veces («fondo genérico», «falta el fondo dinámico»).
+   `--cielo-peso` multiplica el velo arriba: de día 2, de noche 3, porque la
+   noche es el mismo cielo con otra luz y no un quinto cielo. */
+body[data-cielo] {
+  --cielo-peso: 2;
+  --cielo-alto: color-mix(in srgb, var(--cielo-fondo) calc(var(--velo-cielo) * var(--cielo-peso)), var(--cielo-base));
+  --cielo-bajo: color-mix(in srgb, var(--cielo-fondo) var(--velo-cielo), var(--cielo-base));
+}
+
+/* El cielo se pinta en una **capa aparte**, no en el fondo del `body`. Con el
+   degradado en el `body` la escena SVG —que va en `z-index: -1`— quedaba detrás
+   del fondo del propio `body` y no se veía: el usuario reportó «un degradado de
+   gris clarito a negro», o sea el degradado sin una sola nube. El diseño original
+   ya separaba las dos capas por esto: `-2` el cielo, `-1` la escena. */
+.cielo-capa {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--cielo-alto) 0%, var(--cielo-bajo) 100%);
+}
+/* El velo está calibrado para tonos saturados: el sol, la lluvia y la nieve se
+   ven al 14 %. Un gris desaturado no: al 14 % sobre blanco queda casi blanco, y
+   el usuario lo reportó dos veces («sigue gris»). Encapotado necesita más de sí
+   mismo para registrarse, así que lleva su propio peso. */
+body[data-cielo="nubes"] { --cielo-peso: 3; }
+/* De noche el velo **baja**, no sube. Con peso 3 el gris de las nubes se mezclaba
+   al 66 % sobre la base y salía un gris medio: la página se veía igual que de día.
+   A peso 1 el matiz del cielo se asoma y la base oscura manda, que es lo que el
+   usuario pedía con «si es de noche que se escurezca». */
+body[data-noche] { --cielo-peso: 1; }
+
+/* --- La escena del cielo (A1, A3) ---------------------------------------------
+   Nubes, sol, luna, lluvia y nieve, dibujadas en SVG. Es decoración: va
+   `aria-hidden` y la condición está escrita al lado en el bloque del tiempo. Las nubes
+   llevan dos trazos —una masa suave y un contorno— porque un solo trazo fino se
+   leía como clip-art. */
+.cielo-fondo {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+.cielo-nb1 { fill: color-mix(in srgb, var(--cielo-nubes) 35%, transparent); stroke: none; }
+.cielo-nb2 {
+  fill: color-mix(in srgb, var(--cielo-base) 70%, transparent);
+  stroke: color-mix(in srgb, var(--text-primary) 35%, transparent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.cielo-sol   { fill: var(--cielo-sol); }
+.cielo-rayo  { stroke: var(--cielo-sol); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.cielo-luna  { fill: var(--cielo-nubes); }
+.cielo-estrella { fill: var(--text-primary); }
+.cielo-lluvia { stroke: var(--cielo-lluvia); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.cielo-nieve {
+  fill: var(--cielo-nieve);
+  stroke: color-mix(in srgb, var(--text-primary) 35%, transparent);
+  vector-effect: non-scaling-stroke;
+}
+.cielo-deriva { animation: cielo-deriva 40s ease-in-out infinite alternate; }
+@keyframes cielo-deriva {
+  from { transform: translateX(-10px); }
+  to   { transform: translateX(10px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cielo-deriva { animation: none; }
+}
+
+/* Y los bloques respiran: dos tarjetas seguidas no se tocan. Los márgenes
+   colapsan con el `h2` que las separa —los dos son bloques del mismo flujo—,
+   así que esto no suma: se queda con el mayor de los dos. */
+main > .card + .card { margin-top: var(--space-6); }
+
+/* Dentro de una caja teñida el terciario no llega a AA. Medido sobre los tintes
+   al 15 %: cartera 4,02:1, notas 3,94:1, días 3,92:1, cuando sobre la tarjeta
+   pelada da 4,56:1. No se toca el token global —fuera de los tintes sí pasa—:
+   se redefine en el ámbito teñido, así que cualquier `.meta` de dentro sube a
+   secundario sin tocar una sola plantilla. */
+.widget.tinte-acento, .widget.tinte-aviso,
+.widget.tinte-cartera, .widget.tinte-notas, .widget.tinte-dias {
+  --text-tertiary: var(--text-secondary);
+}
+
+/* El título del bloque es también la puerta al módulo: así el acceso no gasta
+   una fila más de alto. Va a --text-md y a --text-primary, como el `h3` de la
+   referencia: en 12 px mayúsculas y en secundario quedaba POR DEBAJO del
+   contenido que titula, así que la tarjeta no tenía por dónde entrarse. La
+   ceja de 12 px mayúsculas se queda para `.etiqueta`, que es otra cosa. */
+.widget > h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+/* El título lleva el icono del módulo delante. La fila se alinea por el centro
+   y no por la línea base: el SVG mide 16 px y la letra 17, así que apoyado en
+   la base se veía un píxel bajo. El `gap` es de 8 px, la mitad que el del menú,
+   porque aquí el título y el dibujo son una sola pieza y no dos renglones. */
+.widget > h2 a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: inherit;
+  text-decoration: none;
+}
+/* El subrayado del `hover` va en el `<span>` y no en el enlace: con
+   `inline-flex` el texto es un ítem de la fila y la decoración del contenedor no
+   baja hasta él —medido en Chrome, el span daba `text-decoration-line: none`—,
+   así que el título se quedaba sin la señal de que es un enlace. */
+.widget > h2 a:hover span { text-decoration: underline; }
+
+/* El tono lo pone el bloque, que es quien lleva `data-tono`: el mismo mapa de
+   colores del menú y del velo, así que el icono de la tarjeta y el de la barra
+   no pueden discrepar. */
+.widget[data-tono] > h2 .icono { color: var(--tono); }
+
+/* ---------- Ahora ---------- */
+.ahora-fecha {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.ahora-hora {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- El clima de hoy ---------- */
+.clima-cabeza {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+.clima-escena { width: 88px; height: 66px; flex: 0 0 auto; }
+/* En la tarjeta de la Portada el dibujo y la condición son una sola pieza, así
+   que el SVG va en línea con la palabra. Apoyado en la línea base —lo que hace
+   por defecto— el texto quedaba colgando del borde de abajo del dibujo; se
+   alinea por el centro y se le da el aire del `gap` de los títulos. */
+.portada .clima-escena { vertical-align: middle; margin-right: var(--space-2); }
+.grados {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-display);
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.grados .unidad {
+  font-size: var(--text-lg);
+  color: var(--text-secondary);
+  vertical-align: super;
+}
+.cond { margin: var(--space-2) 0 0; font-size: var(--text-md); font-weight: 500; }
+/* El máximo y el mínimo son el dato que acompaña a la cifra grande, y estaban
+   en --text-sm: por debajo del tamaño con el que se lee la app. Suben a
+   --text-base, que es el del texto de la página, sin llegar a --text-md, que es
+   el de la condición y les daría el mismo peso que al dato principal. */
+.clima-meta {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-base);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Los próximos días ---------- */
+.dias { list-style: none; margin: 0; padding: 0; }
+.dias li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  min-height: 36px;
+}
+.dias li + li { border-top: 1px solid var(--separator); }
+.dias .dia { font-size: var(--text-sm); color: var(--text-secondary); }
+.dias .temps {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.dias .min { color: var(--text-secondary); }
+/* La probabilidad va en texto, no en --cielo-lluvia: la paleta del cielo es
+   trazo de dibujo y como letra no llega a AA (design/system.md, «Cielo»). */
+.dias .prob {
+  min-width: 40px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.dias .prob.cero { color: var(--text-tertiary); }
+
+/* ---------- La cartera ---------- */
+.cartera-cabeza {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+/* Un protagonista por estado (alternativa A). La cifra grande estaba en 34 px
+   —`--text-2xl`— en TODOS los bloques, así que la cartera, la temperatura, las
+   notas y lo pendiente pesaban exactamente igual y la vista no tenía por dónde
+   entrar. El bloque que espera una decisión manda: su título sube a
+   `--text-lg` (22/17 = 1,29, por encima del 1,25 que pide una jerarquía real) y
+   el borde toma el acento. El resto baja la cifra a `--text-xl`: sigue siendo
+   una cifra de verdad, no letra pequeña. El borde usa el mismo acento que el
+   anillo de foco, para que la énfasis sea un solo lenguaje y no dos. */
+.portada .widget:not(.protagonista) .cifra {
+  font-size: var(--text-xl);
+}
+.portada .widget.protagonista > h2 {
+  font-size: var(--text-lg);
+}
+.portada .widget.protagonista {
+  border-color: var(--accent);
+}
+
+.portada .cifra {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.portada .detalle { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+
+/* La variación se marca con un triángulo de estado, no con la letra: los
+   semánticos no dan AA como texto en tema claro, así que la cifra se queda en
+   --text-secondary y el sentido va en la marca. */
+.cambio {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cambio::before {
+  content: "";
+  display: inline-block;
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  margin-right: var(--space-1);
+  vertical-align: middle;
+}
+.cambio.sube::before { border-bottom: 6px solid var(--color-success); }
+.cambio.baja::before { border-top: 6px solid var(--color-danger); }
+/* La etiqueta va pegada a la cifra: el margen la separa sin depender del
+   espacio en blanco del HTML, que Jinja recorta. */
+.cambio .cuando { color: var(--text-tertiary); margin-left: var(--space-1); }
+
+.pesos { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.pesos li {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  min-height: 44px;
+}
+.pesos li + li { border-top: 1px solid var(--separator); }
+.pesos .nombre { font-weight: 500; }
+.pesos .nombre small {
+  display: block;
+  font-weight: 400;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+.pesos .pct {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.portada .pie {
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--separator);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+/* ---------- Las notas ---------- */
+.cuenta-notas { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.cuenta-notas .num {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  margin-right: var(--space-1);
+}
+.recientes { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.recientes li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  min-height: 40px;
+}
+.recientes li + li { border-top: 1px solid var(--separator); }
+.recientes .titulo { font-weight: 500; }
+
+/* El enlace del bloque de Notas se veía apretado: el icono y la palabra iban a
+   8 px —el `gap` de los títulos de una palabra— y el enlace no tenía aire
+   propio, así que la puerta al módulo se leía como un renglón más pegado a la
+   cuenta de abajo. Se le da el `gap` del menú y un poco de aire arriba y abajo,
+   con los tokens de espacio y sin tocar los demás títulos. El selector lleva
+   `.widget > h2 a` delante porque es el que fija el `gap` de los cinco títulos:
+   solo, `.enlace-notas` perdería por especificidad y no se aplicaría. */
+.widget > h2 a.enlace-notas {
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+
+/* ---------- Lo que espera una decisión ---------- */
+.pendientes { list-style: none; margin: 0; padding: 0; }
+.pendientes li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) 0 var(--space-2) var(--space-3);
+  min-height: 44px;
+  border-left: 3px solid transparent;
+}
+.pendientes li + li { border-top: 1px solid var(--separator); }
+/* Lo que pide una decisión lleva el borde de advertencia del sistema: el color
+   es estado, no decoración, y nunca va detrás de texto. */
+.pendientes .avisa { border-left-color: var(--borde-aviso); }
+.pendientes .num {
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pendientes .que { color: var(--text-secondary); }
+
+@media (max-width: 900px) {
+  .portada { grid-template-columns: minmax(0, 1fr); }
+  .pesos li { grid-template-columns: 120px minmax(0, 1fr) 56px; }
+}
+
+/* --- Lector: leer en voz alta sin JavaScript ----------------------------------
+   S5: la pantalla es HTML y CSS. El reproductor es un `<audio>` nativo y los
+   controles son formularios que hacen POST y redirigen; no hay una línea de
+   script. Reutiliza .card, .formulario, .btn, .vacio, .etiqueta, .persona y
+   .meta; lo propio es el texto del párrafo, la espera, la fila de controles y la
+   lista de documentos guardados.
+
+   El párrafo va en --text-md con medida corta: es lo único que se lee de corrido
+   en la app, y una línea de 880 px cansa. No se añade ningún color: el acento es
+   el del sistema y el resto es texto y separador. */
+
+.lector-error { margin-bottom: var(--space-6); }
+
+.lector-lectura { padding: var(--space-6); }
+.lector-texto {
+  margin: 0;
+  max-width: 62ch;
+  font-size: var(--text-md);
+  line-height: 1.65;
+}
+
+/* El contador en mono y tabular: «3 de 12» no baila al cambiar de párrafo. */
+.lector-contador {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.lector-audio {
+  margin-top: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+}
+.lector-audio audio { width: 100%; display: block; }
+
+/* La espera se dice antes de que ocurra: el primer párrafo tarda y un
+   reproductor mudo sin explicación parece roto. */
+.lector-espera {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* Los controles: dos formularios de avance y uno de velocidad. Se alinean por
+   abajo para que los botones y el desplegable compartan la línea de base. */
+.lector-controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.lector-controles form { margin: 0; }
+
+.lector-velocidad { display: flex; align-items: flex-end; gap: var(--space-2); }
+.lector-velocidad label {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.lector-velocidad select {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  background: var(--bg-base);
+  border: 1px solid var(--text-secondary);
+  border-radius: var(--radius-control);
+}
+
+/* La ayuda del tipo de fuente: dice qué se espera en el campo sin una segunda
+   pantalla ni un texto de error después del envío. */
+.lector-tipos .ayuda {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.lector-tipo-ayuda { color: var(--text-tertiary); }
+
+.lector-vacio { margin-top: var(--space-6); }
+
+/* Los documentos guardados: el título es la puerta para retomar donde quedaste
+   (S4), y el estado va al lado en mono. */
+.lector-lista { list-style: none; margin: 0; padding: 0; }
+.lector-lista li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-raised);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+}
+.lector-lista li + li { margin-top: var(--space-2); }
+.lector-lista a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+.lector-lista a:hover { text-decoration: underline; }
+.lector-lista-meta {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .lector-controles { flex-direction: column; align-items: stretch; }
+  .lector-controles .btn { width: 100%; }
+  .lector-velocidad { flex-direction: column; align-items: stretch; }
+}
+
+/* --- Densidad por debajo de 600 px -------------------------------------------
+   S4. A 360 px de ventana el contenido tiene 328: la letra base de 15 px deja
+   tres o cuatro palabras por línea y las tablas de tres y cuatro columnas se
+   comprimen hasta partir los datos. Por debajo de 600 px el contenido baja un
+   escalón de tipografía y las tablas densas —clima, cartera, consejo y gastos—
+   dejan de ser rejillas de columnas: cada fila se apila y lleva escrita la
+   etiqueta de la columna que la cabecera ya no puede dar.
+
+   El escalón se declara sobre `main` y no sobre `:root`: los tokens son
+   heredables, así que la barra lateral y el menú móvil —que viven fuera de
+   `main`— conservan su tamaño. `font-size` va también en `main` porque el `body`
+   fija el suyo con el token de la raíz y el texto que no declara tamaño lo hereda
+   ya calculado.
+
+   La franja de 24 horas del clima no entra aquí: no es una tabla, es un dibujo
+   con el tiempo en el eje, y apilarlo en filas rompería la curva. Se desplaza
+   dentro de su caja (bloque de 700 px, arriba) y la página no se mueve.
+
+   El bloque va aquí, después de las pantallas que sobreescribe y antes de las
+   secciones del Análisis y del consejo: una media query no suma especificidad,
+   así que la regla tiene que ir después de la que reemplaza. La fila del consejo
+   apila en su propia sección, al final de la hoja. */
+
+/* La etiqueta de columna de una fila apilada. En escritorio la pone la cabecera de
+   la tabla y aquí sobra; por debajo de 600 px la cabecera desaparece y la lleva
+   cada fila: un valor sin su etiqueta no dice qué es. */
+.etiqueta-campo { display: none; }
+
+@media (max-width: 599px) {
+  main {
+    --text-xs: 11px;
+    --text-sm: 12px;
+    --text-base: 14px;
+    --text-md: 15px;
+    --text-lg: 19px;
+    --text-xl: 24px;
+    --text-2xl: 28px;
+    --text-display: 56px;
+    font-size: var(--text-base);
+  }
+
+  .etiqueta-campo {
+    display: block;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+  }
+
+  /* Clima: las seis cifras del día abierto, una por fila con su etiqueta. */
+  .datos-dia {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .datos-dia div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--space-3);
+    padding: var(--space-2) 0;
+  }
+  .datos-dia div + div { border-top: 1px solid var(--separator); }
+
+  /* Cartera: la tabla de posiciones. La cabecera se retira porque cada fila lleva
+     su etiqueta; el dato no se esconde, se apila. */
+  .tabla-posiciones .fila {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+    align-items: start;
+  }
+  .tabla-posiciones .fila.cabecera { display: none; }
+
+  /* Cartera: la composición. El peso y el valor siguen a la vista, apilados con
+     su etiqueta; la barra se queda como el trazo que es. */
+  .composicion-fila {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    align-items: start;
+  }
+  .composicion-fila.composicion-encabezado { display: none; }
+  .composicion-pct,
+  .composicion-valor { text-align: left; }
+
+  /* Cartera: el peso por clase. A 360 px no caben cuatro columnas con el enlace
+     al lado, así que las cifras bajan a su línea y se alinean con el nombre. La
+     barra se queda: es una sola y mide el ancho de la tarjeta. */
+  .reparto-fila {
+    grid-template-columns: 12px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "muestra nombre quitar"
+      ". cifras cifras";
+    row-gap: var(--space-1);
+  }
+  .reparto-cifras { justify-content: flex-start; }
+  .reparto-pct { min-width: 0; text-align: left; }
+
+  /* Gastos: el gasto compartido. El punto es decorativo —el color de la persona
+     sigue en el borde izquierdo de la tarjeta— y el importe baja a su línea. */
+  .gasto {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    padding: var(--space-4);
+  }
+  .gasto .punto { display: none; }
+  .gasto .importe { justify-self: start; }
+}
+
+/* --- Análisis: el informe, su coste y sus auditorías -------------------------
+   T8. La pantalla dice, en este orden, qué se analizó y con qué coste, los
+   cuatro analistas, el debate y —justo después— las dos auditorías. Reutiliza
+   .card, .formulario, .btn, .vacio, .etiqueta, .aviso y .meta; lo propio es el
+   aviso del coste, la cabecera del informe, la sección y la línea auditada.
+
+   El color es estado y nunca sustituye a la cifra: lo que no tiene respaldo
+   lleva --borde-aviso y --tinte-aviso, y lo que sí lo tiene se queda en el
+   separador, que es el estado normal. No hay ningún valor literal: el único
+   color de la pantalla fuera del texto es el aviso del sistema. */
+
+.trading-error { margin-bottom: var(--space-6); }
+.trading-vacio { margin-top: var(--space-6); }
+
+/* El aviso del coste va dentro del formulario y antes del campo: el usuario
+   tiene que saber que tarda y cuesta antes de pulsar, no después. */
+.trading-aviso {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--tinte-aviso);
+  border-left: 3px solid var(--borde-aviso);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.trading-aviso strong { color: var(--text-primary); }
+
+/* La cabecera del informe: las cifras de la corrida en una rejilla de datos, con
+   el rating como palabra y su advertencia debajo. */
+.trading-cabecera { padding: var(--space-4) var(--space-6) var(--space-6); }
+.trading-datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+}
+.trading-datos div { display: grid; gap: var(--space-1); }
+.trading-datos dt {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.trading-datos dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+/* El rating es una palabra, no un número: va en la tipografía de lectura y en el
+   tamaño de una cifra que manda, sin ser una cifra. */
+.trading-datos dd.trading-rating {
+  font-family: var(--font-sans);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.trading-caveat {
+  margin: var(--space-4) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--separator);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* Una sección del informe: el título y sus líneas. La separación la hace el
+   aire, no un marco: la tarjeta ya es el marco. */
+.trading-seccion {
+  margin-bottom: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+}
+.trading-seccion-titulo {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.trading-linea {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.trading-linea + .trading-linea { margin-top: var(--space-2); }
+.trading-vacia { font-style: italic; }
+
+/* Una etapa que falló se marca en el borde y con la palabra: un 403 del
+   sentimiento no se puede leer como «hoy no hay noticias». */
+.trading-fallo { border-left: 3px solid var(--borde-aviso); }
+.trading-marca {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--borde-aviso);
+  border-radius: var(--radius-control);
+  background: var(--tinte-aviso);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+}
+
+/* Las auditorías: una línea por texto del debate. «Sin respaldo» lleva el borde
+   de aviso y el tinte; «con respaldo» se queda en el separador, que es el estado
+   normal. El número sigue escrito en la línea: el color no lo sustituye. */
+.trading-auditoria {
+  margin-bottom: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+}
+.trading-auditoria-cabecera {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+.trading-auditoria-linea {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--separator);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.trading-auditoria-linea + .trading-auditoria-linea { margin-top: var(--space-2); }
+.trading-auditoria-linea.sin-respaldo {
+  border-left-color: var(--borde-aviso);
+  background: var(--tinte-aviso);
+  color: var(--text-primary);
+}
+.trading-auditoria-clave {
+  margin-right: var(--space-2);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* La cartera y el escalado: dos casillas y, entre ellas, el aviso de lo que
+   sale del equipo. El aviso es texto visible al lado de la casilla y va antes
+   del botón: no es una nota al pie ni un tooltip. Lleva el aviso del sistema
+   porque es el único sitio de la pantalla donde el usuario manda datos suyos. */
+.formulario .trading-casilla {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-base);
+  color: var(--text-primary);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.formulario .trading-casilla input {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--accent);
+}
+.trading-cartera-aviso {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--tinte-aviso);
+  border-left: 3px solid var(--borde-aviso);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.trading-cartera-aviso p { margin: 0; }
+.trading-cartera-aviso p + p { margin-top: var(--space-2); }
+.trading-cartera-aviso strong { color: var(--text-primary); }
+.trading-dependencia {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+/* La segunda casilla depende de la primera, sin JavaScript: `:has()` mira el
+   estado del formulario y la apaga mientras la de la cartera esté vacía. Es la
+   señal visual; el guard de verdad está en la ruta, que descarta `escalar` sin
+   `incluir_cartera` — una casilla apagada por CSS se puede marcar con el
+   teclado, y el servidor no puede confiar en el navegador. */
+.formulario:has(input[name="incluir_cartera"]:not(:checked)) .trading-casilla-dependiente {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* La insignia del consejo: el escalado lleva el aviso del sistema y el modelo
+   local se queda en el separador, que es el estado normal. */
+.trading-marca-local {
+  border-color: var(--separator);
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+}
+
+/* Los informes guardados: el ticker es la puerta para reabrirlo y el coste va al
+   lado en mono, como en el Lector. */
+.trading-lista { list-style: none; margin: 0; padding: 0; }
+.trading-lista li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-raised);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+}
+.trading-lista li + li { margin-top: var(--space-2); }
+.trading-lista a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+.trading-lista a:hover { text-decoration: underline; }
+.trading-lista-meta {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- El consejo por posición: la cartera entera con su veredicto ------------
+   T8. Reutiliza .card, .formulario, .btn, .vacio, .etiqueta, .volver y las
+   piezas del Análisis (.trading-datos, .trading-marca, .trading-aviso,
+   .trading-linea). Lo propio es la fila de la posición, la insignia de clase, la
+   palabra del veredicto, la exposición por moneda y la sección de redes.
+
+   El color es estado y nunca sustituye a la palabra: un veredicto que la
+   auditoría no sostuvo lleva --borde-aviso y --tinte-aviso **y** las palabras
+   «sin respaldo» o «sin auditar» escritas al lado. La palabra del veredicto no
+   tiene color propio: las tres de S1 son una escala, no un semáforo, y pintarlas
+   de verde y rojo afirmaría una dirección que el motivo todavía no dijo. No hay
+   ningún valor literal: los colores son los del sistema. */
+
+/* Una fila por posición. El borde izquierdo está en todas —el separador en las
+   normales, el aviso en las que no se sostuvieron— para que la marca no corra el
+   texto de la fila marcada. */
+.trading-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1.4fr);
+  gap: var(--space-3);
+  align-items: baseline;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--separator);
+}
+.trading-fila + .trading-fila { border-top: 1px solid var(--separator); }
+.trading-fila-cabecera {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.trading-fila-sin-respaldo {
+  border-left-color: var(--borde-aviso);
+  background: var(--tinte-aviso);
+  color: var(--text-primary);
+}
+.trading-fila-nombre { font-weight: 600; overflow-wrap: anywhere; }
+.trading-ticker {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+/* La insignia de clase dice lo que la posición **es**, con la misma palabra que
+   usa el resto de la app: no se traduce, no se agrupa y no se adivina. */
+.trading-insignia {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* La palabra del veredicto, en la tipografía de las cifras y sin color de
+   estado: lo que distingue un veredicto sostenido de uno que no lo está es la
+   marca de al lado, no el tono. */
+.trading-veredicto { white-space: nowrap; }
+.trading-veredicto-palabra {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.trading-sin-veredicto {
+  font-size: var(--text-xs);
+  font-style: italic;
+  color: var(--text-tertiary);
+}
+
+.trading-motivo { font-size: var(--text-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
+/* El detalle técnico de por qué un veredicto no se pudo auditar. Va en
+   --text-secondary y no en el terciario: esta línea puede caer sobre
+   --tinte-aviso, donde el terciario queda en 4,66:1 —pasa AA, pero por debajo
+   del 7,04:1 del secundario—, y no vale la pena dejar el margen tan fino. */
+.trading-motivo-error {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* Las tres palabras de S1 con su recuento guardado. */
+.trading-palabras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.trading-palabras li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+}
+.trading-palabra { font-size: var(--text-sm); color: var(--text-secondary); }
+.trading-cuenta {
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+.trading-respaldo {
+  margin: var(--space-4) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--separator);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* La exposición por moneda: una fila por moneda y ningún total, porque sin tipo
+   de cambio el total entre monedas no existe. */
+.trading-monedas { margin-bottom: var(--space-2); }
+.trading-monedas-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: var(--space-4);
+  align-items: baseline;
+  padding: var(--space-3) var(--space-4);
+}
+.trading-monedas-fila + .trading-monedas-fila { border-top: 1px solid var(--separator); }
+.trading-monedas-cabecera {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.trading-monedas-fila span:nth-child(n+2) {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.trading-moneda { font-weight: 600; }
+.trading-nota {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+/* La sección de redes: se pinta siempre, también cuando no hay datos, y el
+   motivo va en el título para que no se lea como una sección que se perdió. */
+.trading-redes {
+  margin-bottom: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+}
+.trading-redes-titulo {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+/* Las cifras de la sección usan la rejilla de datos del informe; sólo se les da
+   el aire que las separa del motivo escrito arriba. */
+.trading-redes-datos { margin-top: var(--space-3); }
+
+/* La concentración es un nombre, no una cifra: va en la tipografía de lectura,
+   igual que el rating del informe. */
+.trading-datos dd.trading-concentracion {
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* --- El consejo por posición: un documento, no un tablero -------------------
+   La pantalla es una sola superficie y la jerarquía la hace el tipo y el
+   espacio, no las cajas. Cuatro tarjetas idénticas con la misma sombra no dejan
+   que nada mande, y una píldora por fila convierte la página en un formulario.
+
+   La respuesta va arriba y en grande, porque es lo único que se viene a leer.
+   Las secciones se separan con espacio y una regla fina. El estado va en el
+   punto, nunca en la letra: los semánticos no pasan AA como texto en tema claro,
+   y el título de la sección dice la palabra, así que el color no es la única
+   señal. Ningún valor literal: todo son tokens del sistema.
+
+   **El orden lo pidió el usuario**: «El Consejo sobre mi cartera está muy
+   pequeño... con el propio análisis que devuelva debería de ser más visual, y
+   no dejarlo abajo sobre lo que tengo». Por eso el título de cada veredicto
+   sube al tamaño del título de la página y las secciones por veredicto bajan a
+   ser la evidencia del mapa, que es lo primero (S3). */
+
+.consejo-meta {
+  margin: var(--space-3) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+}
+
+.consejo-seccion { margin-top: var(--space-12); }
+.consejo-seccion-cabecera {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--separator);
+}
+/* El título de la sección es la respuesta, y va al tamaño del título de la
+   página —--text-2xl, el mismo que el `h1`—: estaba en 22 px, que es el tamaño
+   de un subtítulo, y el usuario dijo que el consejo estaba muy pequeño. La
+   cuenta lo acompaña un escalón por debajo, en mono: dice cuántas son sin
+   competir con la palabra. */
+.consejo-seccion-titulo {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.consejo-seccion-cuenta {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.consejo-punto { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; align-self: center; }
+.consejo-punto-vender { background: var(--color-danger); }
+.consejo-punto-comprar { background: var(--color-success); }
+.consejo-punto-mantener { background: var(--text-tertiary); }
+.consejo-punto-sin { box-shadow: inset 0 0 0 1px var(--text-tertiary); }
+
+/* La fila: el nombre manda, la clase es una etiqueta mono sin borde y el motivo
+   es el texto que se lee. El punto del veredicto va en una columna propia a la
+   izquierda, y esa columna es lo que hace que los veredictos se recorran con el
+   ojo de arriba abajo: antes la palabra vivía sólo en la sección y la fila no
+   decía nada de un vistazo. El punto se alinea con la primera línea del nombre y
+   no con el centro de la fila: una fila con motivo y aviso es alta, y un punto en
+   el medio no señala nada. */
+.consejo-posicion {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--separator);
+}
+.consejo-posicion:last-child { border-bottom: 0; }
+.consejo-posicion > .consejo-punto { align-self: start; margin-top: var(--space-2); }
+.consejo-posicion-cuerpo { min-width: 0; }
+.consejo-posicion-cabecera { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.consejo-posicion-nombre { font-size: var(--text-base); font-weight: 600; letter-spacing: -0.01em; }
+.consejo-posicion-ticker {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
+}
+.consejo-posicion-clase {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
+}
+.consejo-posicion-motivo {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  max-width: 62ch;
+}
+
+/* S4: una referencia de mercado no es una posición. La marca es texto —no un
+   color nuevo—: el secundario ya pasa AA sobre los dos fondos, y el nombre dice
+   lo que la fila es sin depender del color. */
+.trading-referencia {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.consejo-posicion-aviso {
+  display: inline-block;
+  margin-top: var(--space-2);
+  padding: 2px var(--space-2);
+  border-left: 2px solid var(--borde-aviso);
+  background: var(--tinte-aviso);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* Lo que no se pudo analizar: el motivo es el título, los nombres en una línea. */
+.consejo-grupo { padding: var(--space-4) 0; border-bottom: 1px solid var(--separator); }
+.consejo-grupo:last-child { border-bottom: 0; }
+.consejo-grupo-cabecera { display: flex; align-items: baseline; gap: var(--space-3); }
+.consejo-grupo-cuenta {
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  min-width: 2ch;
+}
+.consejo-grupo-motivo { font-size: var(--text-base); font-weight: 500; }
+.consejo-grupo-cuales {
+  margin: var(--space-2) 0 0 calc(2ch + var(--space-3));
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.consejo-nota {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  max-width: 62ch;
+}
+
+/* --- El mapa de posiciones (S3) ----------------------------------------------
+   El tablero A: un cuadro por posición, la leyenda de estados, la corrida y tres
+   columnas. El cuadro no lleva cifra; la cuenta está en la leyenda y en la
+   etiqueta del mapa, así que el color y la forma acompañan al número y no
+   informan solos. Ningún estado inventa un color: los tres veredictos usan la
+   escala del punto y de la sección, y los cuatro motivos son formas —rayado,
+   medio, caja, trazo— sobre tokens que ya existen.
+
+   La casa ya anula toda transición con `prefers-reduced-motion` (bloque de
+   arriba) y acá no se declara ninguna: el mapa no se mueve. */
+
+.mapa-cabecera {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: var(--space-12);
+  align-items: end;
+  padding: var(--space-8) 0;
+}
+.mapa-cabecera-texto { display: grid; gap: var(--space-3); align-content: start; }
+.mapa-ceja {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 500;
+}
+.mapa-cabecera h1 { margin: 0; max-width: 22ch; }
+.mapa-entradilla { margin: 0; color: var(--text-secondary); max-width: 46ch; }
+.mapa-foto {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.mapa-foto-nota {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+/* Diez columnas y cuadrados: el `aspect-ratio` mantiene el cuadro cuadrado sin
+   que la rejilla tenga que saber el ancho de la columna. */
+.mapa {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mapa-cuadro { aspect-ratio: 1; border-radius: var(--radius-control); }
+.mapa-cuadro-vender { background: var(--color-danger); }
+.mapa-cuadro-comprar { background: var(--color-success); }
+.mapa-cuadro-mantener { background: var(--text-tertiary); }
+/* Sin serie ni motivo adicional: rayado en diagonal y un contorno fino. */
+.mapa-cuadro-sin_analizar {
+  background: repeating-linear-gradient(
+    135deg, var(--separator) 0 4px, transparent 4px 8px
+  );
+  border: 1px solid var(--text-tertiary);
+}
+/* Serie insuficiente: medio lleno. La mitad dice «hay algo, no alcanza». */
+.mapa-cuadro-serie_insuficiente {
+  background: linear-gradient(90deg, var(--text-tertiary) 50%, transparent 50%);
+  border: 1px solid var(--text-tertiary);
+}
+/* Declarada: una caja en relieve, que es lo que es —un valor escrito a mano—. */
+.mapa-cuadro-declarada {
+  background: var(--bg-raised);
+  border: 2px solid var(--text-secondary);
+}
+/* Cualquier otro sin veredicto: el trazo discontinuo, que no es un color. */
+.mapa-cuadro-sin_veredicto { border: 2px dashed var(--text-secondary); }
+
+.mapa-leyenda {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-4) var(--space-6);
+  margin: 0;
+  padding: var(--space-6) 0;
+  list-style: none;
+  border-top: 1px solid var(--separator);
+  border-bottom: 1px solid var(--separator);
+  font-size: var(--text-sm);
+}
+.mapa-leyenda b { font-weight: 600; }
+.mapa-leyenda-motivo {
+  display: block;
+  margin-left: calc(16px + var(--space-2));
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+/* La muestra de la leyenda es el mismo cuadro del mapa en pequeño: lleva la
+   clase del estado y no una copia de sus reglas. */
+.mapa-muestra {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  vertical-align: -3px;
+  margin-right: var(--space-2);
+}
+
+.mapa-corrida {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-6) 0;
+}
+.mapa-corrida-datos { display: flex; flex-wrap: wrap; gap: var(--space-6); margin: 0; }
+.mapa-corrida-datos dt { font-size: var(--text-xs); color: var(--text-tertiary); }
+.mapa-corrida-datos dd { margin: 0; font-weight: 600; }
+.mapa-corrida form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+/* El botón lleva su icono dentro, así que se alinea por el centro y no por la
+   línea base: el SVG y la letra no miden lo mismo. */
+.mapa-corrida .btn { display: inline-flex; align-items: center; gap: var(--space-2); }
+.mapa-icono { width: 16px; height: 16px; flex: none; }
+.mapa-aviso {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin: 0;
+  max-width: 46ch;
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--borde-aviso);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* Las tres columnas, separadas de lo de arriba por una regla y no por una
+   tarjeta: tres cajas idénticas competirían con el mapa. */
+.mapa-columnas {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-8);
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--separator);
+}
+.mapa-columnas section { display: grid; gap: var(--space-2); align-content: start; }
+.mapa-columnas h2 { margin: 0; font-size: var(--text-md); font-weight: 600; }
+.mapa-reparto {
+  display: flex;
+  height: var(--space-4);
+  gap: 2px;
+  border-radius: var(--space-2);
+  overflow: hidden;
+}
+.mapa-reparto-seg { height: 100%; }
+.mapa-serie-1 { background: var(--serie-1); }
+.mapa-serie-2 { background: var(--serie-2); }
+.mapa-serie-3 { background: var(--serie-3); }
+.mapa-serie-4 { background: var(--serie-4); }
+.mapa-serie-5 { background: var(--serie-5); }
+.mapa-serie-6 { background: var(--serie-6); }
+.mapa-clases { margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+.mapa-clases li { padding: var(--space-1) 0; }
+.mapa-moneda, .mapa-linea { margin: 0; font-size: var(--text-sm); }
+.mapa-nota {
+  margin: 0;
+  max-width: 46ch;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+.mapa-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.mapa-meta {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+/* Estrecho: la cabecera y las tres columnas se apilan, y la leyenda pasa a una
+   sola columna. El mapa se queda en diez columnas: a 360 px cada cuadro mide
+   unos 24 px y sigue siendo una rejilla, que es lo que se lee de un vistazo. */
+@media (max-width: 900px) {
+  .mapa-cabecera, .mapa-columnas { grid-template-columns: 1fr; gap: var(--space-6); }
+  .mapa-leyenda { grid-template-columns: 1fr; }
+  .mapa-corrida form { margin-left: 0; }
+}
+
+/* Estrecho: la fila de la posición se apila. El nombre manda y la clase baja
+   debajo en su línea, en vez de empujarse contra el borde derecho. La clase sigue
+   en la fila: es lo que dice qué es la posición. En la lista de lo que tienes, el
+   veredicto baja con la fila en vez de quedar solo contra el borde.
+
+   La barra del reparto toma su línea entera y las cifras bajan debajo: a 360 px
+   la barra y tres cifras no caben en el mismo renglón, y una barra partida en
+   dos no se lee. La columna del punto del veredicto se queda: es de 9 px y es lo
+   que permite recorrer la lista con el ojo. */
+@media (max-width: 599px) {
+  .consejo-posicion-cabecera { display: grid; gap: var(--space-1); }
+  .consejo-posicion-clase { margin-left: 0; }
+}
+
+/* --- Papers: el feed, de uno en uno ------------------------------------------
+   S2. Las tarjetas se recorren de una en una, como el feed de papertok, y el
+   recorrido lo hace el motor: `scroll-snap-type: y mandatory` en el carril y
+   `scroll-snap-align: start` en cada tarjeta. Sin JavaScript, sin CDN y sin una
+   segunda descarga.
+
+   La altura del carril está acotada a propósito. Sin tope el carril crece con el
+   contenido, nunca hay scroll que ajustar y el `snap` no llega a engancharse: el
+   ajuste sólo existe cuando lo que hay dentro no cabe. Medido en Chrome, el
+   carril da 480 px a 1280×900 y 420 px a 360×800, con una tarjeta de 254,5 y
+   252,3: la siguiente asoma por abajo —la señal de que hay más— y un scroll de
+   200 px termina en 271 y 268, que es el borde de la segunda tarjeta. A 360 px
+   `scrollWidth` y `clientWidth` valen 360, así que el carril no desborda la
+   página a lo ancho.
+
+   `overscroll-behavior: contain` corta el encadenado: al llegar al final del
+   carril la rueda no sigue corriendo la página. Sin eso, el carril y la página
+   se pasan el scroll y el feed se siente como dos scrolls peleando.
+
+   El abstract se recorta a seis líneas en vez de scrollear dentro de la tarjeta.
+   Un segundo scroll anidado dentro del carril es otro scroll que pelea, y con el
+   abstract entero —arXiv manda abstracts largos— una tarjeta mide más que el
+   carril y se lleva por delante el ajuste: la siguiente tarjeta deja de estar a
+   un gesto. El paper completo está a un clic, porque el título es el enlace.
+
+   Reutiliza `.card`, `.btn`, `.etiqueta`, `.vacio` y `.meta`; lo propio es la
+   cabecera, el carril y la tarjeta. */
+
+.papers-cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+/* El título lleva el icono delante, como el de un bloque de la portada: la fila
+   se alinea por el centro y no por la línea base, porque el SVG y la letra no
+   miden lo mismo. El icono sube a 24 px —`--space-6`— porque al lado de un
+   título de 34 px el de 16 del menú queda como una mota. El color es el del
+   módulo: el mismo `--tono` del velo y de la barra lateral. */
+.papers-titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.papers-titulo .icono {
+  width: var(--space-6);
+  height: var(--space-6);
+  color: var(--tono);
+}
+
+/* El estado va pegado a la cabecera: es la respuesta del botón que tiene al
+   lado, no una nota al pie de la pantalla. */
+.papers-estado { margin: var(--space-3) 0 var(--space-4); }
+
+/* El carril. */
+.feed {
+  height: min(70vh, 480px);
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  overscroll-behavior: contain;
+}
+
+/* El carril es un contenedor con scroll propio y tiene que poder enfocarse: sin
+   foco, quien navega con teclado no puede recorrerlo. El anillo es el del
+   sistema, el mismo de los enlaces y los botones. */
+.feed:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-card);
+}
+
+/* Una tarjeta por paper y un punto de ajuste por tarjeta. La separación la da el
+   margen de la siguiente y no un `gap`: el carril es un bloque con scroll, y así
+   la última tarjeta no deja un hueco muerto al final del recorrido. */
+.feed-tarjeta {
+  scroll-snap-align: start;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-6);
+}
+.feed-tarjeta + .feed-tarjeta { margin-top: var(--space-4); }
+
+/* El título es la puerta al paper: hereda el color del texto y se subraya al
+   pasar por encima, como el de un bloque de la portada. No lleva color de
+   acento: en 22 px y en negrita, el azul pesa más que el paper. */
+.feed-titulo {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+.feed-titulo a { color: var(--text-primary); text-decoration: none; }
+.feed-titulo a:hover { text-decoration: underline; }
+
+/* Los autores van en mono y en secundario: son la firma del paper, no su
+   contenido, y así no compiten con el título ni con el abstract. */
+.feed-autores {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* El abstract, recortado a seis líneas. `line-clamp` va con el prefijo además
+   del nombre estándar: el prefijo es el que entienden los motores de hoy. */
+.feed-abstract {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+  overflow: hidden;
+}
+
+/* Las tres lecturas del paper, de fuera a dentro. Cada una lleva su nombre y una
+   línea que dice para quién es: sin ella, «Básico» y «Experto» son dos etiquetas
+   que no dicen qué cambia entre una y otra. La raya separa una lectura de la
+   siguiente sin meter una segunda tarjeta dentro de la tarjeta. */
+.papers-niveles {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+  min-width: 0;
+}
+.papers-nivel {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--separator);
+  overflow-wrap: break-word;
+}
+.papers-nivel:first-child { padding-top: 0; border-top: 0; }
+.papers-nivel-para {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+.papers-nivel-texto { margin: 0; }
+
+/* Estrecho: menos alto de carril, menos relleno y una línea menos de abstract,
+   para que la tarjeta siga cabiendo entera dentro del carril. Medido a 360×800:
+   carril de 420 px y tarjeta de 252,3. */
+@media (max-width: 599px) {
+  .feed { height: min(62vh, 420px); }
+  .feed-tarjeta { padding: var(--space-4); }
+  .feed-abstract { -webkit-line-clamp: 5; line-clamp: 5; }
+}
+
+/* --- Cartera: la tarta de la composición (A10) -------------------------------
+   «en composicion variedad de gráficos como pie chart etc y que sean
+   interactivos». La sección «Composición» sólo tenía barras horizontales; ahora
+   abre con un anillo del mismo reparto.
+
+   El anillo es **el mismo dato**: sale de las filas de `composicion` que ya
+   pintan las barras, con los mismos pesos redondeados a la décima. No hay una
+   segunda fuente de verdad.
+
+   Se dibuja en el servidor: son círculos SVG con `stroke-dasharray` y
+   `pathLength="100"`, así que el peso en % es literalmente el largo del trazo.
+   Sin una línea de JavaScript la tarta se ve, se lee y dice lo mismo; el script
+   de la plantilla sólo añade el énfasis (engordar la porción, escribir su cifra
+   en el centro y encender su fila).
+
+   El color no identifica ninguna porción: cada una lleva su nombre, su peso y su
+   importe en el `aria-label`, y su fila de la lista los repite en texto. Con más
+   de seis posiciones la rampa se repite en orden y se sigue el orden del anillo.
+
+   La rampa es la misma de `.reparto .serie-N` —un `color-mix` del acento con el
+   color del texto, ningún color nuevo—, escrita con `stroke` porque un anillo se
+   traza y no se rellena. Son los mismos seis valores, y
+   `tests/test_cartera_tarta.py` comprueba que las dos copias digan lo mismo: si
+   alguien cambia una, la otra tiene que cambiar. */
+
+.composicion-tarta {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-4) 0 var(--space-3);
+  border-bottom: 1px solid var(--separator);
+}
+
+.tarta-lienzo {
+  position: relative;
+  width: 200px;
+  max-width: 100%;
+  aspect-ratio: 1;
+}
+
+/* El anillo empieza a las doce: la porción de más peso se lee de arriba abajo,
+   en el mismo orden que la lista de debajo. */
+.tarta-rueda {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+
+/* La pista es el anillo entero en --separator: sin ella, una cartera de una sola
+   posición sería un círculo de color sin principio ni fin. */
+.tarta-pista { fill: none; stroke: var(--separator); stroke-width: 5; }
+
+/* Sin `cursor: pointer`: una porción no se pulsa, se señala. El `fill` va a
+   `none` y el trazo es lo único pintado, así que el puntero sólo la engancha
+   encima del anillo y no dentro del agujero. */
+.tarta-trozo {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: butt;
+  transition: stroke-width var(--dur-fast) var(--ease-spring);
+}
+
+.composicion-tarta .serie-1 { stroke: var(--accent); }
+.composicion-tarta .serie-2 { stroke: color-mix(in srgb, var(--accent) 72%, var(--text-primary)); }
+.composicion-tarta .serie-3 { stroke: color-mix(in srgb, var(--accent) 48%, var(--text-primary)); }
+.composicion-tarta .serie-4 { stroke: color-mix(in srgb, var(--accent) 30%, var(--text-primary)); }
+.composicion-tarta .serie-5 { stroke: color-mix(in srgb, var(--accent) 16%, var(--text-primary)); }
+.composicion-tarta .serie-6 { stroke: color-mix(in srgb, var(--accent) 6%, var(--text-primary)); }
+
+/* --- Cartera, dirección A: el mosaico ---------------------------------------
+   Copiado del tablero `design/Old/cartera-rediseno/cartera-A-mosaico.html`. Las
+   clases llevan prefijo `cartera-` porque el tablero usa nombres genéricos
+   (`.aviso`, `.bar`, `.scroll`, `.up`) que en la app ya existen y significan
+   otra cosa: reusar el nombre habría cambiado la bandeja y el Lector.
+
+   Dos columnas: el resumen a la izquierda (380 px) y el mosaico a la derecha,
+   donde **el área de cada pieza es su peso**. Las posiciones llegan del
+   servidor en porcentaje, así que acá no hay aritmética. */
+.cartera-main {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  gap: var(--space-8);
+  margin-bottom: var(--space-8);
+}
+
+.cartera-hero { display: flex; flex-direction: column; gap: var(--space-4); }
+.cartera-lbl { font-size: var(--text-sm); color: var(--text-secondary); }
+.cartera-big {
+  font-size: clamp(var(--text-2xl), 6vw, var(--text-display));
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* La barra apilada por clase y su leyenda. El color no identifica la clase: el
+   nombre y el porcentaje van escritos al lado. */
+.cartera-seg {
+  display: flex;
+  gap: calc(var(--space-1) / 2);
+  height: var(--space-4);
+  border-radius: var(--space-1);
+  overflow: hidden;
+}
+.cartera-seg i { background: var(--c); }
+
+.cartera-cl { list-style: none; display: flex; flex-direction: column; }
+.cartera-cl li {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--separator);
+  font-size: var(--text-sm);
+}
+.cartera-cl b { min-width: var(--space-12); text-align: right; }
+.cartera-sw {
+  display: inline-block;
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--space-1);
+  background: var(--c);
+  flex: none;
+}
+
+.cartera-aviso {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-3);
+  background: var(--bg-raised);
+  border-left: var(--space-1) solid var(--borde-aviso);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+}
+.cartera-aviso svg { flex: none; margin-top: 1px; }
+
+/* El mosaico. El alto es fijo, como en el tablero: las piezas llegan en
+   porcentaje de este rectángulo, así que su proporción no depende del ancho. */
+.cartera-tm { position: relative; height: 560px; }
+/* La pieza es un enlace y el navegador pinta los enlaces de azul. Sin esta
+   línea el nombre y la cifra heredaban `rgb(0,0,238)` —el azul por defecto, no
+   un token— y el mosaico entero se leía azul por mucho que el borde dijera
+   verde o rojo. El color del cambio no se toca acá: lo pone `--v` en la cifra
+   de la variación. */
+.cartera-tile {
+  position: absolute;
+  padding: calc(var(--space-1) / 2);
+  text-decoration: none;
+  color: var(--cartera-tile-texto);
+}
+.cartera-tile > div {
+  height: 100%;
+  overflow: hidden;
+  background: var(--cartera-tile);
+  /* El orden importa: el segundo borde sobrescribe sólo el lado superior.
+     El estado manda en el borde superior: 3 px del color del cambio, medido
+     contra la pieza (5,95:1 y 6,16:1 en claro; 7,61:1 y 5,39:1 en oscuro). La
+     muda de respaldo no es el acento: pintaría de azul cualquier pieza sin
+     clase y el acento es raro, no decoración de fondo. */
+  border: 1px solid var(--cartera-edge);
+  border-top: 3px solid var(--c, var(--cartera-tile-texto-3));
+  border-radius: var(--radius-control);
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+  font-size: var(--text-xs);
+  transition: box-shadow var(--dur-fast);
+}
+/* Hover, resaltado cruzado y foco. El hover y el `hl` se marcan con tinta; el
+   foco de teclado lleva el anillo del acento, como en todas las pantallas:
+   sobre la pieza da 3,78:1 y 4,13:1, por encima del 3:1 del anillo. */
+.cartera-tile:hover > div,
+.cartera-tile.hl > div {
+  box-shadow: var(--shadow-md);
+  outline: 2px solid var(--text-primary);
+}
+.cartera-tile:focus-visible > div {
+  box-shadow: var(--shadow-md);
+  outline: 2px solid var(--accent);
+}
+/* El suelo tipográfico del «Salón»: nada por debajo de 12 px en la pieza y el
+   nombre a 15 px. Era el otro síntoma del dolor («la fuente»): un nombre a
+   12 px sobre gris oscuro se perdía a distancia de escritorio. */
+.cartera-tile .cartera-nm {
+  font-size: var(--text-base);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.cartera-tile .cartera-cd,
+.cartera-tile .cartera-eu {
+  color: var(--cartera-tile-texto-2);
+}
+.cartera-tile .cartera-cd {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.cartera-tile.big b { font-size: var(--text-lg); font-weight: 700; }
+.cartera-tile .cartera-cd2 {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.cartera-tile.mid b { font-weight: 600; }
+.cartera-tile.sm > div { padding: 0; }
+
+/* Arriba o abajo de hoy: el color del borde y de la cifra. El signo lo dice el
+   texto, así que el color es refuerzo y no la única señal. */
+/* El verde y el rojo son tokens propios, medidos por tema. Antes eran
+   `color-mix(… 35%, var(--text-primary))`: mezclar con el color del texto ataba
+   el estado al texto, así que en oscuro —texto casi blanco— los dos salían
+   pastel, con la misma luminancia y a ΔE76 49. Dos pasteles del mismo peso no
+   se distinguen aunque sus tonos estén lejos. */
+.cartera-up { --v: var(--cartera-up); }
+.cartera-dn { --v: var(--cartera-dn); }
+/* El «—» sin dato va en la tinta remota de la pieza: gris que pasa AA (5,41:1
+   claro, 5,62:1 oscuro) y se distingue del secundario de los códigos sin
+   inventar un color nuevo. */
+.cartera-eq { --v: var(--cartera-tile-texto-3); }
+
+/* El selector tiene que nombrar la clase **tal como la pinta la plantilla**
+   (`cartera-up`), no `up`: con el nombre corto nunca coincidía, `--c` se quedaba
+   sin valor y el borde caía al respaldo (antes `--accent`), así que todas las
+   piezas salían azules en vez de verdes o rojas. */
+.cartera-tile.cartera-up,
+.cartera-tile.cartera-dn,
+.cartera-tile.cartera-eq { --c: var(--v); }
+.cartera-ch {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space-1) / 2);
+  color: var(--v);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cartera-tile .cartera-ch { margin-top: auto; }
+
+/* Cómo se lee el mosaico: la leyenda que dice qué hace cada señal. El color no
+   es la única señal: el borde superior marca el estado y el signo va escrito;
+   una pieza sin sitio para letra queda muda y su fila de la tabla dice el
+   resto. Con JS desactivado, este texto es la única pieza nueva que falta. */
+.cartera-leyenda {
+  margin: var(--space-3) 0 0;
+  max-width: 62ch;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* La barra de filtros: clases, búsqueda y base del porcentaje. */
+.cartera-tb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin-bottom: var(--space-3);
+}
+.cartera-tb button,
+.cartera-tb input {
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  background: none;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-control);
+  padding: var(--space-1) var(--space-3);
+  min-height: var(--space-8);
+}
+.cartera-tb button { cursor: pointer; }
+.cartera-tb button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--texto-sobre-acento);
+  border-color: var(--accent);
+}
+.cartera-tb input { background: var(--bg-raised); min-width: 0; flex: 1 1 140px; }
+.cartera-tb .grp { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+
+.cartera-sum { font-size: var(--text-sm); color: var(--text-secondary); margin-bottom: var(--space-3); }
+.cartera-sum b { color: var(--text-primary); }
+.cartera-vacio {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--text-secondary);
+  background: var(--bg-raised);
+  border-radius: var(--radius-card);
+}
+
+@media (max-width: 760px) {
+  .cartera-main { grid-template-columns: 1fr; gap: var(--space-6); }
+  .cartera-tm { height: 380px; }
+  .cartera-tile .cartera-nm,
+  .cartera-tile .cartera-eu,
+  .cartera-tile.mid .cartera-cd2,
+  .cartera-tile.mid b { display: none; }
+  .cartera-tile .cartera-cd { display: block; font-weight: 600; }
+  .cartera-tile.big b { font-size: var(--text-sm); }
+  .cartera-tile.mid > div { padding: 0; }
+}
+
+/* --- Evolución histórica de Cartera (A11) --------------------------------- */
+.cartera-evolucion {
+  margin-bottom: var(--space-8);
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.cartera-evo-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.cartera-evo-head h2 { margin: 0; }
+.cartera-evo-sub { margin: var(--space-1) 0 0; }
+.cartera-evo-badge {
+  display: inline-block;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--bg-raised);
+  border: 1px solid var(--separator);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+.cartera-evo-rangos {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.cartera-evo-rangos button {
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  background: none;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-control);
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+}
+.cartera-evo-rangos button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--texto-sobre-acento);
+  border-color: var(--accent);
+}
+.cartera-evo-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.cartera-evo-kpi {
+  background: var(--bg-raised);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-control);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.cartera-evo-kpi b { font-size: var(--text-base); }
+.cartera-evo-kpi .cartera-up { color: var(--cartera-up); }
+.cartera-evo-kpi .cartera-dn { color: var(--cartera-dn); }
+.cartera-evo-inspector {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  min-height: 1.4em;
+}
+.cartera-evo-grafico svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.cartera-evo-grafico .evo-grad-top { stop-color: var(--accent); stop-opacity: 0.22; }
+.cartera-evo-grafico .evo-grad-bot { stop-color: var(--accent); stop-opacity: 0.02; }
+.cartera-evo-grafico .evo-rejilla line {
+  stroke: var(--separator);
+  stroke-width: 1;
+}
+.cartera-evo-grafico .evo-rejilla text,
+.cartera-evo-grafico .evo-ejex text {
+  fill: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-family: var(--font-mono);
+}
+.cartera-evo-grafico .evo-linea {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cartera-evo-grafico .evo-linea-rec {
+  stroke-dasharray: 5 4;
+  opacity: 0.85;
+}
+.cartera-evo-grafico .evo-pto-real {
+  fill: var(--accent);
+  stroke: var(--bg-base);
+  stroke-width: 1.5;
+}
+.cartera-evo-grafico .evo-pto-ultimo {
+  fill: var(--bg-base);
+  stroke: var(--accent);
+  stroke-width: 2.2;
+}
+.cartera-evo-grafico .evo-hito {
+  stroke: var(--bg-base);
+  stroke-width: 1.5;
+}
+.cartera-evo-grafico .evo-hito-subida { fill: var(--cartera-up); }
+.cartera-evo-grafico .evo-hito-caida { fill: var(--cartera-dn); }
+.cartera-evo-grafico .evo-cursor {
+  stroke: var(--text-secondary);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.cartera-evo-grafico .evo-cursor-pto {
+  fill: var(--accent);
+  stroke: var(--bg-base);
+  stroke-width: 2;
+}
+.cartera-evo-listas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.cartera-evo-lista h3 {
+  font-size: var(--text-sm);
+  margin: 0 0 var(--space-2);
+  color: var(--text-secondary);
+}
+.cartera-evo-lista ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+.cartera-evo-lista li { line-height: 1.4; }
+.cartera-evo-tag { font-weight: 600; margin-right: var(--space-1); }
+.cartera-evo-tag.cartera-up,
+.cartera-evo-lista .cartera-up { color: var(--cartera-up); }
+.cartera-evo-tag.cartera-dn,
+.cartera-evo-lista .cartera-dn { color: var(--cartera-dn); }
+
+@media (max-width: 760px) {
+  .cartera-evo-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cartera-evo-listas { grid-template-columns: 1fr; }
+}
+
+
+/* El foco de teclado engorda el trazo: el anillo de `:focus-visible` del sistema
+   dibuja el rectángulo del SVG, que aquí no señala ninguna porción. El trazo
+   pasa de 5 a 9, casi el doble, y se ve en los dos temas. */
+.tarta-trozo:focus-visible { outline: none; stroke-width: 9; }
+.tarta-trozo.es-activa { stroke-width: 9; }
+
+/* El centro: el total en reposo, la cifra de la porción activa cuando la hay.
+   Es un eco del `aria-label` y de la lista, así que la plantilla lo marca como
+   decorativo. El nombre se recorta a dos líneas para no salirse del agujero, y
+   el relleno lateral deja el texto dentro del agujero incluso con el trazo
+   engordado: 104 px de ancho contra los 108,6 px del hueco a 200 px de lienzo. */
+.tarta-lectura {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  padding: 0 24%;
+  margin: 0;
+  text-align: center;
+  pointer-events: none;
+}
+.tarta-lectura-etiqueta {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.tarta-lectura-cifra {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.tarta-pie {
+  max-width: 46ch;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
+/* La fila de la lista que corresponde a la porción activa. El dato sigue siendo
+   el texto de la fila; el tinte sólo dice cuál de ellas es. */
+.composicion-fila.es-activa {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-radius: var(--radius-control);
+}
+
+/* La casa ya anula toda transición con `prefers-reduced-motion` (bloque de
+   arriba); se repite acotado a la tarta, que es lo único que este bloque mueve. */
+@media (prefers-reduced-motion: reduce) {
+  .tarta-trozo { transition: none; }
+}
+
+/* --- TutorIA: el tutor del Lector (A17) ---------------------------------------
+   El módulo nuevo entra en el mapa de tonos como cualquier otro: el velo de su
+   página y el icono de la barra leen `--tono`, así que un módulo tiene un color y
+   no dos. Quedaban libres `--cielo-nieve` y `--cielo-nubes`; se toma la nieve,
+   que es un azul pálido y no compite con el acento.
+
+   Las partes del resumen van numeradas en un `<ol>`: el número es el orden de
+   lectura, no decoración. El título de cada parte se lee al tamaño de los demás
+   encabezados de tarjeta, no al de un párrafo. */
+[data-tono="tutor"] { --tono: var(--cielo-nieve); }
+
+.tutor-partes {
+  display: grid;
+  gap: var(--space-4);
+  padding-left: var(--space-6);
+}
+
+.tutor-parte-titulo {
+  font-size: var(--text-md);
+  font-weight: 600;
+  margin: 0;
+}
+
+/* Compacta la nueva dirección visual también en las reglas que vienen después
+   del CSS histórico. */
+main { max-width: 1320px; padding: 28px 32px 56px; }
+.shell { grid-template-columns: 188px minmax(0, 1fr); }
+aside { padding: 24px 12px; }
+.cabecera:not(.fila) { position: static; margin: 0 0 24px; padding: 0 0 20px; background: transparent; backdrop-filter: none; }
+.portada-intro { align-items: center; padding: 6px 0 20px; }
+.portada-intro h1 { font-size: clamp(2rem, 3.1vw, 3.2rem); }
+.portada { grid-template-columns: 260px minmax(0, 1fr); gap: 14px; }
+.portada-columna { gap: 14px; }
+.portada .card { border-radius: 12px; box-shadow: none; }
+.widget { padding: 15px 18px; }
+.portada .widget.protagonista { border-top-width: 2px; }
+.portada .widget.protagonista .cifra { font-size: clamp(2rem, 3.1vw, 3.2rem); }
+.portada .pesos li { min-height: 36px; }
+.portada .tinte-notas, .portada .tinte-dias, .portada .tinte-aviso { background: var(--bg-raised); }
+.hoy { border-radius: 12px; box-shadow: none; }
+@media (max-width: 899px) {
+  main { padding: 22px 16px 44px; }
+  aside { padding: 8px 14px; }
+  .menu-movil summary { min-height: 38px; line-height: 36px; padding: 0 12px; border-radius: 7px; }
+}
+
+/* La tarjeta del estado cuando el MoE no está levantado: es un aviso, y el aviso
+   lleva el tinte y el borde de advertencia, no el color del módulo. */
+.tutor-sin-modelo {
+  background: var(--tinte-aviso);
+  border-color: var(--borde-aviso);
+}
+
+/* Utilidad transversal: cada pantalla declara una acción clara y un estado
+   legible, incluso cuando no hay datos o una operación está en curso. */
+.salto-contenido { position: fixed; left: 16px; top: -80px; z-index: 20; padding: 10px 14px; background: var(--text-primary); color: var(--bg-base); border-radius: 7px; text-decoration: none; }
+.salto-contenido:focus { top: 16px; }
+main:focus { outline: none; }
+button, .btn, summary, a { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+.acciones { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.acciones .meta, form .meta[role="status"] { min-height: 20px; color: var(--text-secondary); }
+.formulario { gap: 14px; }
+.formulario label { color: var(--text-primary); font-size: 13px; font-weight: 600; }
+.formulario label small, .ayuda, .formulario .ayuda { display: block; color: var(--text-secondary); font-size: 12px; font-weight: 400; line-height: 1.45; }
+.formulario input, .formulario textarea, .formulario select { width: 100%; }
+.formulario input[type="checkbox"], .formulario input[type="radio"] { width: auto; min-height: 18px; }
+.card > h2:first-child, .panel > h2:first-child { margin-top: 0; }
+.etiqueta { font-size: 10px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+.cuenta, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.meta { line-height: 1.45; }
+.vacio { border: 1px dashed var(--separator); border-radius: 10px; background: color-mix(in srgb, var(--bg-raised) 76%, var(--bg-base)); }
+.vacio .btn, .vacio + .btn { margin-top: 8px; }
+details > summary { cursor: pointer; }
+table { width: 100%; border-collapse: collapse; }
+th { color: var(--text-tertiary); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; text-align: left; }
+th, td { padding: 10px 12px; border-bottom: 1px solid var(--separator); vertical-align: middle; }
+td { font-variant-numeric: tabular-nums; }
+.fila:hover, .gasto:hover, .traspaso:hover, .orden li:hover { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.btn[disabled], button[disabled] { cursor: not-allowed; opacity: .48; }
+@media (max-width: 600px) {
+  .acciones { align-items: stretch; }
+  .acciones .btn { flex: 1 1 auto; }
+  .formulario .dos { grid-template-columns: 1fr; }
+  th, td { padding: 9px 8px; }
+}
+
+/* VictorIA · sistema visual 2.0
+   Superficies planas, densidad moderada y una única jerarquía de acento. */
+:root {
+  --accent: #1769aa;
+  --bg-base: #f7f9fc;
+  --bg-raised: #ffffff;
+  --text-primary: #152235;
+  --text-secondary: #526176;
+  --text-tertiary: #77869a;
+  --separator: #dce4ee;
+  --radius-control: 7px;
+  --radius-card: 12px;
+  --radius-sheet: 16px;
+  --shadow-sm: 0 1px 2px rgba(21,34,53,.04);
+  --shadow-md: 0 10px 28px rgba(21,34,53,.08);
+}
+html[data-theme="dark"] {
+  --bg-base: #101722;
+  --bg-raised: #172131;
+  --text-primary: #edf3fb;
+  --text-secondary: #a4b2c4;
+  --text-tertiary: #738298;
+  --separator: #2a394e;
+  --accent: #7fb4e5;
+}
+body { background: var(--bg-base); color: var(--text-primary); }
+.shell { grid-template-columns: 208px minmax(0, 1fr); }
+aside { background: color-mix(in srgb, var(--bg-raised) 88%, transparent); border-right-color: var(--separator); padding: 26px 14px; }
+.marca { padding: 0 10px 30px; font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
+nav { display: grid; gap: 3px; }
+nav a { min-height: 40px; padding: 9px 11px; gap: 10px; border-radius: 8px; font-size: 13px; }
+nav a:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+nav a[aria-current="page"] { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 2px 0 0 var(--accent); }
+main { max-width: 1360px; padding: 38px 44px 72px; }
+h1 { font-size: clamp(1.9rem, 3vw, 2.8rem); letter-spacing: -.055em; font-weight: 650; }
+h2 { letter-spacing: -.03em; }
+.cabecera:not(.fila) { position: static; margin: 0 0 30px; padding: 0 0 22px; background: transparent; border-bottom: 1px solid var(--separator); backdrop-filter: none; }
+.sub { margin-bottom: 0; font-size: 14px; }
+.card, .panel, .formulario, .hoy, .tarjeta-dia, .franja, .dia-completo { background: var(--bg-raised); border: 1px solid var(--separator); border-radius: 12px; box-shadow: var(--shadow-sm); }
+.card:hover, .tarjeta-dia:hover { box-shadow: var(--shadow-md); }
+.widget { padding: 18px 20px; }
+.btn { min-height: 38px; padding: 8px 14px; border-radius: 7px; font-size: 13px; }
+.btn.primary { background: var(--text-primary); color: var(--bg-base); }
+input, textarea, select { min-height: 40px; border-radius: 7px; border-color: var(--separator); background: var(--bg-base); color: var(--text-primary); }
+.fila { min-height: 42px; padding: 10px 14px; }
+.vacio { padding: 42px 22px; }
+.meta, .pie { font-size: 11px; letter-spacing: .01em; }
+.portada { grid-template-columns: 276px minmax(0, 1fr); gap: 16px; }
+.portada-columna { gap: 16px; }
+.portada .card { border-radius: 12px; box-shadow: var(--shadow-sm); }
+.portada .card:hover { transform: none; box-shadow: var(--shadow-md); }
+.portada-intro h1 { max-width: none; font-size: clamp(2rem, 3.4vw, 3.4rem); }
+.portada-intro .sub { margin-top: 12px; }
+.hoy { box-shadow: var(--shadow-sm); }
+.hoy-grados { font-size: clamp(4rem, 8vw, 7rem); letter-spacing: -.09em; font-weight: 650; }
+.rejilla-dias { gap: 12px; }
+.tarjeta-dia { box-shadow: var(--shadow-sm); }
+.tarjeta-dia[open] { box-shadow: var(--shadow-md); }
+.grafico { padding: 18px; }
+.composicion, .reparto { padding: 12px 16px; }
+.gasto, .traspaso { border-radius: 10px; border-color: var(--separator); background: var(--bg-raised); }
+.orden li { min-height: 44px; padding: 10px 12px; }
+.aviso { border-radius: 8px; border-left-width: 3px; }
+@media (max-width: 899px) {
+  aside { padding: 8px 14px; }
+  main { padding: 24px 16px 48px; }
+  .cabecera:not(.fila) { margin-bottom: 22px; padding-bottom: 16px; }
+  .shell { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  main { padding-inline: 12px; }
+  h1 { font-size: 2rem; }
+  .widget, .panel { padding: 15px; }
+  .hoy-grados { font-size: 4rem; }
+}
+
+/* Dirección compacta · la interfaz deja de parecer un mosaico de paneles. */
+main { max-width: 1320px; padding: 28px 32px 56px; }
+.shell { grid-template-columns: 188px minmax(0, 1fr); }
+aside { padding: 24px 12px; }
+.marca { padding: 0 10px 28px; font-size: 15px; letter-spacing: .02em; }
+nav a { min-height: 38px; padding: 9px 10px; gap: 10px; font-size: 13px; border-radius: 7px; }
+nav a[aria-current="page"] { box-shadow: inset 2px 0 0 var(--accent); }
+.cabecera:not(.fila) { position: static; margin: 0 0 24px; padding: 0 0 20px; border-bottom: 1px solid var(--separator); background: transparent; backdrop-filter: none; }
+.portada-intro { align-items: center; padding: 6px 0 20px; }
+.portada-intro h1 { font-size: clamp(2rem, 3.1vw, 3.2rem); letter-spacing: -.055em; }
+.portada-ceja { margin-bottom: 8px; font-size: 10px; }
+.portada-intro .sub { margin-top: 10px; font-size: 14px; }
+.portada-momento-hora { font-size: 21px; }
+.portada-momento-dia { font-size: 12px; }
+.portada { grid-template-columns: 260px minmax(0, 1fr); gap: 14px; }
+.portada-columna { gap: 14px; }
+.portada .card { border-radius: 12px; box-shadow: none; }
+.portada .card:hover { transform: none; box-shadow: 0 8px 24px color-mix(in srgb, var(--text-primary) 6%, transparent); }
+.widget { padding: 15px 18px; }
+.portada .widget > h2 { font-size: 15px; margin-bottom: 12px; }
+.portada .widget.protagonista { border-top-width: 2px; }
+.portada .widget.protagonista .cifra { font-size: clamp(2rem, 3.1vw, 3.2rem); }
+.portada .pesos li { min-height: 36px; }
+.portada .tinte-notas, .portada .tinte-dias, .portada .tinte-aviso { background: var(--bg-raised); }
+.hoy { border-radius: 12px; box-shadow: none; }
+.tarjeta-dia { border-radius: 10px; }
+@media (max-width: 899px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  aside { padding: 8px 14px; }
+  main { padding: 22px 16px 44px; }
+  .menu-movil summary { min-height: 38px; line-height: 36px; padding: 0 12px; border-radius: 7px; }
+}
+
+/* Atmósfera compartida · azul tinta, malva y cian. Sin amarillos de alerta ni
+   naranjas decorativos: el color debe describir el cielo, no competir con él. */
+body[data-cielo] {
+  --cielo-base: #f5f8fc;
+  --cielo-sol: #70a9dc;
+  --cielo-lluvia: #587ca8;
+  --cielo-nieve: #9bb8d8;
+  --cielo-nubes: #7b8fa8;
+  --cielo-noche: #101b35;
+  --velo-cielo: 26%;
+  --cielo-peso: 2;
+}
+body[data-cielo][data-momento="amanecer"] { --cielo-base: #f2f3fb; --cielo-sol: #9b8fc9; --cielo-lluvia: #6e82ae; --cielo-nubes: #8290b0; }
+body[data-cielo][data-momento="dia"] { --cielo-base: #f3f8fc; --cielo-sol: #6da8d8; --cielo-lluvia: #547aa5; --cielo-nubes: #7c94aa; }
+body[data-cielo][data-momento="atardecer"] { --cielo-base: #f2f4fa; --cielo-sol: #8c8bc2; --cielo-lluvia: #60779f; --cielo-nubes: #7d86a4; }
+body[data-cielo][data-momento="noche"], body[data-cielo][data-noche] { --cielo-base: #101b35; --cielo-sol: #9ba9df; --cielo-lluvia: #6f8bbd; --cielo-nieve: #b8c8ee; --cielo-nubes: #7384a7; --cielo-peso: 1; --velo-cielo: 34%; }
+body[data-cielo="lluvia"] { --cielo-fondo: #587ca8; }
+body[data-cielo="nieve"] { --cielo-fondo: #9bb8d8; }
+body[data-cielo="nubes"] { --cielo-fondo: #7b8fa8; }
+body[data-cielo="sol"] { --cielo-fondo: #70a9dc; }
+.cielo-capa { background: linear-gradient(155deg, var(--cielo-alto), var(--cielo-bajo) 72%, transparent); opacity: 1; }
+.cielo-fondo { opacity: .5; mix-blend-mode: multiply; }
+body[data-noche] .cielo-fondo { mix-blend-mode: screen; opacity: .35; }
+.cielo-nb1 { fill: color-mix(in srgb, var(--cielo-nubes) 28%, transparent); }
+.cielo-nb2 { fill: color-mix(in srgb, var(--cielo-base) 62%, transparent); }
+.cielo-sol { fill: var(--cielo-sol); opacity: .85; }
+.cielo-rayo { stroke: var(--cielo-sol); }
+.cielo-luna { fill: #9ba9df; opacity: .8; }
+.cielo-estrella { fill: #d9e4ff; }
+.cielo-lluvia { stroke: var(--cielo-lluvia); opacity: .65; }
+.cielo-nieve { fill: var(--cielo-nieve); opacity: .8; }
+
+/* Clima: lectura de producto, no una segunda portada. */
+.hoy, .tarjeta-dia, .franja, .dia-completo { border-color: color-mix(in srgb, var(--cielo-fondo) 28%, var(--separator)); }
+.hoy { background: color-mix(in srgb, var(--bg-base) 88%, var(--cielo-fondo)); box-shadow: 0 18px 45px color-mix(in srgb, var(--cielo-fondo) 14%, transparent); }
+.hoy-grados { color: color-mix(in srgb, var(--text-primary) 82%, var(--cielo-fondo)); }
+.tarjeta-dia:hover, .tarjeta-dia[open] { border-color: color-mix(in srgb, var(--cielo-fondo) 55%, var(--separator)); }
+.franja { background: color-mix(in srgb, var(--bg-base) 82%, var(--cielo-fondo)); }

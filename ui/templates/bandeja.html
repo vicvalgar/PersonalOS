@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block titulo %}Bandeja · PersonalOS{% endblock %}
+
+{% block contenido %}
+{#- La bandeja de Telegram, en su propia pantalla (S2). Vive en `/bandeja` y no
+    dentro de Notas: acá está lo que el bot trajo y espera una decisión —los
+    chips por clasificación, el refresco a mano, la reclasificación de cada fila y
+    su miniatura—; en Notas queda lo que ya está guardado en Obsidian.
+
+    Es una pantalla del shell y no un módulo: la barra la pinta `base.html` con su
+    entrada, igual que Portada y Opciones, y el vocabulario de clasificaciones
+    sigue viniendo de `core/telegram.py`, no de acá.
+
+    El aviso de la última escritura —un refresco o una reclasificación— viaja en
+    `?telegram=` porque el POST que lo produce redirige con 303: es la misma
+    forma de Notas y de Papers, y la única que deja la pantalla en una dirección
+    que se puede recargar sin repetir la escritura. -#}
+<h1>Bandeja</h1>
+<p class="sub">
+  Lo que llegó por Telegram y espera tu decisión. Cada fila dice qué es, cuándo
+  llegó y desde dónde; lo que no se pudo clasificar no se tira.
+</p>
+
+{% with datos = telegram, volver = "/bandeja", ruta = "/bandeja" %}
+  {% include "_telegram_bandeja.html" %}
+{% endwith %}
+
+<p class="meta">
+  Origen: el bot de Telegram · lo que se etiqueta acá no sale del equipo ·
+  lo que se guarda, se guarda en <code>OBSIDIAN CEREBRO/Bandeja/</code>
+</p>
+{% endblock %}

@@ -1,0 +1,33 @@
+{
+  // El receptor del buzón (odd/tasks/buzon-nube.md, S3).
+  //
+  // Lo único que se despliega es un Worker sin dependencias en tiempo de
+  // ejecución: la lógica son tres funciones y la red es la API de GitHub. No hay
+  // build, no hay `node_modules` en el camino de la petición.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "victoria-buzon",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-23",
+
+  // Lo que no es secreto vive acá y se ve en el repo; los secretos
+  // (GITHUB_TOKEN, TELEGRAM_SECRETO) se cargan con `wrangler secret put` y nunca
+  // se escriben en un fichero.
+  "vars": {
+    "GITHUB_REPO": "owner/personalos-inbox",
+    "GITHUB_RAMA": "main"
+  },
+
+  // Los logs del Worker son la primera parada cuando Telegram no entrega. El
+  // código no escribe mensajes de usuario, así que activarlos no copia contenido.
+  "observability": {
+    "enabled": true
+  },
+
+  // Dos crons para una sola hora de Madrid (odd/tasks/clima-nube.md, T3): las
+  // 09:30 son 08:30 UTC en invierno (UTC+1) y 07:30 UTC en verano (UTC+2). El
+  // handler descarta el que no caiga a las 09:30 de Madrid, así que el horario de
+  // verano no se toca acá ni hay que acordarse dos veces al año.
+  "triggers": {
+    "crons": ["30 7 * * *", "30 8 * * *"]
+  }
+}

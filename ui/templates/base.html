@@ -1,0 +1,109 @@
+{% from "_iconos.html" import icono %}
+<!DOCTYPE html>
+{#- El tema y el acento los pone el servidor, no el navegador: la elección es
+    una preferencia guardada y tiene que salir ya puesta en el primer pintado.
+    Con «sistema» no se pone `data-theme` a propósito, para que mande
+    `prefers-color-scheme`; el acento no tiene modo automático, así que siempre
+    se declara. #}
+{#- `tema_css` y no `tema`: la preferencia se guarda en castellano («claro»,
+    «oscuro») y la hoja pregunta por `light` y `dark`. Con el valor crudo el
+    atributo no lo reconocía ninguna regla y mandaba siempre el tema del
+    sistema, así que elegir tema en Opciones no hacía nada. -#}
+<html lang="es"{% if apariencia.tema_css %} data-theme="{{ apariencia.tema_css }}"{% endif %} data-acento="{{ apariencia.acento }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block titulo %}PersonalOS{% endblock %}</title>
+  <link rel="manifest" href="/static/manifest.json">
+  <meta name="theme-color" content="#0b0d11">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" type="image/png" href="/static/icon-victoria-192.png">
+  <link rel="apple-touch-icon" href="/static/icon-victoria-512.png">
+  {#- El `?v=` sale de la fecha de la hoja: sin él el navegador revalida por
+      heurística y puede servir la copia anterior, que es exactamente lo que
+      pasó mientras se ajustaba el mosaico de Cartera. -#}
+  <link rel="stylesheet" href="/static/tokens.css?v={{ hoja_v }}">
+  <link rel="stylesheet" href="/static/app.css?v={{ hoja_v }}">
+</head>
+{#- Los enlaces se escriben una sola vez y se pintan dos: la barra lateral en
+    escritorio y el panel del menú en móvil. El CSS enseña uno u otro; el que no
+    se ve queda en `display:none`, así que no se anuncia dos veces. Duplicar el
+    `<nav>` a mano habría dejado dos listas que se desincronizan al añadir un
+    módulo.
+
+    `modulos` llega ya en el orden que el usuario guardó y sin los que ocultó
+    (S6): la macro no ordena ni filtra nada, sólo pinta lo que recibe. El orden
+    del registro sigue siendo el de por defecto, que es lo que se ve cuando no
+    hay preferencia. -#}
+{% macro navegacion(clase="") %}
+<nav{% if clase %} class="{{ clase }}"{% endif %} aria-label="Módulos">
+  {#- La portada es la raíz: sin esta entrada no hay vuelta desde un módulo.
+      Lleva icono como los módulos, pero sin `data-tono`: no está en el mapa de
+      colores y su dibujo hereda el color de la letra del menú. -#}
+  <a href="/" {% if activo == "portada" %}aria-current="page"{% endif %}>{{ icono("portada") }}<span>Portada</span></a>
+  {% for m in modulos %}
+    {#- `data-tono` pinta el icono del menú y, cuando estás dentro, el velo del
+        fondo de la página. El mapa de colores está en tokens.css, en un solo
+        sitio, para que el icono y el velo no se desincronicen. El título va en
+        un `<span>` para que la entrada sea dos piezas —dibujo y palabra— y el
+        `gap` del CSS las separe sin depender de un espacio en blanco. -#}
+    <a href="/modulo/{{ m.nombre }}" data-tono="{{ m.nombre }}"
+       {% if m.nombre == activo %}aria-current="page"{% endif %}>{{ icono(m.nombre) }}<span>{{ m.titulo }}</span></a>
+  {% endfor %}
+  {#- La bandeja de Telegram es una pantalla del shell, no un módulo: no sale del
+      registro, pero se pinta acá para que esté en la barra y para que el enlace
+      se escriba una vez y se vea dos. Va después de los módulos —el orden de
+      Cartera y Análisis no se toca— y antes de Opciones, que es lo que cierra el
+      menú. Lleva tono y `aria-current` como las demás; su icono es el único con
+      clase propia, por el recuento de `test_iconos_ui.py`. -#}
+  <a href="/bandeja" data-tono="captura" {% if activo == "bandeja" %}aria-current="page"{% endif %}>{{ icono("bandeja") }}<span>Bandeja</span></a>
+  <a href="/consumo" {% if activo == "consumo" %}aria-current="page"{% endif %}>{{ icono("consumo") }}<span>Consumo API</span></a>
+  {#- Opciones no es un módulo: es una pantalla del shell, como la portada. Su
+      icono tampoco lleva tono, por el mismo motivo. -#}
+  <a href="/opciones" {% if activo == "opciones" %}aria-current="page"{% endif %}>{{ icono("opciones") }}<span>Opciones</span></a>
+</nav>
+{% endmacro %}
+
+{#- El tono va en el `body` porque el velo del módulo se pinta en la página y no
+    en las tarjetas: `body[data-tono]` cambia `--bg-pantalla`. `activo` vale el
+    nombre del módulo, y en la portada, «opciones» o una pantalla vacía vale lo
+    suyo o nada; esos valores no están en el mapa de colores, así que la página
+    se queda en `--bg-base`. -#}
+{#- El cielo es decoración, no información: la descripción, la probabilidad y
+    las temperaturas ya las dice el bloque del clima, y el fondo sólo repite su
+    color. Por eso viaja en un atributo y no en texto, y por eso `cielo` sólo
+    existe en la portada: en las demás pantallas está indefinido, el `if` no se
+    cumple y no se pinta el atributo, así que ningún módulo hereda el
+    degradado. Sin previsión `cielo` llega vacío y la portada se queda en su
+    fondo normal, en vez de inventar un cielo despejado. `data-noche` va aparte
+    porque la noche no es un quinto cielo: es el mismo con otra luz. -#}
+<body data-tono="{{ activo }}"{% if cielo %} data-cielo="{{ cielo.estado }}"{% if cielo.noche %} data-noche="si"{% endif %}{% endif %}>
+<a class="salto-contenido" href="#contenido-principal">Saltar al contenido</a>
+<div class="shell">
+  <aside>
+    <div class="marca">PersonalOS</div>
+    {#- Sin JavaScript: un `<details>` es el único despliegue nativo que queda. -#}
+    <details class="menu-movil">
+      <summary>Menú</summary>
+      <div class="panel">{{ navegacion() }}</div>
+    </details>
+    {{ navegacion("nav-escritorio") }}
+  </aside>
+
+  <main id="contenido-principal" tabindex="-1">
+    {% for aviso in avisos %}
+      <p class="aviso">{{ aviso }}</p>
+    {% endfor %}
+    {% block contenido %}{% endblock %}
+  </main>
+  <div class="nav-movil-inferior" role="navigation" aria-label="Navegación rápida">
+    <a href="/" {% if activo == "portada" %}aria-current="page"{% endif %}>{{ icono("portada") }}<span>Inicio</span></a>
+    <a href="/modulo/cartera" data-tono="cartera" {% if activo == "cartera" %}aria-current="page"{% endif %}>{{ icono("cartera") }}<span>Cartera</span></a>
+    <a href="/modulo/finance" data-tono="finance" {% if activo == "finance" %}aria-current="page"{% endif %}>{{ icono("finance") }}<span>Finanzas</span></a>
+    <a href="/modulo/captura" data-tono="captura" {% if activo == "captura" %}aria-current="page"{% endif %}>{{ icono("captura") }}<span>Notas</span></a>
+    <a href="/modulo/lector" data-tono="lector" {% if activo == "lector" %}aria-current="page"{% endif %}>{{ icono("lector") }}<span>Lector</span></a>
+  </div>
+</div>
+</body>
+</html>

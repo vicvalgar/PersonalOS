@@ -1,0 +1,393 @@
+{% extends "base.html" %}
+{% block titulo %}Notas · PersonalOS{% endblock %}
+
+{% block contenido %}
+{#- La pantalla de Notas (S2): lo que ya está guardado en Obsidian y la puerta
+    para añadir. La bandeja de Telegram —chips, refresco, reclasificación y
+    miniaturas— vive en su propia pantalla, `/bandeja`, y no se pinta acá: era el
+    motivo de que un chip de Telegram y una lista del vault con casi el mismo
+    nombre se leyeran como la misma cosa dos veces.
+
+    A6 y A7: la pantalla enseña de dónde vino cada cosa, deja decidir si la nota
+    se guarda en Obsidian o se queda sólo en VictorIA, y permite añadir una nota
+    sin pasar por el bot. El formulario es un `<form method="post">` de verdad,
+    como el del Lector y el de Papers: sin JavaScript, y con 303 a la vuelta para
+    que recargar no cree la nota dos veces.
+
+    La casilla va sin marcar a propósito: escribir en el vault es lo que no se
+    deshace, así que sólo se hace si el usuario lo pide. Por eso la pantalla dice
+    en cada nota dónde vive, y no al revés. -#}
+<h1>Notas</h1>
+<p class="sub">
+  Lo que ya está en Obsidian y lo que todavía no organizaste. El bot escribe en
+  <a href="/bandeja">la bandeja</a>, y desde esta pantalla también podés añadir.
+  Mover las cosas a su sitio es tuyo.
+</p>
+
+{% if aviso %}
+  <p class="aviso">{{ aviso }}</p>
+{% endif %}
+
+<section class="card panel" aria-labelledby="anadir">
+  <h2 id="anadir">Añadir una nota</h2>
+  <p class="ayuda">Se guarda en VictorIA. Si marcás la casilla, también en Obsidian.</p>
+
+  <form class="formulario" method="post" action="/modulo/captura/anadir">
+    <label>Título
+      <input type="text" name="titulo" required maxlength="80"
+             placeholder="De qué va, en una línea">
+    </label>
+    <label>Contenido
+      <textarea name="contenido" rows="4"
+                placeholder="Lo que quieras guardar. Si es un enlace, pegalo aquí."></textarea>
+    </label>
+    {#- La casilla es un chip, como las de Opciones: la real queda transparente
+        encima y el foco de teclado se ve en el cuerpo. -#}
+    <div class="opciones">
+      <label class="persona">
+        <input type="checkbox" name="en_vault" value="1">
+        <span class="cuerpo">Guardar en Obsidian</span>
+      </label>
+    </div>
+    <p class="ayuda">Sin marcar, la nota se queda sólo en VictorIA: no aparece en Obsidian.</p>
+    <div class="acciones">
+      <button class="btn primary" type="submit">Añadir nota</button>
+    </div>
+  </form>
+</section>
+
+{% if not datos or datos.total == 0 %}
+  <div class="card">
+    <div class="vacio">
+      <strong>La bandeja está vacía</strong>
+      Mandá al bot <code>/libro</code>, <code>/nota</code> o un enlace pelado, o
+      añadí una nota aquí arriba.
+    </div>
+  </div>
+{% else %}
+
+{% macro acciones_post_lectura(tipo_origen, clave, titulo, carpetas) %}
+  <form class="notas-accion" method="post" action="/modulo/captura/resolver">
+    <input type="hidden" name="tipo_origen" value="{{ tipo_origen }}">
+    <input type="hidden" name="clave" value="{{ clave }}">
+    <select name="carpeta" aria-label="Carpeta destino para «{{ titulo }}»">
+      {% for dest in carpetas %}
+        <option value="{{ dest }}"{% if dest == "Conceptos" %} selected{% endif %}>{{ dest }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn" type="submit" name="accion" value="integrar">Integrar en Obsidian</button>
+    <button class="btn primary" type="submit" name="accion" value="rag">Procesar (RAG)</button>
+    <button class="btn" type="submit" name="accion" value="quitar">Quitar</button>
+  </form>
+{% endmacro %}
+
+  {% set lista_destinos = carpetas_destino|default(["Conceptos", "Proyectos", "Master", "Bandeja/notas"]) %}
+
+  {% if datos.enlaces %}
+    <h2>Para leer después <span class="cuenta">{{ datos.enlaces|length }}</span></h2>
+    <div class="card">
+      <ul class="bandeja-lista">
+        {% for e in datos.enlaces %}
+          <li class="notas-fila">
+            <span class="bandeja-texto">
+              <span class="bandeja-titulo">
+                {% if e.url %}
+                  <a href="{{ e.url }}" rel="noopener noreferrer">{{ e.url }}</a>
+                {% else %}
+                  {{ e.titulo }}
+                {% endif %}
+              </span>
+              <span class="bandeja-detalle">
+                {% if e.descripcion %}{{ e.descripcion }}{% endif %}{% if e.para_ver %}{% if e.descripcion %} · {% endif %}para ver{% endif %}{% if e.descripcion or e.para_ver %} · {% endif %}{{ e.origen }}
+              </span>
+            </span>
+            {{ acciones_post_lectura("enlace", e.clave, e.titulo, lista_destinos) }}
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  {% if datos.libros %}
+    <h2>Libros pendientes <span class="cuenta">{{ datos.libros|length }}</span></h2>
+    <div class="card">
+      {% for l in datos.libros %}
+        <div class="fila">
+          <span class="dia">{{ l.titulo }}</span>
+          <span class="desc">{{ l.descripcion }}</span>
+          <span class="clase">{{ l.origen }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {% if datos.notas %}
+    <h2>Notas <span class="cuenta">{{ datos.notas|length }}</span></h2>
+    <div class="card">
+      <ul class="bandeja-lista">
+        {% for n in datos.notas %}
+          <li class="notas-fila">
+            {#- Una nota cuyo cuerpo es sólo una URL se abre desde aquí: es el caso
+                del enlace de leer una vez, que no necesita más contenido. -#}
+            <span class="bandeja-texto">
+              <span class="bandeja-titulo">
+                {% if n.url %}
+                  <a href="{{ n.url }}" rel="noopener noreferrer">{{ n.titulo }}</a>
+                {% else %}
+                  {{ n.titulo }}
+                {% endif %}
+              </span>
+              <span class="bandeja-detalle">
+                {{ n.archivo }}{% if not n.en_vault %} · Sólo en VictorIA{% endif %} · {{ n.origen }}
+              </span>
+            </span>
+            {{ acciones_post_lectura("nota", n.clave, n.titulo, lista_destinos) }}
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+{% endif %}
+
+{% set cn = cerebro_notas if cerebro_notas else {'total_notas': 0, 'total_enlaces': 0, 'q': '', 'nota_sel': '', 'pregunta': '', 'resultados': [], 'respuesta_cerebro': none, 'conexiones_ocultas': [], 'grafo': none} %}
+<section class="card panel" aria-labelledby="segundo-cerebro">
+  <h2 id="segundo-cerebro">
+    Segundo Cerebro
+    <span class="cuenta">{{ cn.total_notas }} notas · {{ cn.total_enlaces }} enlaces</span>
+  </h2>
+  <p class="ayuda">
+    Búsqueda híbrida (FTS5 + similitud semántica) en tu vault indexado, con citas exactas y conexiones sin salir del equipo.
+  </p>
+
+  <form class="notas-accion" method="get" action="/modulo/captura" style="justify-content: flex-start; margin-bottom: 0.75rem;">
+    <label class="sr" for="cerebro-q">Buscar en el Segundo Cerebro</label>
+    <input id="cerebro-q" type="search" name="q" value="{{ cn.q }}" placeholder="Buscar tema, concepto o etiqueta..." style="min-width: 240px; flex: 1 1 240px;">
+    <button class="btn primary" type="submit">Buscar</button>
+    {% if cn.q or cn.nota_sel or cn.pregunta %}
+      <a class="btn" href="/modulo/captura">Limpiar</a>
+    {% endif %}
+  </form>
+
+  {% if cn.q %}
+    {% if cn.resultados %}
+      <ul class="bandeja-lista">
+        {% for res in cn.resultados %}
+          <li class="notas-fila">
+            <div class="bandeja-texto">
+              <span class="bandeja-titulo">
+                {{ res.titulo }}
+                {% if res.modo %}
+                  <span class="alerta-badge">{{ 'semántico' if res.modo == 'semantico' else ('híbrido' if res.modo == 'hibrido' else res.modo) }}</span>
+                {% endif %}
+              </span>
+              <span class="bandeja-detalle">
+                <code>[{{ res.cita }}]</code> · {{ res.backlinks }} {{ 'backlink' if res.backlinks == 1 else 'backlinks' }}{% if res.similitud %} · afinidad {{ (res.similitud * 100)|round|int }}%{% endif %}{% if res.tags %} · #{{ res.tags[:4]|join(' #') }}{% endif %}
+              </span>
+              {% if res.fragmento %}
+                <span class="bandeja-preview">{{ res.fragmento }}</span>
+              {% endif %}
+            </div>
+            <div class="notas-accion">
+              <a class="btn" href="/modulo/captura?q={{ cn.q|urlencode }}&amp;nota={{ res.ruta|urlencode }}">Ver conexiones</a>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="ayuda">Sin resultados en el índice para «{{ cn.q }}».</p>
+    {% endif %}
+  {% endif %}
+
+  <details id="cerebro-preguntar" style="margin-top: 0.75rem;"{% if cn.pregunta %} open{% endif %}>
+    <summary>Preguntar al Segundo Cerebro (con citas)</summary>
+    <div style="margin-top: 0.5rem;">
+      <form class="notas-accion" method="get" action="/modulo/captura" style="justify-content: flex-start; margin-bottom: 0.5rem;">
+        <label class="sr" for="cerebro-pregunta">Pregunta para el Segundo Cerebro</label>
+        <input id="cerebro-pregunta" type="search" name="pregunta" value="{{ cn.pregunta or '' }}" placeholder="¿Qué tengo apuntado sobre…?" style="min-width: 240px; flex: 1 1 240px;">
+        <button class="btn primary" type="submit">Preguntar</button>
+      </form>
+      {% if cn.respuesta_cerebro %}
+        <div class="card" style="margin-top: 0.5rem;">
+          <pre style="white-space: pre-wrap; margin: 0;">{{ cn.respuesta_cerebro.respuesta }}</pre>
+          {% if cn.respuesta_cerebro.fuentes %}
+            <p class="ayuda" style="margin-top: 0.5rem;">
+              <strong>Fuentes:</strong>
+              {% for f in cn.respuesta_cerebro.fuentes %}
+                <a href="/modulo/captura?nota={{ f.ruta|urlencode }}">{{ f.titulo }}</a> (<code>[{{ f.cita }}]</code>){% if not loop.last %} · {% endif %}
+              {% endfor %}
+            </p>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+  </details>
+
+  {% if cn.conexiones_ocultas %}
+    <details id="cerebro-conexiones-ocultas" style="margin-top: 0.75rem;">
+      <summary>Conexiones ocultas sugeridas ({{ cn.conexiones_ocultas|length }})</summary>
+      <ul class="bandeja-lista" style="margin-top: 0.5rem;">
+        {% for c in cn.conexiones_ocultas %}
+          <li class="notas-fila">
+            <div class="bandeja-texto">
+              <span class="bandeja-titulo">
+                <a href="/modulo/captura?nota={{ c.origen.ruta|urlencode }}">{{ c.origen.titulo }}</a>
+                ↔
+                <a href="/modulo/captura?nota={{ c.destino.ruta|urlencode }}">{{ c.destino.titulo }}</a>
+              </span>
+              <span class="bandeja-detalle">
+                {{ c.origen.vault }}:{{ c.origen.ruta }} ↔ {{ c.destino.vault }}:{{ c.destino.ruta }}
+                · afinidad {{ (c.similitud * 100)|round|int }}%
+                {% if c.terminos_comunes %} · en común: {{ c.terminos_comunes|join(', ') }}{% endif %}
+              </span>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    </details>
+  {% endif %}
+
+  {% if cn.grafo %}
+    {% set g = cn.grafo %}
+    <div class="card" style="margin-top: 0.75rem;">
+      <h3>Conexiones de «{{ g.nota.titulo }}»</h3>
+      <p class="bandeja-detalle">
+        <code>{{ g.nota.vault }}:{{ g.nota.ruta }}</code> · {{ g.nota.palabras }} palabras
+      </p>
+      <p class="ayuda">
+        <strong>Entrantes ({{ g.entrantes|length }}):</strong>
+        {% if g.entrantes %}
+          {% for e in g.entrantes %}
+            <a href="/modulo/captura?q={{ cn.q|urlencode }}&amp;nota={{ e.origen_ruta|urlencode }}">{{ e.titulo }}</a>{% if not loop.last %} · {% endif %}
+          {% endfor %}
+        {% else %}ninguna{% endif %}
+      </p>
+      <p class="ayuda">
+        <strong>Salientes ({{ g.salientes|length }}):</strong>
+        {% if g.salientes %}
+          {% for s in g.salientes %}
+            {% if s.destino_ruta %}
+              <a href="/modulo/captura?q={{ cn.q|urlencode }}&amp;nota={{ s.destino_ruta|urlencode }}">{{ s.destino_raw }}</a>
+            {% else %}
+              {{ s.destino_raw }} (sin resolver)
+            {% endif %}
+            {% if not loop.last %} · {% endif %}
+          {% endfor %}
+        {% else %}ninguna{% endif %}
+      </p>
+        {% if g.relacionadas %}
+        <p class="ayuda">
+          <strong>Relacionadas:</strong>
+          {% for rel in g.relacionadas %}
+            <a href="/modulo/captura?q={{ cn.q|urlencode }}&amp;nota={{ rel.ruta|urlencode }}">{{ rel.titulo }}</a> ({{ rel.motivo }}){% if not loop.last %} · {% endif %}
+          {% endfor %}
+        </p>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  {% if cn and cn.lint %}
+    {% set lt = cn.lint.totales %}
+    <details id="cerebro-lint" style="margin-top: 0.75rem;">
+      <summary>
+        Salud del vault (lint):
+        {{ lt.enlaces_rotos }} rotos · {{ lt.huerfanas }} huérfanas · {{ lt.sin_frontmatter }} sin frontmatter · {{ lt.posibles_duplicados }} duplicados
+      </summary>
+      <div style="margin-top: 0.5rem;">
+        <p class="ayuda">
+          <strong>Enlaces rotos ({{ lt.enlaces_rotos }}):</strong>
+          {% if cn.lint.enlaces_rotos %}
+            {% for e in cn.lint.enlaces_rotos[:5] %}
+              <a href="/modulo/captura?nota={{ e.origen|urlencode }}">{{ e.origen }}</a> → <code>[[{{ e.destino }}]]</code>{% if not loop.last %} · {% endif %}
+            {% endfor %}
+          {% else %}ninguno{% endif %}
+        </p>
+        <p class="ayuda">
+          <strong>Notas huérfanas ({{ lt.huerfanas }}):</strong>
+          {% if cn.lint.huerfanas %}
+            {% for h in cn.lint.huerfanas[:5] %}
+              <a href="/modulo/captura?nota={{ h.ruta|urlencode }}">{{ h.titulo }}</a>{% if not loop.last %} · {% endif %}
+            {% endfor %}
+          {% else %}ninguna{% endif %}
+        </p>
+        <p class="ayuda">
+          <strong>Sin frontmatter ({{ lt.sin_frontmatter }}):</strong>
+          {% if cn.lint.sin_frontmatter %}
+            {% for s in cn.lint.sin_frontmatter[:5] %}
+              <a href="/modulo/captura?nota={{ s.ruta|urlencode }}">{{ s.titulo }}</a>{% if not loop.last %} · {% endif %}
+            {% endfor %}
+          {% else %}ninguna{% endif %}
+        </p>
+        <p class="ayuda">
+          <strong>Posibles duplicados ({{ lt.posibles_duplicados }}):</strong>
+          {% if cn.lint.posibles_duplicados %}
+            {% for d in cn.lint.posibles_duplicados[:5] %}
+              <a href="/modulo/captura?nota={{ d.a|urlencode }}">{{ d.a }}</a> ≈ <a href="/modulo/captura?nota={{ d.b|urlencode }}">{{ d.b }}</a> ({{ (d.similitud * 100)|round|int }}%){% if not loop.last %} · {% endif %}
+            {% endfor %}
+          {% else %}ninguno{% endif %}
+        </p>
+      </div>
+    </details>
+  {% endif %}
+</section>
+
+{% set pendientes_c = cuarentena.pendientes if cuarentena and cuarentena.pendientes else [] %}
+{% set propuestas_c = cuarentena.propuestas if cuarentena and cuarentena.propuestas else [] %}
+<section class="card panel" aria-labelledby="cuarentena-cerebro">
+  <h2 id="cuarentena-cerebro">
+    Cuarentena Segundo Cerebro
+    <span class="cuenta">{{ pendientes_c|length }} pendientes · {{ propuestas_c|length }} listas</span>
+  </h2>
+  <p class="ayuda">
+    Notas largas o complejas en espera del modelo grande. Genera propuestas sin tocar tus archivos <code>.md</code>.
+  </p>
+
+  <form class="acciones" method="post" action="/modulo/captura/cuarentena/procesar">
+    <button class="btn primary" type="submit"{% if not pendientes_c %} disabled{% endif %}>
+      Procesar pendientes
+    </button>
+  </form>
+
+  {% if propuestas_c %}
+    <h3>Propuestas listas para revisar</h3>
+    <ul class="bandeja-lista">
+      {% for item in propuestas_c %}
+        <li class="notas-fila">
+          <div class="bandeja-texto">
+            <span class="bandeja-titulo">
+              #{{ item.id }} · {{ item.ruta or item.peticion[:70] }}
+            </span>
+            <span class="bandeja-detalle">
+              {{ item.vault }} · {{ item.modelo_usado or 'modelo grande' }} · {{ item.motivo }}
+            </span>
+            <pre style="white-space: pre-wrap; margin-top: 0.5rem;">{{ item.propuesta }}</pre>
+          </div>
+          <form class="notas-accion" method="post" action="/modulo/captura/cuarentena/{{ item.id }}/resolver">
+            <button class="btn primary" type="submit" name="decision" value="aprobar">Aprobar</button>
+            <button class="btn" type="submit" name="decision" value="descartar">Descartar</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if pendientes_c %}
+    <h3>En espera ({{ pendientes_c|length }})</h3>
+    <ul class="bandeja-lista">
+      {% for item in pendientes_c %}
+        <li class="notas-fila">
+          <div class="bandeja-texto">
+            <span class="bandeja-titulo">#{{ item.id }} · {{ item.ruta or item.peticion[:70] }}</span>
+            <span class="bandeja-detalle">{{ item.vault }} · {{ item.tipo }} · {{ item.motivo }}</span>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</section>
+
+<p class="meta">
+  Destino: <code>OBSIDIAN CEREBRO/Bandeja/</code> · lo que no marcás se queda en
+  <code>Bandeja/.victoria/</code>, que Obsidian no ve · sin modelo · nada sale del equipo
+</p>
+{% endblock %}

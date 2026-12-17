@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titulo %}Sin módulos · PersonalOS{% endblock %}
+
+{% block contenido %}
+<h1>Sin módulos activos</h1>
+<div class="card">
+  <div class="vacio">
+    <strong>El dashboard arranca, pero no hay nada que mostrar</strong>
+    Activá un módulo en <code>modules/registry.py</code>. El shell no se rompe
+    cuando falta uno: eso es parte del contrato.
+  </div>
+</div>
+{% endblock %}

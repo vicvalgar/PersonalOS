@@ -1,0 +1,74 @@
+{#- Los iconos de los módulos, en SVG en línea y nada más.
+
+    En línea y no en una fuente de iconos ni en un CDN: la app es cero-JS y sin
+    dependencias nuevas, y el SVG hereda el color de la letra con
+    `stroke="currentColor"`, así que el icono de un módulo se pinta con `--tono`
+    desde el CSS sin que la plantilla sepa de colores. Una fuente de iconos
+    habría añadido una descarga, un `@font-face` y un mapa de caracteres que se
+    desincroniza en cuanto alguien escribe el nombre mal.
+
+    El dibujo es decorativo: la palabra de al lado ya nombra el módulo, así que
+    el SVG va con `aria-hidden` y `focusable="false"`. Si se anunciara, el menú
+    diría «cartera cartera». -#}
+
+{#- Los trazos de cada icono, en una rejilla de 24 y a trazo fino: en pantalla
+    miden 16 px, así que cada forma lleva dos o tres trazos como mucho o se
+    convierte en una mancha. El `|safe` es seguro porque estas cadenas son
+    nuestras: aquí no entra nada del usuario. -#}
+{% set TRAZOS = {
+  "cartera": '<rect x="2.5" y="8" width="19" height="12" rx="2.5"/>'
+             '<path d="M8.5 8V6a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2"/>'
+             '<path d="M2.5 13h19"/>',
+  "trading": '<path d="M4 4v15.5h16"/>'
+             '<path d="M7.5 15.5l3.5-4 3 2.5 4.5-6"/>',
+  "clima": '<circle cx="12" cy="12" r="4.5"/>'
+           '<path d="M19.5 12h3M1.5 12h3M12 1.5v3M12 19.5v3'
+           'M17.3 6.7 19.4 4.6M6.7 6.7 4.6 4.6M17.3 17.3 19.4 19.4M6.7 17.3 4.6 19.4"/>',
+  "finance": '<path d="M5.5 3.5h13v16.5l-2.17-1.6-2.16 1.6-2.17-1.6-2.17 1.6-2.16-1.6-2.17 1.6z"/>'
+             '<path d="M8.5 9h7M8.5 12.5h5"/>',
+  "agenda": '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/>'
+            '<path d="M3.5 10h17M8 3.5V7M16 3.5V7"/>',
+  "lector": '<path d="M12 6.5v13.4"/>'
+            '<path d="M12 6.5C10.2 5.1 7.6 4.4 4.5 4.7v13c3.1-.3 5.7.4 7.5 1.8"/>'
+            '<path d="M12 6.5c1.8-1.4 4.4-2.1 7.5-1.8v13c-3.1-.3-5.7.4-7.5 1.8"/>',
+  "captura": '<path d="M4.5 19.5l1.2-4.4L15.7 5a2.1 2.1 0 0 1 3 3l-10.1 10-4.1 1.5z"/>'
+             '<path d="M5.7 15.1l3.2 3.2"/>',
+  "bandeja": '<path d="M3.5 13.2 6 4.8h12l2.5 8.4"/>'
+             '<path d="M3.5 13.2h5.1l1.3 2.2h4.2l1.3-2.2h5.1v4.9a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2z"/>',
+  "papers": '<path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"/>'
+            '<path d="M13.5 3.5V9H19"/>'
+            '<path d="M9 13h6M9 16.5h4"/>',
+  "tutor": '<path d="M12 4.2 3 8.4l9 4.2 9-4.2z"/>'
+           '<path d="M6.6 10.4v4.3c0 1.6 2.4 2.9 5.4 2.9s5.4-1.3 5.4-2.9v-4.3"/>'
+           '<path d="M20.6 8.6v5.2"/>',
+  "portada": '<path d="M3.5 10.8 12 3.6l8.5 7.2"/>'
+             '<path d="M5.8 9.6v10.8h12.4V9.6"/>'
+             '<path d="M9.8 20.4v-4.6h4.4v4.6"/>',
+  "opciones": '<circle cx="12" cy="12" r="5.6"/>'
+              '<path d="M12 6.4V3.4M16.85 9.2 19.45 7.7M16.85 14.8 19.45 16.3'
+              'M12 17.6v3M7.15 14.8 4.55 16.3M7.15 9.2 4.55 7.7"/>',
+  "consumo": '<path d="M4 19.5h16"/>'
+             '<rect x="5.5" y="11" width="3.2" height="8.5" rx="0.8"/>'
+             '<rect x="10.4" y="6.5" width="3.2" height="13" rx="0.8"/>'
+             '<rect x="15.3" y="9" width="3.2" height="10.5" rx="0.8"/>',
+} %}
+
+{#- Portada y Opciones no son módulos y no están en el mapa de colores, así que
+    su icono no lleva `--tono`: se queda con `currentColor` y toma el color de la
+    letra de su enlace en el menú. El engranaje lleva el aro con los dientes
+    pegados y sin eje, para que a 16 px no se confunda con el sol del clima, que
+    es un círculo con ocho rayos sueltos. -#}
+
+{#- Un nombre que no está en el mapa no pinta nada: la plantilla no puede caerse
+    por un icono que falta, y el hueco lo delata el test. -#}
+{#- `clase` es opcional y sirve para un icono que necesita su propio gancho de
+    estilo. El estilo base sigue en `.icono`, que es la clase por defecto: una
+    pantalla del shell —Portada, Opciones, Bandeja— pinta su icono como
+    cualquier módulo y entra en el recuento de `test_iconos_ui.py` por
+    `PANTALLAS`. -#}
+{% macro icono(nombre, clase="icono") -%}
+{%- set trazos = TRAZOS.get(nombre) -%}
+{%- if trazos -%}
+<svg class="{{ clase }}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">{{ trazos|safe }}</svg>
+{%- endif -%}
+{%- endmacro %}

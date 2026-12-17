@@ -1,0 +1,1073 @@
+{% extends "base.html" %}
+{% block titulo %}Cartera · PersonalOS{% endblock %}
+
+{% block contenido %}
+<h1>Cartera</h1>
+<p class="sub">
+  Posiciones derivadas de tus operaciones. No se consulta ningún servicio
+  externo: los precios los pones tú.
+</p>
+
+{% for a in datos.avisos %}
+  <p class="aviso">{{ a }}</p>
+{% endfor %}
+
+{% if datos.posiciones %}
+  {# Composición: una barra por instrumento, ordenadas por peso (dirección 03,
+     «Barras ordenadas», design/Old/cartera-resumen/). El reparto lo calcula el
+     servicio en `Decimal` y en euros: acá sólo se dibuja lo que ya viene
+     resuelto, sin aritmética. Sólo entra lo que se puede valorar en euros; lo
+     que queda fuera se nombra en el pie con su motivo, en vez de caer a un 0 %
+     que sería mentira. #}
+  {% set comp = datos.composicion %}
+  {% if comp.filas %}
+  {#- La dirección A del encargo, copiada del tablero
+      (`design/Old/cartera-rediseno/cartera-A-mosaico.html`): dos columnas, el
+      resumen a la izquierda y el mosaico a la derecha, donde **el área de cada
+      pieza es su peso**.
+
+      Las posiciones del mosaico las calcula el servidor
+      (`modules/markets/mosaico.py`), así que sin JavaScript se ve entero. El
+      script de abajo sólo añade lo que el tablero pedía como interactivo:
+      filtrar por clase, buscar, cambiar la base del porcentaje y recalcular el
+      reparto al vuelo. -#}
+  {% macro cambio(pieza) -%}
+    {#- La flecha sólo cuando hay dirección. Sin variación el signo ya es la raya
+        del texto, y pintar además el trazo del SVG daba «— —», dos rayas. -#}
+    <span class="cartera-ch cartera-{{ pieza.variacion_clase }}">{% if pieza.variacion_clase == 'up' %}<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg>{% elif pieza.variacion_clase == 'dn' %}<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg>{% endif %}{{ pieza.variacion_texto }}</span>
+  {%- endmacro %}
+
+  <div class="cartera-main">
+    <section class="cartera-hero" aria-label="Resumen">
+      <div>
+        {#- Cartera es la del mercado (`ajustes-20-11.md`, S4): acciones y
+            materias. El patrimonio completo —con fondos, efectivo y gestionado—
+            sigue en la portada, así que el número de aquí no puede llamarse
+            igual que el de allá. -#}
+        <p class="cartera-lbl">Valor de mercado</p>
+        <p class="cartera-big num">{{ comp.total_eur }} €</p>
+      </div>
+      <p class="cartera-lbl">
+        {{ datos.posiciones|length }} {{ 'posición' if datos.posiciones|length == 1 else 'posiciones' }}
+        · {{ datos.con_ticker }} con ticker
+      </p>
+
+      {% set vista = datos.reparto.base %}
+      {% if vista.clases %}
+        <div class="cartera-seg" aria-hidden="true">
+          {% for c in vista.clases %}
+            <i style="flex: {{ c.peso }}; --c: var(--serie-{{ c.serie }})"></i>
+          {% endfor %}
+        </div>
+        <ul class="cartera-cl">
+          {% for c in vista.clases %}
+            <li style="--c: var(--serie-{{ c.serie }})">
+              <span class="cartera-sw"></span>
+              <span class="cartera-nm">{{ c.nombre }}</span>
+              <span class="num">{{ c.valor_eur }} €</span>
+              <b class="num">{{ c.peso }} %</b>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+
+      {#- Lo que quedó fuera del reparto, con su motivo. Sin esto, una posición
+          sin precio desaparece de la pantalla sin decir por qué, y el usuario
+          no tiene cómo saber que le falta un dato. -#}
+      {% if comp.sin_precio or comp.sin_divisa or datos.tipos_viejos or datos.historial %}
+        <p class="cartera-lbl cartera-pie">
+          {% if datos.historial %}<span>Valorado el {{ datos.historial[-1].fecha }}</span>{% endif %}
+          {% if datos.tipos_viejos %}<span>Tipos del BCE del {{ datos.tipos_el }}</span>{% endif %}
+          {% if comp.sin_precio %}<span>{{ comp.sin_precio|join(', ') }}: sin precio, fuera del reparto</span>{% endif %}
+          {% if comp.sin_divisa %}<span>{% for x in comp.sin_divisa %}{{ x.instrumento }} ({{ x.moneda }}){{ ', ' if not loop.last }}{% endfor %}: sin tipo de cambio, fuera del reparto</span>{% endif %}
+        </p>
+      {% endif %}
+
+      {% set edad = datos.precios_edad %}
+      {% if edad.texto and edad.aviso %}
+        <p class="cartera-aviso" role="status">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v4M8 11.8v.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span>{{ edad.texto }}</span>
+        </p>
+      {% endif %}
+    </section>
+
+    <section aria-labelledby="t-pesa">
+      {#- «Una pieza por posición» dejó de ser cierto cuando las de menos del
+          2 % pasaron a ir juntas en «Otros»: el área de cada pieza sigue siendo
+          su peso, y la pieza que agrupa dice cuántas reúne. -#}
+      <h2 id="t-pesa">Qué pesa: el área de cada pieza es su peso</h2>
+
+      {#- La barra de filtros sale oculta y el script la enseña: sin JavaScript
+          no filtra nada, y un botón que no hace nada es peor que no tenerlo. -#}
+      <div class="cartera-tb" id="tb" hidden>
+        <div class="grp" role="group" aria-label="Clases visibles">
+          {% for clase, nombre, cuantas in datos.clases_mosaico %}
+            <button type="button" data-k="{{ clase }}" aria-pressed="true">{{ nombre }} <span class="num">{{ cuantas }}</span></button>
+          {% endfor %}
+        </div>
+        <label class="sr" for="q">Buscar posición</label>
+        <input id="q" type="search" placeholder="Buscar por nombre o código">
+        <div class="grp" role="group" aria-label="Base del porcentaje">
+          <button type="button" data-m="tot" aria-pressed="true">% del patrimonio</button>
+          <button type="button" data-m="sel" aria-pressed="false">% de lo mostrado</button>
+        </div>
+      </div>
+
+      {#- Piezas, no posiciones: el grupo «Otros» es una pieza y varias
+          posiciones, así que contar posiciones aquí diría un número que no es
+          el que se ve. -#}
+      <p class="cartera-sum" id="sum" aria-live="polite">
+        Mostrando <b>{{ datos.mosaico|length }} de {{ datos.mosaico|length }}</b> piezas
+      </p>
+
+      <div class="cartera-tm" id="tm" aria-label="Mosaico de posiciones">
+        {% for pieza in datos.mosaico %}
+          {% set f = pieza.fila %}
+          {#- El grupo «Otros» no tiene fila propia en la tabla: su enlace lleva a
+              la tabla entera, que es donde se lee qué posiciones reúne. Sigue
+              siendo un `<a href>`, así que funciona sin JavaScript. -#}
+          {% set ancla = 'tabla-posiciones' if pieza.grupo else 'r-' + f.instrumento|replace('.', '-')|replace('=', '-') %}
+          {#- El grupo se pinta siempre como pieza grande: es la única cuyo nombre
+              no se puede deducir de un código, y su peso es la suma de varias,
+              así que en la cartera real es de las mayores. -#}
+          {% set tamano = 'big' if pieza.grupo or f.peso >= 3.7 else ('mid' if f.peso >= 1.7 else 'sm') %}
+          {#- En el hueco del código va el nombre cuando no hay código: el grupo
+              no tiene ninguno, y en estrecho la pieza enseña el código y no el
+              nombre. El grupo ya dice su nombre en la pieza, así que aquí
+              añade el porqué («sin ticker») y no se repite entero. -#}
+          {% set codigo = pieza.nombre ~ ' · sin ticker' if pieza.grupo else pieza.codigo %}
+          <a class="cartera-tile {{ tamano }} cartera-{{ pieza.variacion_clase }}"
+             href="#{{ ancla }}" data-id="{{ ancla }}"{% if pieza.grupo %} data-grupo="1"{% endif %}
+             data-n="{{ pieza.nombre }}" data-c="{{ pieza.codigo }}"
+             data-k="{{ pieza.clase }}" data-w="{{ f.peso }}"
+             data-eu="{{ f.valor_eur }}"
+             data-d="{% if pieza.variacion is not none %}{{ pieza.variacion }}{% endif %}"
+             style="left: {{ pieza.x }}%; top: {{ pieza.y }}%; width: {{ pieza.ancho }}%; height: {{ pieza.alto }}%"
+             aria-label="{{ pieza.nombre }}{% if pieza.codigo %} ({{ pieza.codigo }}){% endif %}: {{ f.peso }} % · {{ f.valor_eur }} EUR · hoy {% if pieza.variacion is not none %}{{ pieza.variacion_texto }}{% else %}sin dato{% endif %}">
+            <div>
+              {% if tamano == 'big' %}
+                <span class="cartera-nm">{{ pieza.nombre }}</span>
+                <span class="cartera-cd">{{ codigo }}</span>
+                <b class="num">{{ f.peso }} %</b>
+                <span class="cartera-eu num">{{ f.valor_eur }} €</span>
+                {{ cambio(pieza) }}
+              {% elif tamano == 'mid' %}
+                <span class="cartera-cd2">{{ codigo }}</span>
+                <b class="num">{{ f.peso }} %</b>
+                {{ cambio(pieza) }}
+              {% endif %}
+            </div>
+          </a>
+        {% endfor %}
+      </div>
+
+      {#- Tratamiento 2 «Salón»: la leyenda que dice cómo se lee el mosaico. Es
+          la parte que no depende de JS ni de la vista: si al filtrar queda una
+          pieza sin sitio para letra, esta frase ya dijo qué pasa con ella. -#}
+      <p class="cartera-leyenda">
+        Cómo se lee: el borde superior de cada pieza marca el estado (borde verde
+        sube, rojo baja, gris sin dato) y la cifra repite el signo y la flecha.
+        Piezas grandes llevan nombre, código, peso, importe y variación; medianas,
+        código y peso. Una pieza sin sitio para letra queda muda y su fila de la
+        tabla de abajo dice el resto. Sin JavaScript el mosaico se lee igual:
+        el servidor ya trae las piezas colocadas.
+      </p>
+    </section>
+  </div>
+  {% endif %}
+
+  {% set evo = datos.evolucion %}
+  <section class="cartera-evolucion card" id="evolucion" aria-labelledby="t-evolucion">
+    <div class="cartera-evo-head">
+      <div>
+        <h2 id="t-evolucion">Evolución de la cartera</h2>
+        {% if evo and evo.resumen %}
+          <p class="meta cartera-evo-sub">
+            {{ evo.resumen.fecha_inicio }} → {{ evo.resumen.fecha_fin }} · {{ evo.resumen.dias }} días
+            {% if evo.tiene_reconstruido and evo.tiene_real %}
+              · <span class="cartera-evo-badge">Foto diaria + tramo reconstruido aprox.</span>
+            {% elif evo.tiene_reconstruido %}
+              · <span class="cartera-evo-badge">Tramo reconstruido aproximado</span>
+            {% else %}
+              · <span class="cartera-evo-badge">Fotos diarias guardadas</span>
+            {% endif %}
+          </p>
+        {% endif %}
+      </div>
+      {% if evo and evo.svg %}
+        <div class="cartera-evo-rangos grp" id="evo-rangos" role="group" aria-label="Rango temporal" hidden>
+          <button type="button" data-rango="30" aria-pressed="false">1M</button>
+          <button type="button" data-rango="90" aria-pressed="false">3M</button>
+          <button type="button" data-rango="todo" aria-pressed="true">Todo</button>
+        </div>
+      {% endif %}
+    </div>
+
+    {% if evo and evo.svg and evo.resumen %}
+      {% set res = evo.resumen %}
+      {% set del_neg = res.delta_eur.startswith('-') %}
+      {% set del_pos = (not del_neg) and res.delta_eur not in ('0', '0.00') %}
+      {% set pct_pos = (not res.delta_pct.startswith('-')) and res.delta_pct not in ('0', '0.0') %}
+      {% set ret_neg = res.retorno_acumulado_pct.startswith('-') %}
+      {% set ret_pos = (not ret_neg) and res.retorno_acumulado_pct not in ('0', '0.0') %}
+      {% set dd_neg = res.caida_maxima_pct.startswith('-') %}
+      <div class="cartera-evo-kpis" id="evo-kpis">
+        <div class="cartera-evo-kpi">
+          <span class="cartera-lbl">Variación del periodo</span>
+          <b class="num {{ 'cartera-up' if del_pos else ('cartera-dn' if del_neg else '') }}" id="evo-kpi-delta">
+            {{ '+' if del_pos else '' }}{{ res.delta_eur }} € ({{ '+' if pct_pos else '' }}{{ res.delta_pct }} %)
+          </b>
+        </div>
+        <div class="cartera-evo-kpi">
+          <span class="cartera-lbl">Rendimiento de mercado</span>
+          <b class="num {{ 'cartera-up' if ret_pos else ('cartera-dn' if ret_neg else '') }}" id="evo-kpi-ret">
+            {{ '▲ arriba' if ret_pos else ('▼ abajo' if ret_neg else '= neutro') }} {{ '+' if ret_pos else '' }}{{ res.retorno_acumulado_pct }} %
+          </b>
+        </div>
+        <div class="cartera-evo-kpi">
+          <span class="cartera-lbl">Máximo / Mínimo</span>
+          <b class="num" id="evo-kpi-extremos">{{ res.maximo.valor_eur }} € / {{ res.minimo.valor_eur }} €</b>
+        </div>
+        <div class="cartera-evo-kpi">
+          <span class="cartera-lbl">Caída máxima</span>
+          <b class="num {{ 'cartera-dn' if dd_neg else '' }}" id="evo-kpi-dd">{{ res.caida_maxima_pct }} %</b>
+        </div>
+      </div>
+
+      <div class="cartera-evo-inspector" id="evo-inspector" aria-live="polite">
+        Pasa el ratón o toca el gráfico para ver el detalle de cada día.
+      </div>
+
+      <div class="cartera-evo-grafico">
+        <svg id="evo-svg" viewBox="{{ evo.svg.viewbox }}" role="img" aria-label="Evolución del valor de mercado de la cartera entre {{ res.fecha_inicio }} y {{ res.fecha_fin }}">
+          <defs>
+            <linearGradient id="evo-area-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" class="evo-grad-top"/>
+              <stop offset="100%" class="evo-grad-bot"/>
+            </linearGradient>
+          </defs>
+          <g class="evo-rejilla" id="evo-rejilla">
+            {% for g in evo.svg.rejilla %}
+              <line x1="66" y1="{{ g.y }}" x2="802" y2="{{ g.y }}"/>
+              <text x="58" y="{{ g.y }}" text-anchor="end" dominant-baseline="middle">{{ g.etiqueta }}</text>
+            {% endfor %}
+          </g>
+          <path id="evo-area" class="evo-area" d="{{ evo.svg.area_path }}" fill="url(#evo-area-grad)"/>
+          <g id="evo-trazos">
+            {% for d_path in evo.svg.trazos_reconstruidos %}
+              <path class="evo-linea evo-linea-rec" d="{{ d_path }}"/>
+            {% endfor %}
+            {% for d_path in evo.svg.trazos_reales %}
+              <path class="evo-linea evo-linea-real" d="{{ d_path }}"/>
+            {% endfor %}
+          </g>
+          <g id="evo-hitos">
+            {% for m in evo.svg.marcadores_hitos %}
+              <circle class="evo-hito evo-hito-{{ m.tipo }}" cx="{{ m.x }}" cy="{{ m.y }}" r="4.5">
+                <title>{{ m.titulo }}</title>
+              </circle>
+            {% endfor %}
+          </g>
+          <g id="evo-puntos-reales">
+            {% for pr in evo.svg.puntos_reales %}
+              <circle class="evo-pto-real" cx="{{ pr.x }}" cy="{{ pr.y }}" r="3">
+                <title>{{ pr.fecha }} · Foto diaria: {{ pr.valor_eur }} €</title>
+              </circle>
+            {% endfor %}
+          </g>
+          <circle id="evo-ultimo" class="evo-pto-ultimo" cx="{{ evo.svg.ultimo.x }}" cy="{{ evo.svg.ultimo.y }}" r="4"/>
+          <line id="evo-cursor" class="evo-cursor" x1="0" y1="18" x2="0" y2="210" hidden/>
+          <circle id="evo-cursor-pto" class="evo-cursor-pto" cx="0" cy="0" r="4.5" hidden/>
+          <g class="evo-ejex" id="evo-ejex">
+            {% for lx in evo.svg.etiquetas_x %}
+              <text x="{{ lx.x }}" y="230" text-anchor="{{ lx.alinear }}">{{ lx.fecha }}</text>
+            {% endfor %}
+          </g>
+        </svg>
+      </div>
+
+      <div class="cartera-evo-listas">
+        <div class="cartera-evo-lista">
+          <h3>Movimientos bruscos de cartera (≥ {{ evo.umbral_cartera_pct }} %)</h3>
+          {% if evo.hitos %}
+            <ul>
+              {% for h in evo.hitos[:5] %}
+                <li>
+                  <span class="cartera-evo-tag {{ 'cartera-up' if h.tipo == 'subida' else 'cartera-dn' }}">
+                    {{ '▲ Subida' if h.tipo == 'subida' else '▼ Caída' }} {{ '+' if h.tipo == 'subida' else '' }}{{ h.retorno_dia_pct }} %
+                  </span>
+                  <span class="num">{{ h.fecha }}</span>
+                  <span class="meta">({{ h.delta_mercado_eur }} €){% if h.motor %} · motor: {{ h.motor.nombre }}{% endif %}</span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="meta" style="margin:0">
+              Sin sacudidas diarias ≥ {{ evo.umbral_cartera_pct }} %.
+              {% if res.mejor_dia %}Mejor día: {{ res.mejor_dia.fecha }} (+{{ res.mejor_dia.retorno_dia_pct }} %).{% endif %}
+              {% if res.peor_dia %} Peor día: {{ res.peor_dia.fecha }} ({{ res.peor_dia.retorno_dia_pct }} %).{% endif %}
+            </p>
+          {% endif %}
+        </div>
+
+        {% if evo.movimientos_activos %}
+          <div class="cartera-evo-lista">
+            <h3>Activos que más se han movido</h3>
+            <ul>
+              {% for a in evo.movimientos_activos %}
+                {% set ancla = 'r-' + a.instrumento|replace('.', '-')|replace('=', '-') %}
+                <li>
+                  <a href="#{{ ancla }}">{{ a.nombre }}</a>{% if a.codigo %} <span class="meta">({{ a.codigo }})</span>{% endif %}:
+                  <span class="num {{ 'cartera-up' if a.estado == 'sube' else ('cartera-dn' if a.estado == 'baja' else '') }}">
+                    {{ '▲' if a.estado == 'sube' else ('▼' if a.estado == 'baja' else '=') }} {{ '+' if a.estado == 'sube' else '' }}{{ a.periodo_pct }} %
+                  </span>
+                  <span class="meta">(pico diario {{ a.pico_dia_pct }} % el {{ a.fecha_pico }})</span>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+      </div>
+
+      <p class="cartera-leyenda">
+        Cómo se lee: la línea continua son fotos diarias reales guardadas y la línea discontinua es una
+        reconstrucción aproximada con el histórico de cierres y tus operaciones (las compras nuevas suben el
+        valor total, pero el porcentaje de rendimiento y los hitos miden sólo el movimiento del mercado).
+        {% if evo.sin_historial %}Sin histórico suficiente para: {{ evo.sin_historial|join(', ') }}.{% endif %}
+      </p>
+    {% else %}
+      <p class="meta" style="margin:0">
+        Aún no hay suficientes días para trazar la evolución (hacen falta al menos 2 fechas con cierres o fotos guardadas).
+        Cuando actualices precios en distintos días, la serie diaria real aparecerá aquí.
+      </p>
+    {% endif %}
+  </section>
+
+  {% if evo and evo.puntos %}
+    <script type="application/json" id="evolucion-datos">{{ evo.puntos|tojson }}</script>
+  {% endif %}
+
+  {% set riesgo = datos.riesgo %}
+  {% if riesgo %}
+  <section class="card" id="cartera-riesgo" aria-labelledby="t-riesgo" style="margin-top: 16px;">
+    <h2 id="t-riesgo">Riesgo y exposición</h2>
+    <div class="cartera-evo-kpis">
+      <div class="cartera-evo-kpi">
+        <span class="cartera-lbl">Volatilidad anualizada</span>
+        <b class="num">
+          {% if riesgo.volatilidad_anualizada_pct is not none %}
+            {{ riesgo.volatilidad_anualizada_pct }} %
+          {% else %}
+            —
+          {% endif %}
+        </b>
+      </div>
+      <div class="cartera-evo-kpi">
+        <span class="cartera-lbl">Caída máxima</span>
+        <b class="num">
+          {% if riesgo.caida_maxima_pct is not none %}
+            {{ riesgo.caida_maxima_pct }} %
+          {% else %}
+            —
+          {% endif %}
+        </b>
+      </div>
+      <div class="cartera-evo-kpi">
+        <span class="cartera-lbl">Concentración (HHI)</span>
+        <b class="num">
+          {% if riesgo.nivel_concentracion != 'sin_datos' %}
+            {{ riesgo.indice_concentracion_hhi }} · {{ riesgo.nivel_concentracion }}
+          {% else %}
+            —
+          {% endif %}
+        </b>
+      </div>
+      <div class="cartera-evo-kpi">
+        <span class="cartera-lbl">Comparativa benchmark</span>
+        <b class="num">
+          {% if riesgo.comparativa_benchmark %}
+            {% set b = riesgo.comparativa_benchmark %}
+            vs {{ b.simbolo }}: α {{ '+' if not b.alpha_pct.startswith('-') else '' }}{{ b.alpha_pct }} %
+          {% else %}
+            Sin benchmark en histórico
+          {% endif %}
+        </b>
+      </div>
+    </div>
+    {% if riesgo.exposicion_divisa %}
+      <p class="cartera-leyenda" style="margin-top: 10px;">
+        <strong>Exposición por divisa:</strong>
+        {% for d in riesgo.exposicion_divisa %}
+          {{ d.moneda }} {{ d.peso_pct }} % ({{ d.valor_eur }} €){% if not loop.last %} · {% endif %}
+        {% endfor %}
+      </p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {#- La clase `tabla-posiciones` acota la densidad de 600 px a esta tabla: `.fila`
+      la usan también la bandeja y el designer, y ahí no hay cabecera que sustituir
+      por etiquetas. -#}
+  <div class="card tabla-posiciones" id="tabla-posiciones">
+    <div class="fila cabecera">
+      <span class="dia">Instrumento</span>
+      <span class="desc">Cantidad · coste medio</span>
+      <span class="temp">Valor</span>
+    </div>
+    {% for p in datos.posiciones %}
+      {% set ancla = 'r-' + p.instrumento|replace('.', '-')|replace('=', '-') %}
+      <div class="fila" id="{{ ancla }}" data-id="{{ ancla }}">
+        {#- El nombre del instrumento abre la fila; su código queda debajo, junto
+            al nombre de la clase. Sin nombre guardado la etiqueta es el código y
+            no se repite. -#}
+        <span class="dia">{{ p.nombre }}<br><span class="clase">{% if p.codigo %}{{ p.codigo }} · {% endif %}{{ p.clase_nombre }}</span></span>
+        {#- Las etiquetas de columna: en escritorio no se pintan —las pone la
+            cabecera— y por debajo de 600 px la fila se apila y las lleva cada
+            valor, porque la cabecera desaparece. -#}
+        <span class="desc"><span class="etiqueta-campo">Cantidad · coste medio</span><b class="num dato">{{ p.cantidad_texto }}</b> a {{ p.coste_medio_texto }} {{ p.moneda }}</span>
+        <span class="temp">
+          <span class="etiqueta-campo">Valor</span>
+          {% if p.valor_texto %}{{ p.valor_texto }} {{ p.moneda }}{% else %}sin precio{% endif %}
+          {#- Arriba o abajo de su coste medio. El signo lo dice la palabra, no el
+              color: la flecha es el refuerzo y va marcada como decorativa. Sin
+              precio no se pinta nada —ni un 0 % que afirmaría que está igual. -#}
+          {% if p.variacion.texto %}
+            <span class="posicion-variacion {{ p.variacion.estado }}">
+              <span class="posicion-flecha" aria-hidden="true">{{ '▲' if p.variacion.estado == 'sube' else ('▼' if p.variacion.estado == 'baja' else '=') }}</span>
+              {{ p.variacion.palabra }} {{ p.variacion.texto }} %
+            </span>
+          {% endif %}
+        </span>
+      </div>
+    {% endfor %}
+    <div class="fila total">
+      <span class="dia">Total</span>
+      <span class="desc">coste {{ datos.coste_total_texto }}</span>
+      <span class="temp">
+        <span class="etiqueta-campo">Valor</span>
+        {% if datos.valor_total_texto %}{{ datos.valor_total_texto }}{% else %}—{% endif %}
+      </span>
+    </div>
+  </div>
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Sin posiciones</strong>
+      Registrá una compra abajo y la cartera se construye sola.
+    </div>
+  </div>
+{% endif %}
+
+<h2>Precios</h2>
+<div class="card formulario">
+  <div class="acciones">
+    <button id="actualizar" class="btn primary" type="button">Actualizar precios</button>
+    {#- La edad de los precios va pegada al botón que la arregla: la edad y el
+        remedio se leen juntos. La frase y la decisión de si es aviso las trae
+        el módulo ya resueltas; acá no se resta ninguna fecha.
+
+        No vive dentro de `#estado-precios` porque el script de «Actualizar
+        precios» escribe ahí su propio texto y borraría la edad justo cuando el
+        usuario acaba de pedir precios nuevos. -#}
+    {% set edad = datos.precios_edad %}
+    {% if edad.texto %}
+      <p class="edad-precios {{ 'aviso' if edad.aviso else 'meta' }}" id="precios-edad">{{ edad.texto }}</p>
+    {% endif %}
+    <span id="estado-precios" class="meta">
+      {% if datos.con_ticker %}{{ datos.con_ticker }} instrumento(s) con ticker{% else %}ninguno con ticker todavía{% endif %}
+    </span>
+  </div>
+  <p class="meta" style="margin:0">
+    Sólo sale el ticker hacia Yahoo. Cantidades, coste y total no viajan.
+  </p>
+</div>
+
+{% if datos.posiciones %}
+  {% set sin_ticker = datos.sin_ticker %}
+  {% if sin_ticker %}
+    <h2>Asignar ticker</h2>
+    <p class="sub">
+      El ticker es el código con el que Yahoo conoce ese instrumento. Lleva el
+      sufijo del mercado donde cotiza: <code>IWDA.AS</code> cotiza en Ámsterdam,
+      <code>VWCE.DE</code> en Xetra, <code>BTC-USD</code> es bitcoin en dólares.
+      Si no lo sabes, búscalo en Yahoo Finance y copia el símbolo tal cual. Si el
+      que escribes no existe, el aviso de arriba te sugiere los parecidos que ya
+      funcionan en tu cartera.
+    </p>
+    <div class="card formulario">
+      {% for p in sin_ticker %}
+        <div class="dos">
+          <label>{{ p.nombre }}
+            <input name="ticker-{{ loop.index }}" data-instrumento="{{ p.instrumento }}"
+                   placeholder="IWDA.AS · BTC-USD">
+          </label>
+          <label>&nbsp;
+            <button class="btn mapear" type="button" data-instrumento="{{ p.instrumento }}">Asignar</button>
+          </label>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endif %}
+
+<h2>Nueva operación</h2>
+<form id="form" class="card formulario">
+  <div class="dos">
+    <label>Instrumento
+      <input name="instrumento" required placeholder="Vanguard Global Stock" list="instrumentos-conocidos">
+    </label>
+    <label>Clase
+      <select name="clase">
+        <option value="fondo">Fondo</option>
+        <option value="accion">Acción</option>
+        <option value="cripto">Cripto</option>
+        <option value="materia">Materia prima</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="dos">
+    <label>Tipo
+      <select name="tipo">
+        <option value="compra">Compra</option>
+        <option value="venta">Venta</option>
+      </select>
+    </label>
+    <label>Fecha
+      <input name="fecha" type="date" required>
+    </label>
+  </div>
+
+  <div class="dos">
+    <label>Cantidad
+      <input name="cantidad" required placeholder="10" inputmode="decimal">
+    </label>
+    <label>Precio unitario
+      <input name="precio" required placeholder="250.00" inputmode="decimal">
+    </label>
+  </div>
+
+  <div class="dos">
+    <label>Comisiones
+      <input name="comisiones" placeholder="0" inputmode="decimal">
+    </label>
+    <label>Moneda
+      <input name="moneda" value="EUR" maxlength="3">
+    </label>
+  </div>
+
+  {#- Sugerencias, no una lista cerrada: el campo sigue aceptando cualquier
+      nombre. Lo que ya tenés se ofrece con su código para no escribirlo mal, y
+      las referencias de mercado —BTC y ETH— aparecen también acá, que es lo que
+      el usuario pidió para comprar y vender. -#}
+  <datalist id="instrumentos-conocidos">
+    {% for p in datos.posiciones %}
+      <option value="{{ p.instrumento }}">{{ p.codigo ~ ' · ' if p.codigo else '' }}{{ p.nombre }}</option>
+    {% endfor %}
+    {% for r in datos.referencias %}
+      <option value="{{ r }}">Cripto · referencia de mercado</option>
+    {% endfor %}
+  </datalist>
+  <div class="acciones">
+    <button type="submit" class="btn primary">Registrar</button>
+    <span id="estado" class="meta"></span>
+  </div>
+</form>
+
+<p class="meta">
+  Importes en <code>Decimal</code>; <code>float</code> prohibido · coste medio ponderado ·
+  sin modelo · datos <code>private</code>, no salen del equipo
+</p>
+
+<script>
+const btnAct = document.getElementById('actualizar');
+const estadoPrecios = document.getElementById('estado-precios');
+
+if (btnAct) {
+  btnAct.addEventListener('click', async () => {
+    btnAct.disabled = true;
+    estadoPrecios.textContent = 'consultando…';
+    try {
+      const r = await fetch('/api/cartera/actualizar', { method: 'POST' });
+      const j = await r.json();
+      if (!j.ok) {
+        estadoPrecios.textContent = (j.error || (j.fallos || []).join(' · ') || 'no se pudo actualizar');
+        btnAct.disabled = false;
+        return;
+      }
+      estadoPrecios.textContent = `${j.actualizados.length} actualizado(s) · valor ${j.valor}`;
+      setTimeout(() => location.reload(), 900);
+    } catch (e) {
+      estadoPrecios.textContent = 'error de red';
+      btnAct.disabled = false;
+    }
+  });
+}
+
+document.querySelectorAll('.mapear').forEach(b => {
+  b.addEventListener('click', async () => {
+    const inst = b.dataset.instrumento;
+    const input = document.querySelector(`input[data-instrumento="${CSS.escape(inst)}"]`);
+    const ticker = (input.value || '').trim();
+    if (!ticker) { input.focus(); return; }
+    b.disabled = true;
+    const r = await fetch('/api/cartera/mapear', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instrumento: inst, ticker }),
+    });
+    const j = await r.json();
+    if (j.ok) location.reload(); else { b.disabled = false; alert(j.error || 'no se pudo asignar'); }
+  });
+});
+
+// La tarta de la composición: el ratón o el foco sobre una porción la engorda,
+// escribe su cifra en el centro y enciende su fila de la lista; el ratón sobre
+// una fila enciende su porción. Sin JavaScript la tarta ya está dibujada y cada
+// porción lleva su nombre, su peso y su importe en el `aria-label`, así que lo
+// que se pierde es el énfasis, no el dato.
+const tarta = document.querySelector('.composicion-tarta');
+
+if (tarta) {
+  const porciones = [...tarta.querySelectorAll('.tarta-trozo')];
+  // Las filas van en el mismo orden que las porciones: las dos salen del mismo
+  // bucle de la plantilla, y un test fija que sean el mismo número.
+  const filas = [...document.querySelectorAll('.composicion-fila:not(.composicion-encabezado)')];
+  const lectura = tarta.querySelector('.tarta-lectura');
+  const etiqueta = lectura.querySelector('.tarta-lectura-etiqueta');
+  const cifra = lectura.querySelector('.tarta-lectura-cifra');
+  const reposo = [etiqueta.textContent, cifra.textContent];
+
+  const mostrar = (i) => {
+    porciones.forEach((p, j) => p.classList.toggle('es-activa', j === i));
+    filas.forEach((f, j) => f.classList.toggle('es-activa', j === i));
+    const p = porciones[i];
+    if (!p) return;
+    etiqueta.textContent = p.dataset.nombre;
+    cifra.textContent = `${p.dataset.peso} % · ${p.dataset.valor} EUR`;
+  };
+
+  const soltar = () => {
+    porciones.forEach((p) => p.classList.remove('es-activa'));
+    filas.forEach((f) => f.classList.remove('es-activa'));
+    etiqueta.textContent = reposo[0];
+    cifra.textContent = reposo[1];
+  };
+
+  porciones.forEach((p, i) => {
+    p.addEventListener('pointerenter', () => mostrar(i));
+    p.addEventListener('pointerleave', soltar);
+    p.addEventListener('focus', () => mostrar(i));
+    p.addEventListener('blur', soltar);
+  });
+  filas.forEach((f, i) => {
+    f.addEventListener('pointerenter', () => mostrar(i));
+    f.addEventListener('pointerleave', soltar);
+  });
+}
+
+const form = document.getElementById('form');
+const estado = document.getElementById('estado');
+document.querySelector('[name=fecha]').value = new Date().toISOString().slice(0, 10);
+
+if (form) form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const d = new FormData(form);
+  const cuerpo = Object.fromEntries(d.entries());
+  cuerpo.comisiones = cuerpo.comisiones || '0';
+
+  estado.textContent = 'registrando…';
+  try {
+    const r = await fetch('/api/cartera', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuerpo),
+    });
+    const j = await r.json();
+    if (!r.ok || !j.ok) { estado.textContent = j.error || 'no se pudo registrar'; return; }
+    estado.textContent = j.nueva ? 'registrada' : 'ya estaba registrada';
+    setTimeout(() => location.reload(), 600);
+  } catch (err) {
+    estado.textContent = 'error de red';
+  }
+});
+</script>
+<script>
+// --- El mosaico de Cartera (dirección A) ------------------------------------
+// Copiado del tablero `design/Old/cartera-rediseno/cartera-A-mosaico.html`. El
+// reparto inicial lo trae el servidor, así que sin este script el mosaico se ve
+// entero. Lo que añade es lo que el tablero pedía como interactivo: filtrar por
+// clase, buscar por nombre o código, cambiar la base del porcentaje y recalcular
+// el reparto al vuelo con el mismo algoritmo squarified.
+(function () {
+  const tm = document.getElementById('tm');
+  if (!tm) return;
+
+  const D = [...tm.querySelectorAll('.cartera-tile')].map((t) => ({
+    id: t.dataset.id,
+    n: t.dataset.n,
+    c: t.dataset.c || '',
+    k: t.dataset.k,
+    w: parseFloat(t.dataset.w),
+    eu: t.dataset.eu,
+    d: t.dataset.d === '' ? null : parseFloat(t.dataset.d),
+    // El grupo «Otros» se pinta como pieza grande y no tiene código: en su
+    // hueco va su nombre. Viene del servidor y el reparto de aquí lo respeta.
+    g: t.dataset.grupo === '1',
+  }));
+
+  const S = { k: {}, q: '', m: 'tot' };
+  D.forEach((p) => { S.k[p.k] = 1; });
+
+  const NB = '\u00a0';
+  const A = {
+    up: '<path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/>',
+    dn: '<path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/>',
+    eq: '<path d="M3 8h10"/>',
+  };
+
+  const pc = (v) => v.toFixed(1).replace('.', ',') + NB + '%';
+  const sg = (d) => d === null ? '\u2014'
+    : (d > 0 ? '+' : d < 0 ? '\u2212' : '') + Math.abs(d).toFixed(1).replace('.', ',') + NB + '%';
+  const cl = (d) => d === null || d === 0 ? 'eq' : d > 0 ? 'up' : 'dn';
+  const ch = (d) => '<span class="cartera-ch cartera-' + cl(d) + '"><svg width="16" height="16"'
+    + ' viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"'
+    + ' stroke-linecap="round" stroke-linejoin="round">' + A[cl(d)] + '</svg>' + sg(d) + '</span>';
+
+  // El mismo reparto que `modules/markets/mosaico.py`, en el navegador: al
+  // filtrar cambia el conjunto y hay que recolocar.
+  function lay(v, x, y, w, h) {
+    const sc = w * h / v.reduce((a, b) => a + b, 0);
+    let r = v.map((a, i) => [i, a * sc]);
+    const o = [];
+    while (r.length) {
+      const sh = Math.min(w, h);
+      const wr = (q) => {
+        const s = q.reduce((a, b) => a + b[1], 0);
+        return Math.max(...q.map((e) => Math.max(sh * sh * e[1] / (s * s), s * s / (sh * sh * e[1]))));
+      };
+      const row = [r[0]];
+      let i = 1;
+      while (i < r.length && wr(row.concat([r[i]])) <= wr(row)) { row.push(r[i]); i++; }
+      const s = row.reduce((a, b) => a + b[1], 0);
+      if (w >= h) {
+        const cw = s / h;
+        let cy = y;
+        row.forEach((e) => { o.push([e[0], x, cy, cw, e[1] / cw]); cy += e[1] / cw; });
+        x += cw; w -= cw;
+      } else {
+        const rh = s / w;
+        let cx = x;
+        row.forEach((e) => { o.push([e[0], cx, y, e[1] / rh, rh]); cx += e[1] / rh; });
+        y += rh; h -= rh;
+      }
+      r = r.slice(i);
+    }
+    return o;
+  }
+
+  function render() {
+    const q = S.q.trim().toLowerCase();
+    const V = D.filter((p) => S.k[p.k] && (!q || (p.n + ' ' + p.c).toLowerCase().indexOf(q) > -1));
+    const sum = V.reduce((a, p) => a + p.w, 0);
+
+    if (!V.length) {
+      tm.innerHTML = '<div class="cartera-vacio">Ninguna posición coincide con el filtro</div>';
+    } else {
+      const W = 1000, H = 560;
+      tm.innerHTML = lay(V.map((p) => p.w), 0, 0, W, H).map((e) => {
+        const p = V[e[0]];
+        const share = p.w / sum * 100;
+        const t = p.g ? 'big' : share >= 3.7 ? 'big' : share >= 1.7 ? 'mid' : 'sm';
+        const code = (p.c.length < 8 ? p.c : 'Fondo') || p.n;
+        // El subtítulo de la pieza grande: igual que en el servidor. Con código
+        // va el código; el grupo añade el porqué y no repite su nombre; sin
+        // nombre guardado el código ya es el nombre y no se lee dos veces.
+        const sub = p.g ? p.n + ' · sin ticker' : (p.c || '');
+        const v = pc(S.m === 'tot' ? p.w : share);
+        let i = '';
+        if (t === 'big') {
+          i = '<span class="cartera-nm">' + p.n + '</span>'
+            + '<span class="cartera-cd">' + sub + '</span>'
+            + '<b class="num">' + v + '</b>'
+            + '<span class="cartera-eu num">' + p.eu + ' \u20ac</span>' + ch(p.d);
+        } else if (t === 'mid') {
+          i = '<span class="cartera-cd2">' + code + '</span>'
+            + '<b class="num">' + v + '</b>' + ch(p.d);
+        }
+        return '<a class="cartera-tile ' + t + ' cartera-' + cl(p.d) + '"'
+          + ' href="#' + p.id + '" data-id="' + p.id + '"'
+          + ' style="left:' + (e[1] / W * 100) + '%;top:' + (e[2] / H * 100)
+          + '%;width:' + (e[3] / W * 100) + '%;height:' + (e[4] / H * 100) + '%"'
+          + ' aria-label="' + p.n + ', ' + v + ', ' + p.eu + ' \u20ac, hoy '
+          + (p.d === null ? 'sin dato' : (p.d > 0 ? 'sube ' : 'cae ') + Math.abs(p.d).toFixed(1).replace('.', ',') + ' %')
+          + '">'
+          + '<div>' + i + '</div></a>';
+      }).join('');
+    }
+
+    const sumEl = document.getElementById('sum');
+    if (sumEl) {
+      sumEl.innerHTML = 'Mostrando <b>' + V.length + ' de ' + D.length + '</b> piezas'
+        + ' \u00b7 <b class="num">' + pc(sum) + '</b> del patrimonio';
+    }
+  }
+
+  const tb = document.getElementById('tb');
+  if (tb) tb.hidden = false;
+
+  document.querySelectorAll('[data-k]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const k = b.dataset.k;
+      S.k[k] = S.k[k] ? 0 : 1;
+      b.setAttribute('aria-pressed', !!S.k[k]);
+      render();
+    });
+  });
+
+  document.querySelectorAll('[data-m]').forEach((b) => {
+    b.addEventListener('click', () => {
+      S.m = b.dataset.m;
+      document.querySelectorAll('[data-m]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+      render();
+    });
+  });
+
+  const q = document.getElementById('q');
+  if (q) q.addEventListener('input', (e) => { S.q = e.target.value; render(); });
+
+  // Resaltar la pieza y su fila de la tabla a la vez, con el ratón y con el foco.
+  function hl(e, on) {
+    const t = e.target.closest && e.target.closest('[data-id]');
+    if (t) {
+      document.querySelectorAll('[data-id="' + t.dataset.id + '"]')
+        .forEach((x) => x.classList.toggle('hl', on));
+    }
+  }
+  ['mouseover', 'focusin'].forEach((n) => document.addEventListener(n, (e) => hl(e, true)));
+  ['mouseout', 'focusout'].forEach((n) => document.addEventListener(n, (e) => hl(e, false)));
+})();
+</script>
+<script>
+// --- Gráfico interactivo de evolución (A11) ----------------------------------
+(function () {
+  const dataEl = document.getElementById('evolucion-datos');
+  const svg = document.getElementById('evo-svg');
+  if (!dataEl || !svg) return;
+
+  let todos;
+  try {
+    todos = JSON.parse(dataEl.textContent || '[]');
+  } catch (e) {
+    return;
+  }
+  if (!Array.isArray(todos) || todos.length < 2) return;
+
+  const rangosEl = document.getElementById('evo-rangos');
+  const inspEl = document.getElementById('evo-inspector');
+  const kpiDelta = document.getElementById('evo-kpi-delta');
+  const kpiRet = document.getElementById('evo-kpi-ret');
+  const kpiExtremos = document.getElementById('evo-kpi-extremos');
+  const kpiDd = document.getElementById('evo-kpi-dd');
+  const rejillaEl = document.getElementById('evo-rejilla');
+  const areaEl = document.getElementById('evo-area');
+  const trazosEl = document.getElementById('evo-trazos');
+  const hitosEl = document.getElementById('evo-hitos');
+  const realesEl = document.getElementById('evo-puntos-reales');
+  const ultimoEl = document.getElementById('evo-ultimo');
+  const ejexEl = document.getElementById('evo-ejex');
+  const cursorLine = document.getElementById('evo-cursor');
+  const cursorDot = document.getElementById('evo-cursor-pto');
+
+  if (rangosEl) rangosEl.hidden = false;
+
+  const W = 820, H = 240, L = 66, R = 18, T = 18, B = 30;
+  const UW = W - L - R, UH = H - T - B, YB = H - B;
+  let activos = todos;
+  let coordsActivos = [];
+
+  function filtrarPorDias(diasStr) {
+    if (diasStr === 'todo') return todos;
+    const dias = parseInt(diasStr, 10);
+    if (!dias) return todos;
+    const fin = new Date(todos[todos.length - 1].fecha + 'T00:00:00Z');
+    const corte = new Date(fin.getTime() - dias * 86400000);
+    const iso = corte.toISOString().slice(0, 10);
+    const sub = todos.filter((p) => p.fecha >= iso);
+    return sub.length >= 2 ? sub : todos.slice(-Math.min(todos.length, 2));
+  }
+
+  function pintar(lista) {
+    activos = lista;
+    const n = lista.length;
+    const vals = lista.map((p) => parseFloat(p.valor_eur));
+    const vMin = Math.min(...vals);
+    const vMax = Math.max(...vals);
+    const span = vMax - vMin;
+    const margen = span === 0 ? Math.max(10, vMax * 0.05) : span * 0.08;
+    const yMin = Math.max(0, vMin - margen);
+    const yMax = vMax + margen;
+    const yRango = yMax - yMin || 1;
+
+    coordsActivos = lista.map((p, i) => ({
+      x: L + (i * UW) / (n - 1),
+      y: T + ((yMax - parseFloat(p.valor_eur)) * UH) / yRango,
+      p,
+    }));
+
+    const fmt = (v) => v.toFixed(1);
+    const areaD = 'M ' + coordsActivos.map((c) => fmt(c.x) + ',' + fmt(c.y)).join(' L ')
+      + ' L ' + fmt(coordsActivos[n - 1].x) + ',' + YB.toFixed(1)
+      + ' L ' + fmt(coordsActivos[0].x) + ',' + YB.toFixed(1) + ' Z';
+    if (areaEl) areaEl.setAttribute('d', areaD);
+
+    const paths = (esReal) => {
+      const out = [];
+      let cur = [];
+      for (let i = 1; i < n; i++) {
+        const bothReal = lista[i - 1].origen === 'real' && lista[i].origen === 'real';
+        if (bothReal === esReal) {
+          if (!cur.length) cur.push(coordsActivos[i - 1]);
+          cur.push(coordsActivos[i]);
+        } else if (cur.length) {
+          out.push('M ' + cur.map((c) => fmt(c.x) + ',' + fmt(c.y)).join(' L '));
+          cur = [];
+        }
+      }
+      if (cur.length) out.push('M ' + cur.map((c) => fmt(c.x) + ',' + fmt(c.y)).join(' L '));
+      return out;
+    };
+
+    if (trazosEl) {
+      trazosEl.innerHTML =
+        paths(false).map((d) => '<path class="evo-linea evo-linea-rec" d="' + d + '"/>').join('')
+        + paths(true).map((d) => '<path class="evo-linea evo-linea-real" d="' + d + '"/>').join('');
+    }
+
+    if (rejillaEl) {
+      const niveles = [
+        [T, yMax],
+        [T + UH / 2, (yMin + yMax) / 2],
+        [T + UH, yMin],
+      ];
+      rejillaEl.innerHTML = niveles.map(([y, v]) => {
+        const txt = (v >= 100 ? Math.round(v).toString() : v.toFixed(2)) + ' €';
+        return '<line x1="66" y1="' + fmt(y) + '" x2="802" y2="' + fmt(y) + '"/>'
+          + '<text x="58" y="' + fmt(y) + '" text-anchor="end" dominant-baseline="middle">' + txt + '</text>';
+      }).join('');
+    }
+
+    if (ejexEl) {
+      const idxs = n === 2 ? [0, 1] : [0, Math.floor(n / 2), n - 1];
+      ejexEl.innerHTML = idxs.map((i) => {
+        const al = i === 0 ? 'start' : (i === n - 1 ? 'end' : 'middle');
+        return '<text x="' + fmt(coordsActivos[i].x) + '" y="230" text-anchor="' + al + '">' + lista[i].fecha + '</text>';
+      }).join('');
+    }
+
+    if (hitosEl) {
+      hitosEl.innerHTML = coordsActivos
+        .filter((c) => c.p.hito === 'subida' || c.p.hito === 'caida')
+        .map((c) => '<circle class="evo-hito evo-hito-' + c.p.hito + '" cx="' + fmt(c.x) + '" cy="' + fmt(c.y) + '" r="4.5">'
+          + '<title>' + c.p.fecha + ': ' + c.p.retorno_dia_pct + ' % · ' + c.p.valor_eur + ' €</title></circle>')
+        .join('');
+    }
+
+    if (realesEl) {
+      realesEl.innerHTML = coordsActivos
+        .filter((c) => c.p.origen === 'real')
+        .map((c) => '<circle class="evo-pto-real" cx="' + fmt(c.x) + '" cy="' + fmt(c.y) + '" r="3">'
+          + '<title>' + c.p.fecha + ' · Foto diaria: ' + c.p.valor_eur + ' €</title></circle>')
+        .join('');
+    }
+
+    if (ultimoEl) {
+      ultimoEl.setAttribute('cx', fmt(coordsActivos[n - 1].x));
+      ultimoEl.setAttribute('cy', fmt(coordsActivos[n - 1].y));
+    }
+
+    // Actualizar KPIs del rango activo
+    const vIni = vals[0], vFin = vals[n - 1];
+    const delta = vFin - vIni;
+    const pct = vIni > 0 ? (delta / vIni) * 100 : 0;
+    let comp = 1, pico = vIni, maxDd = 0;
+    for (let i = 0; i < n; i++) {
+      if (i > 0 && lista[i].retorno_dia_pct !== '') {
+        comp *= (1 + parseFloat(lista[i].retorno_dia_pct) / 100);
+      }
+      if (vals[i] > pico) pico = vals[i];
+      else if (pico > 0) {
+        const dd = ((vals[i] - pico) / pico) * 100;
+        if (dd < maxDd) maxDd = dd;
+      }
+    }
+    const retAc = (comp - 1) * 100;
+    if (kpiDelta) {
+      kpiDelta.textContent = (delta > 0 ? '+' : '') + delta.toFixed(2) + ' € (' + (pct > 0 ? '+' : '') + pct.toFixed(1) + ' %)';
+      kpiDelta.className = 'num ' + (delta > 0 ? 'cartera-up' : (delta < 0 ? 'cartera-dn' : ''));
+    }
+    if (kpiRet) {
+      const marca = retAc > 0 ? '▲ arriba ' : (retAc < 0 ? '▼ abajo ' : '= neutro ');
+      kpiRet.textContent = marca + (retAc > 0 ? '+' : '') + retAc.toFixed(1) + ' %';
+      kpiRet.className = 'num ' + (retAc > 0 ? 'cartera-up' : (retAc < 0 ? 'cartera-dn' : ''));
+    }
+    if (kpiExtremos) {
+      kpiExtremos.textContent = vMax.toFixed(2) + ' € / ' + vMin.toFixed(2) + ' €';
+    }
+    if (kpiDd) {
+      kpiDd.textContent = maxDd.toFixed(1) + ' %';
+      kpiDd.className = 'num ' + (maxDd < 0 ? 'cartera-dn' : '');
+    }
+  }
+
+  function inspeccionar(clientX) {
+    if (!coordsActivos.length) return;
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    const svgX = ((clientX - rect.left) / rect.width) * W;
+    let mejor = coordsActivos[0];
+    let dist = Math.abs(mejor.x - svgX);
+    for (let i = 1; i < coordsActivos.length; i++) {
+      const d = Math.abs(coordsActivos[i].x - svgX);
+      if (d < dist) { dist = d; mejor = coordsActivos[i]; }
+    }
+    if (cursorLine && cursorDot) {
+      cursorLine.setAttribute('x1', mejor.x.toFixed(1));
+      cursorLine.setAttribute('x2', mejor.x.toFixed(1));
+      cursorLine.hidden = false;
+      cursorDot.setAttribute('cx', mejor.x.toFixed(1));
+      cursorDot.setAttribute('cy', mejor.y.toFixed(1));
+      cursorDot.hidden = false;
+    }
+    if (inspEl) {
+      const p = mejor.p;
+      const orig = p.origen === 'real' ? 'Foto diaria' : 'Reconstruido aprox.';
+      const ret = p.retorno_dia_pct !== ''
+        ? ' · mercado ' + (parseFloat(p.retorno_dia_pct) > 0 ? '+' : '') + p.retorno_dia_pct + ' % (' + p.delta_mercado_eur + ' €)'
+        : '';
+      const mot = p.motor && p.motor.nombre ? ' · motor: ' + p.motor.nombre : '';
+      inspEl.textContent = p.fecha + ' · ' + p.valor_eur + ' €' + ret + ' · ' + orig + mot;
+    }
+  }
+
+  svg.addEventListener('pointermove', (e) => inspeccionar(e.clientX));
+  svg.addEventListener('pointerdown', (e) => inspeccionar(e.clientX));
+  svg.addEventListener('pointerleave', () => {
+    if (cursorLine) cursorLine.hidden = true;
+    if (cursorDot) cursorDot.hidden = true;
+  });
+
+  if (rangosEl) {
+    rangosEl.querySelectorAll('button[data-rango]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        rangosEl.querySelectorAll('button[data-rango]').forEach((b) => {
+          b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+        });
+        pintar(filtrarPorDias(btn.dataset.rango));
+      });
+    });
+  }
+})();
+</script>
+
+{% endblock %}

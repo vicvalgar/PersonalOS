@@ -1,0 +1,697 @@
+{% extends "base.html" %}
+{% block titulo %}Finanzas · PersonalOS{% endblock %}
+
+{% block contenido %}
+<p class="volver"><a href="/modulo/finance">← Gastos compartidos</a></p>
+<h1>Cuentas y presupuesto</h1>
+<p class="sub">
+  Cuentas, movimientos, categorías, presupuesto y deudas personales. Los saldos y
+  los pendientes se calculan, no se guardan: corregir un movimiento los recalcula
+  solos. Todo esto es <code>private</code> y no sale del equipo.
+</p>
+
+{% if datos.patrimonio %}
+  {% set pat = datos.patrimonio %}
+  <section class="card" id="finance-patrimonio" aria-labelledby="t-patrimonio" style="margin-bottom: 18px;">
+    <div class="fila cabecera">
+      <span class="dia" id="t-patrimonio">Patrimonio neto</span>
+      <span class="desc">Liquidez + Cartera + Compartidos ({{ pat.mes }})</span>
+      <span class="temp"><strong>{{ '%.2f'|format(pat.patrimonio_neto_eur)|replace('.', ',') }} €</strong></span>
+    </div>
+    <div class="fila">
+      <span class="dia">Liquidez en cuentas</span>
+      <span class="desc">{{ pat.cuentas_count }} cuenta(s) activas</span>
+      <span class="temp">{{ '%.2f'|format(pat.liquidez_eur)|replace('.', ',') }} €</span>
+    </div>
+    <div class="fila">
+      <span class="dia">Inversiones</span>
+      <span class="desc">{{ pat.posiciones_valoradas }}/{{ pat.posiciones_count }} posiciones valoradas (P&amp;L {{ '%+.2f'|format(pat.inversiones_pnl_eur)|replace('.', ',') }} €)</span>
+      <span class="temp">{{ '%.2f'|format(pat.inversiones_eur)|replace('.', ',') }} €</span>
+    </div>
+    <div class="fila">
+      <span class="dia">Compartidos / préstamos</span>
+      <span class="desc">{{ pat.deudas_abiertas_count }} deuda(s) pendientes de cobro</span>
+      <span class="temp">{{ '%+.2f'|format(pat.neto_compartido_eur)|replace('.', ',') }} €</span>
+    </div>
+    <div class="fila total">
+      <span class="dia">Ahorro del mes</span>
+      <span class="desc">
+        {% if pat.tasa_ahorro_pct is not none %}
+          Tasa de ahorro {{ '%.1f'|format(pat.tasa_ahorro_pct)|replace('.', ',') }} % · proyección 12m {{ '%.2f'|format(pat.proyeccion_12m_eur)|replace('.', ',') }} €
+        {% else %}
+          Sin ingresos registrados en {{ pat.mes }}
+        {% endif %}
+      </span>
+      <span class="temp">{{ '%+.2f'|format(pat.ahorro_mes_eur)|replace('.', ',') }} €</span>
+    </div>
+  </section>
+{% endif %}
+
+<h2>Cuentas</h2>
+{% if datos.cuentas %}
+  <div class="card">
+    <div class="fila cabecera">
+      <span class="dia">Cuenta</span>
+      <span class="desc">Tipo · moneda</span>
+      <span class="temp">Saldo</span>
+    </div>
+    {% for c in datos.cuentas %}
+      <div class="fila">
+        <span class="dia">{{ c.nombre }}</span>
+        <span class="desc">{{ c.tipo }} · {{ c.moneda }}</span>
+        <span class="temp">{{ c.saldo|dinero(c.moneda) }}</span>
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay cuentas</strong>
+      Creá la primera abajo: el saldo se calcula con sus movimientos.
+    </div>
+  </div>
+{% endif %}
+
+<form class="card formulario" data-api="/api/finance/cuentas">
+  <div class="dos">
+    <label>Nombre
+      <input name="nombre" required placeholder="Nómina">
+    </label>
+    <label>Moneda
+      <input name="moneda" value="EUR" maxlength="3">
+    </label>
+  </div>
+  <div class="dos">
+    <label>Tipo
+      <select name="tipo">
+        <option value="corriente">Corriente</option>
+        <option value="ahorro">Ahorro</option>
+        <option value="efectivo">Efectivo</option>
+        <option value="tarjeta">Tarjeta</option>
+      </select>
+    </label>
+    <label>&nbsp;
+      <button type="submit" class="btn primary">Crear cuenta</button>
+    </label>
+  </div>
+  <div class="acciones">
+    <span class="meta" role="status"></span>
+  </div>
+</form>
+
+<h2>Movimientos <span class="cuenta">{{ datos.periodo }}</span></h2>
+{% if datos.cuentas %}
+  <form class="card formulario" data-api="/api/finance/movimientos">
+    <div class="dos">
+      <label>Cuenta
+        <select name="cuenta_id" required>
+          {% for c in datos.cuentas %}
+            <option value="{{ c.id }}">{{ c.nombre }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Fecha
+        <input name="fecha" type="date" required>
+      </label>
+    </div>
+
+    <div class="dos">
+      <label>Tipo
+        <select name="tipo">
+          <option value="gasto">Gasto</option>
+          <option value="ingreso">Ingreso</option>
+        </select>
+      </label>
+      <label>Importe
+        <input name="importe" required placeholder="12,34" inputmode="decimal">
+      </label>
+    </div>
+
+    <div class="dos">
+      <label>Categoría (opcional)
+        <select name="categoria_id">
+          <option value="">Sin categoría (auto si hay nota)</option>
+          {% if datos.categorias %}
+            <optgroup label="Gastos">
+              {% for c in datos.categorias if c.tipo == 'gasto' %}
+                <option value="{{ c.id }}">{{ c.nombre }}</option>
+              {% endfor %}
+            </optgroup>
+            <optgroup label="Ingresos">
+              {% for c in datos.categorias if c.tipo == 'ingreso' %}
+                <option value="{{ c.id }}">{{ c.nombre }}</option>
+              {% endfor %}
+            </optgroup>
+          {% endif %}
+        </select>
+      </label>
+      <label>Nota
+        <input name="nota" placeholder="café con Ana">
+      </label>
+    </div>
+
+    <div class="acciones">
+      <button type="submit" class="btn primary">Registrar</button>
+      <span class="meta" role="status"></span>
+    </div>
+  </form>
+
+  <details class="bloque">
+    <summary class="btn">Importar extracto CSV</summary>
+    <p class="ayuda">
+      Pega o carga un extracto CSV del banco (columnas <code>fecha</code>, <code>concepto</code> e <code>importe</code> o <code>cargo</code>/<code>abono</code>). Los movimientos repetidos se omiten solos y la categoría se deduce automáticamente.
+    </p>
+    <form class="card formulario" data-api="/api/finance/movimientos/importar-csv">
+      <div class="dos">
+        <label>Cuenta destino
+          <select name="cuenta_id" required>
+            {% for c in datos.cuentas %}
+              <option value="{{ c.id }}">{{ c.nombre }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Archivo CSV (opcional)
+          <input type="file" accept=".csv,.txt" data-csv-file>
+        </label>
+      </div>
+      <label>Contenido CSV
+        <textarea name="csv" rows="5" required placeholder="fecha;concepto;importe&#10;26/11/2026;Supermercado Compra;-42,30&#10;26/11/2026;Nómina;1850,00"></textarea>
+      </label>
+      <div class="acciones">
+        <button type="submit" class="btn primary">Importar CSV</button>
+        <span class="meta" role="status"></span>
+      </div>
+    </form>
+  </details>
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Para registrar un movimiento hace falta una cuenta</strong>
+      Creá una arriba y volvé a este formulario.
+    </div>
+  </div>
+{% endif %}
+
+{% if datos.transacciones %}
+  <div class="card">
+    <div class="fila cabecera">
+      <span class="dia">Fecha</span>
+      <span class="desc">Cuenta · tipo · detalle</span>
+      <span class="temp">Importe</span>
+    </div>
+    {% for t in datos.transacciones %}
+      <div class="fila" data-transaccion="{{ t.id }}">
+        <span class="dia">{{ t.fecha }}</span>
+        <span class="desc">
+          {{ datos.nombres_cuenta.get(t.cuenta_id, 'cuenta borrada') }} · {{ t.tipo }}
+          {%- if t.categoria_id %} · {{ datos.nombres_categoria.get(t.categoria_id, 'sin categoría') }}{% endif %}
+          {%- if t.nota %} · {{ t.nota }}{% endif %}
+          <form class="notas-accion" data-api="/api/finance/movimientos/categoria">
+            <input type="hidden" name="id" value="{{ t.id }}">
+            <select name="categoria_id" aria-label="Categoría de «{{ t.nota or t.tipo }}»">
+              <option value="">Sin categoría</option>
+              {% for c in datos.categorias if c.tipo == t.tipo %}
+                <option value="{{ c.id }}"{% if t.categoria_id == c.id %} selected{% endif %}>{{ c.nombre }}</option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="btn">Cambiar</button>
+            <span class="meta" role="status"></span>
+          </form>
+        </span>
+        <span class="temp">{{ t.importe|dinero(t.moneda) }}</span>
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay movimientos este mes</strong>
+      Los meses anteriores no se borran: sólo no se listan acá.
+    </div>
+  </div>
+{% endif %}
+
+<h2>Categorías</h2>
+{% if not datos.categorias %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay categorías</strong>
+      Mientras no crees una, el desplegable de movimientos sólo ofrece «Sin categoría».
+    </div>
+  </div>
+{% endif %}
+
+<form class="card formulario" data-api="/api/finance/categorias">
+  <div class="dos">
+    <label>Nombre
+      <input name="nombre" required placeholder="Comida">
+    </label>
+    <label>Tipo
+      <select name="tipo">
+        <option value="gasto">Gasto</option>
+        <option value="ingreso">Ingreso</option>
+      </select>
+    </label>
+  </div>
+  <div class="acciones">
+    <button type="submit" class="btn primary">Crear categoría</button>
+    <span class="meta" role="status"></span>
+  </div>
+</form>
+
+<h2>Resumen del mes <span class="cuenta">{{ datos.periodo }}</span></h2>
+{% if datos.totales %}
+  {% for moneda, total in datos.totales.items() %}
+    <div class="card">
+      <div class="fila cabecera">
+        <span class="dia">Resumen</span>
+        <span class="desc">no se suma con otras monedas</span>
+        <span class="temp">{{ moneda }}</span>
+      </div>
+      <div class="fila">
+        <span class="dia">Ingresos</span>
+        <span class="desc">lo que entró este mes</span>
+        <span class="temp">{{ total.ingresos|dinero(moneda) }}</span>
+      </div>
+      <div class="fila">
+        <span class="dia">Gastos</span>
+        <span class="desc">lo que salió este mes</span>
+        <span class="temp">{{ total.gastos|dinero(moneda) }}</span>
+      </div>
+      <div class="fila total">
+        <span class="dia">Neto</span>
+        <span class="desc">ingresos menos gastos</span>
+        <span class="temp">{{ total.neto|dinero(moneda) }}</span>
+      </div>
+    </div>
+  {% endfor %}
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay nada que sumar este mes</strong>
+      Registrá un movimiento arriba y el resumen aparece separado por moneda.
+    </div>
+  </div>
+{% endif %}
+
+{% if datos.prevision %}
+  {% for moneda, prev in datos.prevision.items() %}
+    <div class="card" id="finance-prevision">
+      <div class="fila cabecera">
+        <span class="dia">Previsión cierre</span>
+        <span class="desc">día {{ prev.dias_transcurridos }} de {{ prev.dias_mes }}</span>
+        <span class="temp">{{ moneda }}</span>
+      </div>
+      <div class="fila">
+        <span class="dia">Ritmo diario</span>
+        <span class="desc">media de gasto por día este mes</span>
+        <span class="temp">{{ prev.ritmo_diario|dinero(moneda) }}</span>
+      </div>
+      <div class="fila">
+        <span class="dia">Gasto proyectado</span>
+        <span class="desc">estimación lineal al cierre del mes</span>
+        <span class="temp">{{ prev.proyeccion_gasto|dinero(moneda) }}</span>
+      </div>
+      <div class="fila total">
+        <span class="dia">Neto proyectado</span>
+        <span class="desc">ingresos actuales menos gasto proyectado</span>
+        <span class="temp">{{ prev.proyeccion_neto|dinero(moneda) }}</span>
+      </div>
+    </div>
+  {% endfor %}
+{% endif %}
+
+<details class="card" id="finance-recurrentes">
+  <summary>Gastos recurrentes y suscripciones detectadas ({{ datos.recurrentes|length if datos.recurrentes else 0 }})</summary>
+  {% if datos.recurrentes %}
+    {% for r in datos.recurrentes %}
+      <div class="fila">
+        <span class="dia">{{ r.ultima_fecha }}</span>
+        <span class="desc">{{ r.nota }} · {{ r.meses_detectados }} meses</span>
+        <span class="temp">{{ r.importe_medio|dinero(r.moneda) }}</span>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p class="sub" style="margin-top: 0.75rem;">Todavía no hay gastos repetidos en al menos 2 meses con importe estable.</p>
+  {% endif %}
+</details>
+
+{#- A14: los gráficos. Los dos son HTML del servidor y reutilizan el vocabulario
+    que ya existe para la cartera: `.reparto-*` para la barra apilada y
+    `.composicion-*` para las barras de una serie. Ninguna barra va sola: el
+    importe y el porcentaje van escritos al lado, así que el color es decoración
+    y el dato se lee igual. -#}
+<h2>Gasto por categoría <span class="cuenta">{{ datos.periodo }}</span></h2>
+<p class="sub">
+  En qué se fue lo gastado este mes. La proporción es sobre el gasto de cada
+  moneda: las monedas no se suman, así que cada una tiene su reparto. El gasto
+  sin clasificar entra como «Sin categoría» — es dinero real y es justo lo que
+  falta reclasificar.
+</p>
+
+{% if datos.reparto_categorias %}
+  {% for r in datos.reparto_categorias %}
+    <div class="card reparto" data-reparto="{{ r.moneda }}">
+      {#- La barra es decorativa: cada porción tiene su nombre, su porcentaje y su
+          importe en la leyenda de abajo, en el mismo orden. -#}
+      <div class="reparto-barra" aria-hidden="true">
+        {% for p in r.porciones %}
+          <span class="reparto-trozo serie-{{ p.serie }}" style="width: {{ p.ancho }}%"></span>
+        {% endfor %}
+      </div>
+      <ul class="reparto-leyenda">
+        {% for p in r.porciones %}
+          <li class="reparto-fila" data-categoria="{{ p.categoria_id }}">
+            <span class="reparto-muestra serie-{{ p.serie }}" aria-hidden="true"></span>
+            <span class="reparto-nombre">{{ p.nombre }}</span>
+            <span class="reparto-cifras">
+              <span class="reparto-pct">{{ p.porcentaje }} %</span>
+              <span class="reparto-valor">{{ p.total|dinero(r.moneda) }}</span>
+            </span>
+          </li>
+        {% endfor %}
+      </ul>
+      <p class="reparto-pie">
+        <span>Total {{ r.total|dinero(r.moneda) }}</span>
+        <span>{{ r.porciones|length }} categoría{{ 's' if r.porciones|length != 1 }} · {{ r.moneda }}</span>
+      </p>
+    </div>
+  {% endfor %}
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay gasto este mes que repartir</strong>
+      Registrá un gasto con su categoría y el reparto aparece solo: la
+      proporción se calcula sobre lo gastado en cada moneda.
+    </div>
+  </div>
+{% endif %}
+
+<h2>Tendencia del gasto</h2>
+<p class="sub">
+  El gasto de cada mes, del más antiguo al actual, para ver si este mes va por
+  encima o por debajo de los anteriores. Cada moneda se compara consigo misma y
+  no se convierte. Sólo se pintan los meses que tienen movimientos guardados:
+  un mes anterior al primero no se dibuja como cero, porque no consta que se
+  gastara nada.
+</p>
+
+{% if datos.tendencia.series and datos.tendencia.meses|length > 1 %}
+  {% for t in datos.tendencia.series %}
+    <div class="card composicion" data-tendencia="{{ t.moneda }}">
+      <div class="composicion-fila composicion-encabezado">
+        <span>Mes</span>
+        <span>Gasto</span>
+        <span class="composicion-pct">% de la ventana</span>
+        <span class="composicion-valor">Importe</span>
+      </div>
+      {% for m in t.meses %}
+        <div class="composicion-fila" data-mes="{{ m.periodo }}">
+          <span class="composicion-nombre">{{ m.etiqueta }}{% if m.en_curso %} (en curso){% endif %}<small>{{ m.anio }}</small></span>
+          {#- La barra es decorativa: el importe va en texto a la derecha. -#}
+          <span class="composicion-carril" aria-hidden="true"><span style="width: {{ m.ancho }}%"></span></span>
+          <span class="composicion-pct"><span class="etiqueta-campo">% de la ventana</span>{{ m.porcentaje }} %</span>
+          <span class="composicion-valor"><span class="etiqueta-campo">Importe</span>{{ m.total|dinero(t.moneda) }}</span>
+        </div>
+      {% endfor %}
+      <p class="composicion-pie">
+        <span>Total {{ t.total|dinero(t.moneda) }}</span>
+        <span>{{ t.meses|length }} mes{{ 'es' if t.meses|length != 1 }} · {{ t.moneda }}</span>
+      </p>
+    </div>
+  {% endfor %}
+{% elif datos.tendencia.meses %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no se puede dibujar la tendencia</strong>
+      Sólo hay movimientos de {{ datos.tendencia.primer_mes }}: la tendencia
+      necesita más de un mes para comparar algo. Cuando haya un mes más,
+      aparece sola.
+    </div>
+  </div>
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay gasto que comparar</strong>
+      Registrá movimientos y la tendencia aparece cuando haya más de un mes.
+    </div>
+  </div>
+{% endif %}
+
+<h2>Presupuesto <span class="cuenta">{{ datos.periodo }}</span></h2>
+<p class="sub">
+  Cuánto te permites gastar en una categoría este mes, contra lo que llevas
+  gastado. Cada presupuesto es de una moneda y sólo mide el gasto de esa misma
+  moneda: sumar euros con dólares daría un número que no es dinero de ninguna de
+  las dos.
+</p>
+
+{% if datos.presupuestos %}
+  <div class="card">
+    <div class="fila cabecera">
+      <span class="dia">Categoría</span>
+      <span class="desc">límite · gastado · restante</span>
+      <span class="temp">% gastado</span>
+    </div>
+    {% for p in datos.presupuestos %}
+      <div class="fila" data-presupuesto="{{ p.id }}">
+        <span class="dia">{{ p.categoria }}</span>
+        <span class="desc">
+          límite {{ p.limite|dinero(p.moneda) }} · gastado {{ p.gastado|dinero(p.moneda) }} ·
+          {%- if p.restante < 0 %} te pasaste por {{ (-p.restante)|dinero(p.moneda) }}
+          {%- else %} quedan {{ p.restante|dinero(p.moneda) }}{% endif %}
+          {# La barra es decorativa (`aria-hidden`): el número real va en texto al
+             lado, así que un exceso se lee aunque el ancho se corte en 100. El
+             relleno no lleva texto encima, de modo que el color semántico nunca
+             deja texto blanco sobre una superficie que no da AA. #}
+          <span aria-hidden="true" style="display: block; height: 6px; margin-top: var(--space-2); border-radius: 999px; background: var(--separator); overflow: hidden">
+            <span style="display: block; height: 100%; width: {{ [p.porcentaje, 100]|min }}%; background: {% if p.porcentaje > 100 %}var(--color-danger){% else %}var(--accent){% endif %}"></span>
+          </span>
+        </span>
+        <span class="temp">
+          {{ p.porcentaje }} %
+          <button type="button" class="btn" data-api="/api/finance/presupuestos/borrar"
+                  data-id="{{ p.id }}">quitar</button>
+        </span>
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Todavía no hay presupuestos este mes</strong>
+      Fijá un límite para una categoría de gasto abajo y la página te dice cuánto
+      llevas gastado y cuánto te queda.
+    </div>
+  </div>
+{% endif %}
+
+{% if datos.categorias|selectattr('tipo', 'equalto', 'gasto')|list %}
+  <form class="card formulario" data-api="/api/finance/presupuestos">
+    <div class="dos">
+      <label>Categoría
+        <select name="categoria_id" required>
+          {% for c in datos.categorias if c.tipo == 'gasto' %}
+            <option value="{{ c.id }}">{{ c.nombre }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Periodo
+        <input name="periodo" type="month" value="{{ datos.periodo }}" required>
+      </label>
+    </div>
+
+    <div class="dos">
+      <label>Importe
+        <input name="importe" required placeholder="300" inputmode="decimal">
+      </label>
+      <label>Moneda
+        <input name="moneda" value="EUR" maxlength="3">
+      </label>
+    </div>
+
+    <div class="acciones">
+      <button type="submit" class="btn primary">Fijar presupuesto</button>
+      <span class="meta" role="status"></span>
+    </div>
+  </form>
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>Para fijar un presupuesto hace falta una categoría de gasto</strong>
+      Creá una en «Categorías» y volvé a este formulario: un presupuesto de
+      ingresos no mide nada, porque esa categoría no tiene gasto.
+    </div>
+  </div>
+{% endif %}
+
+<h2>Deudas</h2>
+<p class="sub">
+  Una deuda personal es un préstamo, no un gasto compartido: pagaste por otra
+  persona y te debe el importe entero. No hay grupo, no hay reparto y no toca los
+  saldos del grupo compartido.
+</p>
+
+<form class="card formulario" data-api="/api/finance/deudas">
+  <div class="dos">
+    <label>Persona
+      <input name="persona" required placeholder="Abraham">
+    </label>
+    <label>Importe
+      <input name="importe" required placeholder="7,50" inputmode="decimal">
+    </label>
+  </div>
+
+  <div class="dos">
+    <label>Concepto
+      <input name="concepto" placeholder="Tabanco">
+    </label>
+    <label>Fecha
+      <input name="fecha" type="date" required>
+    </label>
+  </div>
+
+  <div class="acciones">
+    <button type="submit" class="btn primary">Apuntar deuda</button>
+    <span class="meta" role="status"></span>
+  </div>
+</form>
+
+{% if datos.por_cobrar %}
+  <div class="card">
+    <div class="fila cabecera">
+      <span class="dia">Por cobrar</span>
+      <span class="desc">no se suma con otras monedas</span>
+      <span class="temp">Total</span>
+    </div>
+    {% for moneda, total in datos.por_cobrar.items() %}
+      <div class="fila">
+        <span class="dia">{{ moneda }}</span>
+        <span class="desc">pendiente de cobro</span>
+        <span class="temp">{{ total|dinero(moneda) }}</span>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+{% if datos.deudas_por_persona %}
+  {% for grupo in datos.deudas_por_persona %}
+    <div class="card" data-persona="{{ grupo.deudor.persona }}">
+      <div class="fila cabecera">
+        <span class="dia">{{ grupo.deudor.persona }}</span>
+        <span class="desc">
+          {{ grupo.deudor.cuantas }} deuda(s) sin cobrar · {{ grupo.deudor.moneda }}
+        </span>
+        <span class="temp">Subtotal {{ grupo.deudor.total|dinero(grupo.deudor.moneda) }}</span>
+      </div>
+      {% for d in grupo.deudas %}
+        <div class="fila" data-deuda="{{ d.id }}">
+          <span class="dia">{{ d.fecha }}</span>
+          <span class="desc">{{ d.concepto or 'sin concepto' }}</span>
+          <span class="temp">
+            {{ d.importe|dinero(d.moneda) }}
+            <button type="button" class="btn" data-api="/api/finance/deudas/saldar"
+                    data-id="{{ d.id }}">saldar</button>
+            <button type="button" class="btn" data-api="/api/finance/deudas/borrar"
+                    data-id="{{ d.id }}">quitar</button>
+          </span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+{% else %}
+  <div class="card">
+    <div class="vacio">
+      <strong>No hay deudas pendientes</strong>
+      Cuando pagues por otra persona, apuntala arriba: te debe el importe entero y
+      no hay nada que repartir.
+    </div>
+  </div>
+{% endif %}
+
+{% if datos.saldadas %}
+  <div class="card">
+    <div class="fila cabecera">
+      <span class="dia">Saldadas</span>
+      <span class="desc">ya cobradas: no cuentan en lo que te deben</span>
+      <span class="temp">Importe</span>
+    </div>
+    {% for d in datos.saldadas %}
+      <div class="fila" data-deuda-saldada="{{ d.id }}">
+        <span class="dia">{{ d.fecha }}</span>
+        <span class="desc">
+          {{ d.persona }}{% if d.concepto %} · {{ d.concepto }}{% endif %} · saldada
+        </span>
+        <span class="temp">{{ d.importe|dinero(d.moneda) }}</span>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+<p class="meta">
+  Importes en unidades menores; <code>a_centimos</code> convierte y <code>formatear</code> muestra ·
+  sin modelo · datos <code>private</code>, no salen del equipo ·
+  los gastos compartidos viven en <a href="/modulo/finance">Gastos compartidos</a>
+</p>
+
+<script>
+const hoy = new Date().toISOString().slice(0, 10);
+document.querySelectorAll('input[type=date]').forEach(i => { if (!i.value) i.value = hoy; });
+
+document.querySelectorAll('input[data-csv-file]').forEach(inp => {
+  inp.addEventListener('change', async () => {
+    const file = inp.files && inp.files[0];
+    if (!file) return;
+    const area = inp.closest('form').querySelector('textarea[name="csv"]');
+    if (area) area.value = await file.text();
+  });
+});
+
+document.querySelectorAll('form[data-api]').forEach(form => {
+  const estado = form.querySelector('.meta');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const cuerpo = Object.fromEntries(new FormData(form).entries());
+    estado.textContent = 'guardando…';
+    try {
+      const r = await fetch(form.dataset.api, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cuerpo),
+      });
+      const j = await r.json();
+      if (!r.ok || !j.ok) { estado.textContent = j.error || 'no se pudo guardar'; return; }
+      if (typeof j.creadas === 'number') {
+        estado.textContent = `importadas: ${j.creadas} · repetidas: ${j.repetidas || 0} · omitidas: ${j.omitidas || 0}`;
+      } else {
+        estado.textContent = 'guardado';
+      }
+      setTimeout(() => location.reload(), 500);
+    } catch (err) {
+      estado.textContent = 'error de red';
+    }
+  });
+});
+
+// Botones de una fila (saldar y quitar una deuda): no hay formulario que enviar,
+// así que el cuerpo es sólo el id de la fila.
+document.querySelectorAll('button[data-api]').forEach(boton => {
+  boton.addEventListener('click', async () => {
+    boton.disabled = true;
+    try {
+      const r = await fetch(boton.dataset.api, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: boton.dataset.id }),
+      });
+      const j = await r.json();
+      if (!r.ok || !j.ok) { alert(j.error || 'no se pudo guardar'); boton.disabled = false; return; }
+      location.reload();
+    } catch (err) {
+      alert('error de red');
+      boton.disabled = false;
+    }
+  });
+});
+</script>
+{% endblock %}

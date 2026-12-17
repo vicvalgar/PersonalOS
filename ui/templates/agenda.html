@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titulo %}Agenda · PersonalOS{% endblock %}
+
+{#- La vista del mes, en la misma forma que `/mes` en el chat: una línea por
+    cosa, con el día de la semana y el número. La rejilla de calendario es otra
+    tarea (T8 de `buzon-nube.md`); lo que hay acá es la página honesta para que
+    la entrada del menú no lleve a un 404, y sirve para lo que el usuario pidió:
+    ver lo que puso. -#}
+
+{% block contenido %}
+<h1>Agenda</h1>
+
+<div class="card">
+  <form method="get" action="/modulo/agenda">
+    <label for="mes">Mes</label>
+    <input type="month" id="mes" name="mes" value="{{ mes_valor }}">
+    <button type="submit">Abrir</button>
+  </form>
+</div>
+
+<div class="card">
+  <p class="agenda-mes">{{ texto }}</p>
+  <p class="meta">Los recordatorios se crean y se marcan por Telegram:
+    <code>/recordar</code>, <code>/mes</code>, <code>/entregado</code>.</p>
+</div>
+{% endblock %}
