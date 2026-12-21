@@ -1047,7 +1047,7 @@ def _llamar_resumen(router, prompt: str, contexto: str, *, publico: bool, escala
                     contexto=contexto,
                     clasificacion="public",
                     proveedor=nombre,
-                    modelo="grande",
+                    modelo="chico" if nombre.startswith("gemini-free") else "grande",
                     max_tokens=900,
                 )
             )
