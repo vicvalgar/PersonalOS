@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import math
 import os
-from datetime import datetime
+import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -843,19 +844,116 @@ def generar_tarjeta_resumen(datos: dict, ruta_salida: Path | str) -> Path:
 # 5. Tarjeta de Agenda del Día (Engraving / Risograph)
 # ---------------------------------------------------------------------------
 
-def generar_tarjeta_agenda(recordatorios: list[dict], ruta_salida: Path | str) -> Path:
+_DIAS_CORTOS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
+_MESES_CORTOS = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+_RE_PREFIJO_CAT = re.compile(r"^\s*\[([^\[\]]{1,24})\]\s*")
+
+
+def _ahora_madrid() -> datetime:
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("Europe/Madrid")).replace(tzinfo=None)
+    except Exception:
+        utc = datetime.now(timezone.utc).replace(tzinfo=None)
+        y = utc.year
+        mar31 = datetime(y, 3, 31, 1, 0)
+        dst_start = mar31 - timedelta(days=(mar31.weekday() + 1) % 7)
+        oct31 = datetime(y, 10, 31, 1, 0)
+        dst_end = oct31 - timedelta(days=(oct31.weekday() + 1) % 7)
+        offset = 2 if dst_start <= utc < dst_end else 1
+        return utc + timedelta(hours=offset)
+
+
+def _parsear_fecha_agenda(raw: str) -> tuple[datetime | None, bool]:
+    txt = str(raw or "").strip().replace(" ", "T")
+    if not txt:
+        return None, False
+    if len(txt) == 10:
+        try:
+            return datetime.strptime(txt, "%Y-%m-%d"), True
+        except ValueError:
+            return None, False
+    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"):
+        try:
+            dt_val = datetime.strptime(txt[:len(fmt) + 2], fmt)
+            es_todo = dt_val.hour == 23 and dt_val.minute == 59
+            return dt_val, es_todo
+        except ValueError:
+            continue
+    try:
+        return datetime.strptime(txt[:10], "%Y-%m-%d"), True
+    except ValueError:
+        return None, False
+
+
+def _limpiar_titulo_categoria_card(titulo: str, categoria: str) -> tuple[str, str]:
+    tit = str(titulo or "").strip() or "Sin título"
+    cat = str(categoria or "").strip()
+    m = _RE_PREFIJO_CAT.match(tit)
+    if m:
+        if not cat or cat.upper() == "GCAL":
+            cat = m.group(1).strip()
+        resto = tit[m.end():].strip()
+        if resto:
+            tit = resto
+    return tit, cat
+
+
+def _etiqueta_agenda(r: dict, hoy_date, es_hoy: bool) -> str:
+    vence = str(r.get("vence_en") or "")
+    dt_v, es_todo_parsed = _parsear_fecha_agenda(vence)
+    es_todo = bool(r.get("todo_el_dia")) or es_todo_parsed
+    if dt_v is None:
+        return "Todo el día" if es_todo else ""
+    if es_hoy:
+        return "Todo el día" if es_todo else dt_v.strftime("%H:%M")
+    dif = (dt_v.date() - hoy_date).days
+    dia_corto = (
+        "Mañana"
+        if dif == 1
+        else ("Ayer" if dif == -1 else f"{_DIAS_CORTOS[dt_v.weekday()].capitalize()} {dt_v.day}")
+    )
+    if es_todo:
+        return f"{dia_corto} · Todo"
+    return f"{dia_corto} · {dt_v.strftime('%H:%M')}"
+
+
+def generar_tarjeta_agenda(
+    recordatorios: list[dict],
+    ruta_salida: Path | str,
+    *,
+    ahora: datetime | None = None,
+) -> Path:
     """Genera la tarjeta de Agenda del día en estilo Engraving / Risograph."""
     ruta = Path(ruta_salida)
     ruta.parent.mkdir(parents=True, exist_ok=True)
 
-    hoy = datetime.now()
-    hoy_iso = hoy.strftime("%Y-%m-%d")
+    hoy = (ahora or _ahora_madrid()).replace(tzinfo=None)
+    hoy_date = hoy.date()
+    hoy_iso = hoy_date.isoformat()
     dia_txt = f"{DIAS_SEMANA[hoy.weekday()].capitalize()}, {hoy.day} de {MESES[hoy.month - 1]}"
 
     atrasados, de_hoy, proximos = [], [], []
     for r in recordatorios or []:
+        if not isinstance(r, dict):
+            continue
         vence = str(r.get("vence_en") or "")
-        fecha = vence[:10]
+        fin_raw = str(r.get("fin") or "")
+        dt_v, es_todo_parsed = _parsear_fecha_agenda(vence)
+        es_todo = bool(r.get("todo_el_dia")) or es_todo_parsed
+        es_gcal = str(r.get("fuente") or "").lower() == "gcal"
+        fecha = dt_v.date().isoformat() if dt_v is not None else vence[:10]
+
+        # Los eventos de calendario ya terminados nunca se pintan como atrasados.
+        if es_gcal and dt_v is not None:
+            if es_todo and dt_v.date() < hoy_date:
+                continue
+            if not es_todo:
+                dt_fin, _ = _parsear_fecha_agenda(fin_raw)
+                limite = dt_fin if dt_fin is not None else (dt_v + timedelta(minutes=30))
+                if limite <= hoy:
+                    continue
+
         if not fecha:
             proximos.append(r)
         elif fecha < hoy_iso:
@@ -865,6 +963,7 @@ def generar_tarjeta_agenda(recordatorios: list[dict], ruta_salida: Path | str) -
         else:
             proximos.append(r)
 
+    total_visibles = len(de_hoy) + len(atrasados) + len(proximos)
     img = Image.new("RGB", (ANCHO, ALTO_AGENDA), COBALT_FONDO)
     draw = ImageDraw.Draw(img)
     margin = 28
@@ -874,7 +973,7 @@ def generar_tarjeta_agenda(recordatorios: list[dict], ruta_salida: Path | str) -
         draw, ANCHO, margin,
         kicker="VICTORIA · ENGRAVING EDITION // AGENDA DIARIA",
         titulo="Parte del Día",
-        subtitulo=f"{dia_txt} · {len(recordatorios or [])} pendiente(s)",
+        subtitulo=f"{dia_txt} · {total_visibles} pendiente(s)",
     )
 
     cx, cy, rad = ANCHO - margin - 62, margin + 68, 28
@@ -885,7 +984,7 @@ def generar_tarjeta_agenda(recordatorios: list[dict], ruta_salida: Path | str) -
     draw.ellipse([cx - 2, cy - 2, cx + 2, cy + 2], fill=COBALT_SOL)
 
     f_sec = _fuente(15, bold=True)
-    f_hora = _fuente(18, bold=True)
+    f_hora = _fuente(16, bold=True)
     f_tit = _fuente(19, bold=False)
     f_cat = _fuente(15, bold=False)
     f_empty = _fuente(22, bold=True, serif=True)
@@ -914,20 +1013,21 @@ def generar_tarjeta_agenda(recordatorios: list[dict], ruta_salida: Path | str) -
         for r in items:
             if y + 38 > max_y:
                 break
-            vence = str(r.get("vence_en") or "")
-            hora = vence[11:16] if len(vence) >= 16 and vence[11:16] != "23:59" else ("Todo el día" if es_hoy else vence[5:10])
-            tit = r.get("titulo") or "Sin título"
-            cat = (r.get("categoria") or "").strip()
+            etiqueta = _etiqueta_agenda(r, hoy_date, es_hoy)
+            tit, cat = _limpiar_titulo_categoria_card(
+                r.get("titulo") or "Sin título",
+                r.get("categoria") or "",
+            )
 
-            px, py = x0 + 148, y + 11
+            px, py = x0 + 186, y + 11
             if es_hoy:
                 draw.ellipse([px - 5, py - 5, px + 5, py + 5], fill=col_acento)
             else:
                 draw.ellipse([px - 5, py - 5, px + 5, py + 5], outline=col_acento, width=2)
 
-            draw.text((x0 + 24, y), hora, fill=col_acento if es_hoy else COBALT_MUTED, font=f_hora)
-            max_tit_w = w_full - (320 if cat else 190)
-            draw.text((x0 + 168, y), _recortar(draw, tit, f_tit, max_tit_w), fill=COBALT_TEXTO, font=f_tit)
+            draw.text((x0 + 24, y + 2), etiqueta, fill=col_acento if es_hoy else COBALT_MUTED, font=f_hora)
+            max_tit_w = w_full - (360 if cat else 230)
+            draw.text((x0 + 206, y), _recortar(draw, tit, f_tit, max_tit_w), fill=COBALT_TEXTO, font=f_tit)
             if cat:
                 cw = draw.textlength(cat, font=f_cat)
                 draw.text((x0 + w_full - 24 - cw, y + 3), cat, fill=COBALT_MUTED, font=f_cat)

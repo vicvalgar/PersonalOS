@@ -113,6 +113,7 @@ def test_un_articulo_bien_formado_da_titulo_y_parrafos():
         "el menú y el pie no son artículo, y el h1 no se lee dos veces"
     )
     assert r["fuente"] == "artículo · diariodelsur.es"
+    assert r["origen"] == "https://www.diariodelsur.es/mar/faro"
 
 
 def test_la_peticion_lleva_el_plazo_corto_y_la_url_pedida():

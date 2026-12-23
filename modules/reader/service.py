@@ -285,7 +285,7 @@ def extraer_url(url: str, *, transporte=None, timeout: float = PLAZO) -> dict:
     if not parrafos:
         return _vacio(fuente, SIN_ARTICULO)
 
-    return {"titulo": titulo, "parrafos": parrafos, "fuente": fuente, "error": ""}
+    return {"titulo": titulo, "parrafos": parrafos, "fuente": fuente, "origen": url, "error": ""}
 
 
 # --- PDF ----------------------------------------------------------------------

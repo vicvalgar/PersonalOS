@@ -240,7 +240,16 @@ class EstaticosConCache(StaticFiles):
 
 
 app.mount("/static", EstaticosConCache(directory=UI / "static"), name="static")
-app.include_router(cli_api.crear_router(conexion))
+app.include_router(
+    cli_api.crear_router(
+        conexion,
+        obtener_vault_dirs=lambda: {
+            v["nombre"]: Path(v["ruta"])
+            for v in _vaults_para_cerebro()
+            if cfg._es_directorio(Path(v["ruta"]))
+        },
+    )
+)
 plantillas = Jinja2Templates(directory=str(UI / "templates"))
 
 

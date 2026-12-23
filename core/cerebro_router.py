@@ -166,13 +166,25 @@ def crear_router(shell) -> APIRouter:
         with shell.conexion() as conn:
             return cerebro.grafo_nota(conn, nota, vault=vault.strip() or None)
 
+    def _vault_dirs():
+        salida: dict[str, Path] = {}
+        for v in shell._vaults_para_cerebro():
+            ruta = Path(v["ruta"])
+            if _es_directorio(ruta):
+                salida[v["nombre"]] = ruta
+        return salida
+
     @router.get("/api/cerebro/lint")
     def api_cerebro_lint(vault: str = ""):
-        """Diagnóstico de higiene: enlaces rotos, huérfanas, sin frontmatter y duplicados."""
+        """Diagnóstico de higiene: enlaces, anclas, adjuntos, conflictos sync, esquema y TODO."""
         from core import cerebro
 
         with shell.conexion() as conn:
-            return cerebro.lint_vault(conn, vault=vault.strip() or None)
+            return cerebro.lint_vault(
+                conn,
+                vault=vault.strip() or None,
+                vault_dirs=_vault_dirs(),
+            )
 
     @router.get("/api/cerebro/cuarentena")
     def api_cerebro_cuarentena(estado: str = "pendiente", limite: int = 30):
@@ -298,6 +310,7 @@ def crear_router(shell) -> APIRouter:
                 umbral_concentracion_pct=max(1.0, min(float(umbral_concentracion), 100.0)),
                 umbral_cuarentena=max(1, int(umbral_cuarentena)),
                 umbral_deuda_dias=max(1, int(umbral_deuda_dias)),
+                vault_dirs=_vault_dirs(),
             )
         return {
             "ok": True,
@@ -315,7 +328,7 @@ def crear_router(shell) -> APIRouter:
     def api_proactivo_briefing():
         """Devuelve el briefing semanal cruzado (0 tokens LLM)."""
         with shell.conexion() as conn:
-            briefing = proactivo.generar_briefing_semanal(conn)
+            briefing = proactivo.generar_briefing_semanal(conn, vault_dirs=_vault_dirs())
         return {"ok": True, "briefing": briefing}
 
     return router

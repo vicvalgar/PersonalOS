@@ -11,6 +11,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
+from typing import Any
 
 
 _ORDEN_SEVERIDAD = {"alta": 0, "media": 1, "info": 2}
@@ -35,6 +37,36 @@ def _centimos_a_eur(centimos: int | float | Decimal | None) -> float:
     return _redondear_eur(Decimal(str(centimos)) / Decimal("100"))
 
 
+def _resumen_todo_vaults(
+    vault_dirs: dict[str, Path] | None,
+    *,
+    hoy: date,
+    max_dias: int = 120,
+) -> dict[str, Any]:
+    """Resume `TODO.md` de los vaults configurados (0 tokens, sin fallar si faltan)."""
+    presente = False
+    abiertas = 0
+    envejecidas: list[dict[str, Any]] = []
+    if vault_dirs:
+        from core import cerebro
+
+        for v_nom, v_dir in sorted(vault_dirs.items()):
+            info = cerebro.revisar_todo_vault(
+                Path(v_dir), hoy=hoy, max_dias=max_dias, vault_nombre=v_nom
+            )
+            if info.get("presente"):
+                presente = True
+                abiertas += int(info.get("abiertas") or 0)
+                envejecidas.extend(info.get("envejecidas") or [])
+    envejecidas.sort(key=lambda x: (-int(x.get("dias") or 0), str(x.get("fecha") or "")))
+    return {
+        "presente": presente,
+        "abiertas": abiertas,
+        "envejecidas_count": len(envejecidas),
+        "envejecidas": envejecidas[:10],
+    }
+
+
 def evaluar_alertas(
     conn: sqlite3.Connection,
     hoy: date | None = None,
@@ -44,6 +76,8 @@ def evaluar_alertas(
     umbral_concentracion_pct: float = 30.0,
     umbral_cuarentena: int = 5,
     umbral_deuda_dias: int = 30,
+    umbral_todo_dias: int = 120,
+    vault_dirs: dict[str, Path] | None = None,
 ) -> list[dict]:
     """Evalúa reglas deterministas entre módulos y devuelve alertas ordenadas."""
     hoy = hoy or date.today()
@@ -256,6 +290,21 @@ def evaluar_alertas(
                 "enlace": "/modulo/agenda",
             })
 
+    if vault_dirs:
+        todo_res = _resumen_todo_vaults(vault_dirs, hoy=hoy, max_dias=umbral_todo_dias)
+        if todo_res["envejecidas_count"] > 0:
+            titulos_todo = "; ".join(str(t["texto"])[:60] for t in todo_res["envejecidas"][:2])
+            alertas.append({
+                "id": "cerebro-todo-envejecidas",
+                "modulo": "cerebro",
+                "severidad": "info",
+                "titulo": f"{todo_res['envejecidas_count']} tarea(s) en TODO.md con >{umbral_todo_dias} días",
+                "detalle": titulos_todo,
+                "valor": todo_res["envejecidas_count"],
+                "umbral": 1,
+                "enlace": "/notas",
+            })
+
     alertas.sort(key=lambda a: (_ORDEN_SEVERIDAD.get(a["severidad"], 9), a["modulo"], a["id"]))
     return alertas
 
@@ -263,6 +312,9 @@ def evaluar_alertas(
 def generar_briefing_semanal(
     conn: sqlite3.Connection,
     hoy: date | None = None,
+    *,
+    vault_dirs: dict[str, Path] | None = None,
+    umbral_todo_dias: int = 120,
 ) -> dict:
     """Construye el briefing cruzado de los últimos 7 días y próximos 7 días."""
     hoy = hoy or date.today()
@@ -272,7 +324,9 @@ def generar_briefing_semanal(
     hasta = hoy.isoformat()
     mes = hoy.strftime("%Y-%m")
 
-    alertas = evaluar_alertas(conn, hoy=hoy)
+    alertas = evaluar_alertas(
+        conn, hoy=hoy, vault_dirs=vault_dirs, umbral_todo_dias=umbral_todo_dias
+    )
     resumen_alertas = {
         "alta": sum(1 for a in alertas if a["severidad"] == "alta"),
         "media": sum(1 for a in alertas if a["severidad"] == "media"),
@@ -424,10 +478,14 @@ def generar_briefing_semanal(
         if r_p:
             cuarentena_pendiente = int(r_p["pend"] or 0)
             cuarentena_propuesta = int(r_p["prop"] or 0)
+    todo_res = _resumen_todo_vaults(vault_dirs, hoy=hoy, max_dias=umbral_todo_dias)
     conocimiento_out = {
         "notas_indexadas": notas_indexadas,
         "cuarentena_pendiente": cuarentena_pendiente,
         "cuarentena_propuesta_lista": cuarentena_propuesta,
+        "todo_abiertas": todo_res["abiertas"],
+        "todo_envejecidas_count": todo_res["envejecidas_count"],
+        "todo_envejecidas": todo_res["envejecidas"],
     }
 
     # --- Agenda ---
@@ -509,6 +567,11 @@ def generar_briefing_semanal(
         f"• Segundo Cerebro: {notas_indexadas} nota(s) indexada(s) · "
         f"{cuarentena_pendiente + cuarentena_propuesta} en cuarentena"
     )
+    if todo_res["presente"]:
+        lineas.append(
+            f"• TODO vault: {todo_res['abiertas']} abierta(s) · "
+            f"{todo_res['envejecidas_count']} >{umbral_todo_dias} días"
+        )
     if conexiones_ocultas:
         top_c = conexiones_ocultas[0]
         lineas.append(

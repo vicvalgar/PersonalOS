@@ -26,9 +26,10 @@ import struct
 import unicodedata
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Sequence
+from urllib.parse import unquote
 
 EXCLUIR_DEFECTO = frozenset({
     ".obsidian",
@@ -65,6 +66,17 @@ _RE_ENCABEZADO = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 _RE_WIKILINK = re.compile(r"(!?)\[\[([^\[\]\n]+)\]\]")
 _RE_TAG_INLINE = re.compile(r"(?<![\w/:&])#([A-Za-zÀ-ÿ0-9_-]{2,40})")
 _RE_URL = re.compile(r"https?://\S+")
+_RE_MD_LINK = re.compile(r"(?<!!)\[[^\]\n]*\]\(([^()\n]+)\)")
+_RE_TODO_LINEA = re.compile(r"^\s*-\s+\[([ xX])\]\s*(?:\[(\d{4}-\d{2}-\d{2})\])?\s*(.+?)\s*$")
+_RE_SCHEME_EXTERNO = re.compile(r"^(?:https?|mailto|obsidian|data|ftp|tel):", re.IGNORECASE)
+
+DIAS_TODO_CADUCIDAD = 120
+_ESQUEMA_CLAVES_CARPETA: dict[str, tuple[str, ...]] = {
+    "conceptos": ("title", "type"),
+    "bandeja": ("title", "type", "status"),
+    "proyectos": ("title",),
+}
+_NOMBRES_INDICE_SIN_ESQUEMA = frozenset({"para-leer", "libros"})
 
 _EMBEDDING_MODELO = "hash-ngram-v1"
 _EMBEDDING_DIM = 256
@@ -1228,8 +1240,325 @@ def grafo_nota(conn: sqlite3.Connection, nota: str, *, vault: str | None = None)
     }
 
 
-def lint_vault(conn: sqlite3.Connection, *, vault: str | None = None) -> dict[str, Any]:
-    """Diagnóstico determinista del vault: enlaces rotos, huérfanas, sin frontmatter y duplicados."""
+def _normalizar_ancla(texto: str) -> str:
+    """Normaliza un encabezado o ancla `#Sección` al estilo Obsidian (sin tildes ni formato)."""
+    limpio = str(texto or "").strip().lstrip("#").strip()
+    limpio = re.sub(r"\[\[[^\]|]+\|([^\]]+)\]\]", r"\1", limpio)
+    limpio = re.sub(r"\[\[([^\]]+)\]\]", r"\1", limpio)
+    limpio = limpio.replace("*", "").replace("`", "").replace("_", " ")
+    return normalizar(limpio)
+
+
+def revisar_todo_vault(
+    vault_dir: Path,
+    *,
+    hoy: date | None = None,
+    max_dias: int = DIAS_TODO_CADUCIDAD,
+    vault_nombre: str = "general",
+) -> dict[str, Any]:
+    """Audita `<vault>/TODO.md` y detecta tareas abiertas envejecidas (> `max_dias` días)."""
+    hoy = hoy or date.today()
+    ruta_todo = Path(vault_dir) / "TODO.md"
+    if not ruta_todo.is_file():
+        return {
+            "ok": True,
+            "presente": False,
+            "vault": vault_nombre,
+            "ruta": "TODO.md",
+            "abiertas": 0,
+            "sin_fecha": 0,
+            "completadas": 0,
+            "max_dias": max_dias,
+            "envejecidas": [],
+        }
+
+    try:
+        texto = ruta_todo.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {
+            "ok": False,
+            "presente": True,
+            "vault": vault_nombre,
+            "ruta": "TODO.md",
+            "abiertas": 0,
+            "sin_fecha": 0,
+            "completadas": 0,
+            "max_dias": max_dias,
+            "envejecidas": [],
+        }
+
+    seccion = ""
+    abiertas = 0
+    sin_fecha = 0
+    completadas = 0
+    envejecidas: list[dict[str, Any]] = []
+    en_codigo = False
+
+    for linea in texto.splitlines():
+        if linea.strip().startswith("```"):
+            en_codigo = not en_codigo
+            continue
+        if en_codigo:
+            continue
+        m_sec = re.match(r"^##\s+(.+?)\s*$", linea)
+        if m_sec:
+            seccion = normalizar(m_sec.group(1))
+            continue
+        m = _RE_TODO_LINEA.match(linea)
+        if not m:
+            continue
+        marca, fecha_str, detalle = m.group(1), m.group(2), m.group(3).strip()
+        if marca.lower() == "x" or "completada" in seccion:
+            completadas += 1
+            continue
+        abiertas += 1
+        if not fecha_str:
+            sin_fecha += 1
+            continue
+        try:
+            f_alta = date.fromisoformat(fecha_str)
+        except ValueError:
+            sin_fecha += 1
+            continue
+        dias = (hoy - f_alta).days
+        if dias > max_dias:
+            envejecidas.append({
+                "vault": vault_nombre,
+                "fecha": fecha_str,
+                "dias": dias,
+                "texto": detalle[:160],
+            })
+
+    envejecidas.sort(key=lambda x: (-x["dias"], x["fecha"]))
+    return {
+        "ok": True,
+        "presente": True,
+        "vault": vault_nombre,
+        "ruta": "TODO.md",
+        "abiertas": abiertas,
+        "sin_fecha": sin_fecha,
+        "completadas": completadas,
+        "max_dias": max_dias,
+        "envejecidas": envejecidas,
+    }
+
+
+def _auditar_disco_vault(
+    vault_nombre: str,
+    raiz: Path,
+    *,
+    excluir: Sequence[str] = (),
+    incluir: Sequence[str] = (),
+    hoy: date | None = None,
+    max_dias_todo: int = DIAS_TODO_CADUCIDAD,
+) -> dict[str, Any]:
+    """Escanea disco de un vault para anclas, adjuntos, enlaces MD, conflictos sync y esquema."""
+    excluidos = {normalizar(x) for x in EXCLUIR_DEFECTO} | {normalizar(x) for x in excluir if x}
+    incluidos = {normalizar(x) for x in incluir if x}
+
+    conflictos_sync: list[dict[str, str]] = []
+    adjuntos_rel: set[str] = set()
+    adjuntos_nombre: set[str] = set()
+    notas_md: list[tuple[str, Path]] = []
+
+    for dirpath, dirnames, filenames in os.walk(raiz):
+        rel_dir = Path(dirpath).relative_to(raiz)
+        filtrados = []
+        for d in sorted(dirnames):
+            if d.startswith(".") or normalizar(d) in excluidos:
+                continue
+            if rel_dir == Path(".") and incluidos and normalizar(d) not in incluidos:
+                continue
+            filtrados.append(d)
+        dirnames[:] = filtrados
+
+        for fn in sorted(filenames):
+            ruta_abs = Path(dirpath) / fn
+            ruta_rel = ruta_abs.relative_to(raiz).as_posix()
+            if ".sync-conflict-" in fn:
+                conflictos_sync.append({"vault": vault_nombre, "ruta": ruta_rel})
+                continue
+            ruta_rel_norm = normalizar(ruta_rel)
+            if fn.lower().endswith(".md"):
+                notas_md.append((ruta_rel, ruta_abs))
+            else:
+                adjuntos_rel.add(ruta_rel_norm)
+                adjuntos_nombre.add(normalizar(fn))
+
+    # Pasada 1: parsear notas (encabezados, mapa de resolución y avisos de esquema real)
+    mapa_notas: dict[str, str] = {}
+    rutas_norm: list[tuple[str, str]] = []
+    anclas_por_ruta: dict[str, set[str]] = {}
+    cuerpos_sin_code: dict[str, str] = {}
+    esquema_avisos: list[dict[str, Any]] = []
+
+    for ruta_rel, ruta_abs in notas_md:
+        try:
+            texto = ruta_abs.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        parsed = parsear_markdown(texto, ruta_rel)
+        sin_ext = ruta_rel[:-3] if ruta_rel.lower().endswith(".md") else ruta_rel
+        sin_ext_norm = normalizar(sin_ext)
+        rutas_norm.append((sin_ext_norm, ruta_rel))
+        mapa_notas.setdefault(sin_ext_norm, ruta_rel)
+        mapa_notas.setdefault(normalizar(Path(ruta_rel).stem), ruta_rel)
+        if parsed["titulo"]:
+            mapa_notas.setdefault(normalizar(parsed["titulo"]), ruta_rel)
+
+        anclas_por_ruta[ruta_rel] = {
+            _normalizar_ancla(e["texto"]) for e in parsed["encabezados"]
+        }
+        cuerpos_sin_code[ruta_rel] = _RE_FENCE.sub(" ", parsed["cuerpo"])
+
+        # Validación suave del esquema del vault (sin prohibir type/status/saved_at)
+        carpeta_low = normalizar(_carpeta_de(ruta_rel))
+        stem_low = normalizar(Path(ruta_rel).stem)
+        requeridas = _ESQUEMA_CLAVES_CARPETA.get(carpeta_low)
+        if (
+            requeridas
+            and parsed["tiene_frontmatter"]
+            and not stem_low.startswith("_")
+            and stem_low not in _NOMBRES_INDICE_SIN_ESQUEMA
+        ):
+            meta = parsed["frontmatter"]
+            faltan = [k for k in requeridas if not str(meta.get(k) or "").strip()]
+            if faltan:
+                esquema_avisos.append({
+                    "vault": vault_nombre,
+                    "ruta": ruta_rel,
+                    "faltan": faltan,
+                })
+
+    # Pasada 2: comprobar adjuntos ![[...]], anclas [[nota#Sección]] y enlaces Markdown locales
+    adjuntos_rotos: list[dict[str, str]] = []
+    anclas_rotas: list[dict[str, str]] = []
+    enlaces_md_rotos: list[dict[str, str]] = []
+
+    for ruta_rel, cuerpo in cuerpos_sin_code.items():
+        padre = Path(ruta_rel).parent.as_posix()
+        for m in _RE_WIKILINK.finditer(cuerpo):
+            es_embed = m.group(1) == "!"
+            contenido = m.group(2).split("|", 1)[0].strip()
+            if not contenido:
+                continue
+            if "#" in contenido:
+                dest_parte, ancla_parte = contenido.split("#", 1)
+                dest_parte = dest_parte.strip()
+                ancla_parte = ancla_parte.strip()
+            else:
+                dest_parte, ancla_parte = contenido, ""
+
+            ext = Path(dest_parte).suffix.lower() if dest_parte else ""
+            if es_embed and ext and ext != ".md":
+                d_norm = normalizar(dest_parte.replace("\\", "/"))
+                d_name = normalizar(Path(dest_parte.replace("\\", "/")).name)
+                rel_cand = normalizar(f"{padre}/{dest_parte}".replace("\\", "/")) if padre and padre != "." else d_norm
+                if (
+                    d_norm not in adjuntos_rel
+                    and rel_cand not in adjuntos_rel
+                    and d_name not in adjuntos_nombre
+                ):
+                    adjuntos_rotos.append({
+                        "vault": vault_nombre,
+                        "origen": ruta_rel,
+                        "destino": dest_parte,
+                    })
+                continue
+
+            if ancla_parte and not ancla_parte.startswith("^"):
+                destino_ruta = (
+                    ruta_rel
+                    if not dest_parte
+                    else _resolver_destino(dest_parte.replace("\\", "/"), ruta_rel, mapa_notas, rutas_norm)
+                )
+                if destino_ruta and destino_ruta in anclas_por_ruta:
+                    ancla_norm = _normalizar_ancla(ancla_parte)
+                    if ancla_norm and ancla_norm not in anclas_por_ruta[destino_ruta]:
+                        anclas_rotas.append({
+                            "vault": vault_nombre,
+                            "origen": ruta_rel,
+                            "destino": f"{dest_parte}#{ancla_parte}",
+                        })
+
+        for m in _RE_MD_LINK.finditer(cuerpo):
+            raw_target = m.group(1).strip()
+            if raw_target.startswith("<") and ">" in raw_target:
+                raw_target = raw_target[1:raw_target.index(">")].strip()
+            elif " " in raw_target:
+                raw_target = raw_target.split(" ", 1)[0].strip()
+            if not raw_target or _RE_SCHEME_EXTERNO.match(raw_target):
+                continue
+            target_dec = unquote(raw_target).replace("\\", "/")
+            if "#" in target_dec:
+                path_part, ancla_part = target_dec.split("#", 1)
+                path_part = path_part.strip()
+                ancla_part = ancla_part.strip()
+            else:
+                path_part, ancla_part = target_dec, ""
+
+            if not path_part:
+                if ancla_part and not ancla_part.startswith("^"):
+                    if _normalizar_ancla(ancla_part) not in anclas_por_ruta.get(ruta_rel, set()):
+                        enlaces_md_rotos.append({
+                            "vault": vault_nombre,
+                            "origen": ruta_rel,
+                            "destino": raw_target,
+                        })
+                continue
+
+            cand_abs = (Path(raiz) / padre / path_part) if padre and padre != "." else (Path(raiz) / path_part)
+            cand_root = Path(raiz) / path_part
+            encontrado: Path | None = None
+            for cand in (cand_abs, cand_root):
+                if cand.is_file():
+                    encontrado = cand
+                    break
+                if not cand.suffix and cand.with_suffix(".md").is_file():
+                    encontrado = cand.with_suffix(".md")
+                    break
+            if encontrado is None:
+                enlaces_md_rotos.append({
+                    "vault": vault_nombre,
+                    "origen": ruta_rel,
+                    "destino": raw_target,
+                })
+                continue
+            if ancla_part and not ancla_part.startswith("^") and encontrado.suffix.lower() == ".md":
+                try:
+                    rel_enc = encontrado.resolve().relative_to(Path(raiz).resolve()).as_posix()
+                except ValueError:
+                    continue
+                if rel_enc in anclas_por_ruta:
+                    if _normalizar_ancla(ancla_part) not in anclas_por_ruta[rel_enc]:
+                        enlaces_md_rotos.append({
+                            "vault": vault_nombre,
+                            "origen": ruta_rel,
+                            "destino": raw_target,
+                        })
+
+    todo_info = revisar_todo_vault(
+        raiz, hoy=hoy, max_dias=max_dias_todo, vault_nombre=vault_nombre
+    )
+    return {
+        "adjuntos_rotos": adjuntos_rotos,
+        "anclas_rotas": anclas_rotas,
+        "enlaces_md_rotos": enlaces_md_rotos,
+        "conflictos_sync": conflictos_sync,
+        "esquema_avisos": esquema_avisos,
+        "todo": todo_info,
+    }
+
+
+def lint_vault(
+    conn: sqlite3.Connection,
+    *,
+    vault: str | None = None,
+    vault_dirs: dict[str, Path] | None = None,
+    hoy: date | None = None,
+    max_dias_todo: int = DIAS_TODO_CADUCIDAD,
+) -> dict[str, Any]:
+    """Diagnóstico determinista del vault: enlaces, anclas, adjuntos, conflictos, esquema y TODO."""
     params: list[Any] = []
     where_v = ""
     if vault:
@@ -1291,18 +1620,60 @@ def lint_vault(conn: sqlite3.Connection, *, vault: str | None = None) -> dict[st
                         "similitud": round(sim, 2),
                     })
 
+    anclas_rotas: list[dict[str, str]] = []
+    adjuntos_rotos: list[dict[str, str]] = []
+    enlaces_md_rotos: list[dict[str, str]] = []
+    conflictos_sync: list[dict[str, str]] = []
+    esquema_avisos: list[dict[str, Any]] = []
+    todos_vault: list[dict[str, Any]] = []
+    todo_abiertas = 0
+    todo_envejecidas = 0
+
+    if vault_dirs:
+        for v_nom, v_dir in sorted(vault_dirs.items()):
+            if vault and v_nom != vault:
+                continue
+            v_path = Path(v_dir)
+            if not v_path.is_dir():
+                continue
+            disco = _auditar_disco_vault(
+                v_nom, v_path, hoy=hoy, max_dias_todo=max_dias_todo
+            )
+            anclas_rotas.extend(disco["anclas_rotas"])
+            adjuntos_rotos.extend(disco["adjuntos_rotos"])
+            enlaces_md_rotos.extend(disco["enlaces_md_rotos"])
+            conflictos_sync.extend(disco["conflictos_sync"])
+            esquema_avisos.extend(disco["esquema_avisos"])
+            ti = disco["todo"]
+            todos_vault.append(ti)
+            todo_abiertas += int(ti["abiertas"])
+            todo_envejecidas += len(ti["envejecidas"])
+
     return {
         "ok": True,
         "totales": {
             "notas": len(notas),
             "enlaces": len(enlaces),
             "enlaces_rotos": len(rotos),
+            "anclas_rotas": len(anclas_rotas),
+            "adjuntos_rotos": len(adjuntos_rotos),
+            "enlaces_md_rotos": len(enlaces_md_rotos),
+            "conflictos_sync": len(conflictos_sync),
+            "esquema_avisos": len(esquema_avisos),
+            "todo_abiertas": todo_abiertas,
+            "todo_envejecidas": todo_envejecidas,
             "huerfanas": len(huerfanas),
             "sin_frontmatter": len(sin_fm),
             "posibles_duplicados": len(duplicados),
             "bandeja_pendiente": bandeja_pendiente,
         },
         "enlaces_rotos": rotos[:30],
+        "anclas_rotas": anclas_rotas[:30],
+        "adjuntos_rotos": adjuntos_rotos[:30],
+        "enlaces_md_rotos": enlaces_md_rotos[:30],
+        "conflictos_sync": conflictos_sync[:30],
+        "esquema_avisos": esquema_avisos[:30],
+        "todo": todos_vault,
         "huerfanas": huerfanas[:30],
         "sin_frontmatter": sin_fm[:30],
         "posibles_duplicados": duplicados[:20],

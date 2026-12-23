@@ -27,7 +27,12 @@
   {#- El reproductor: el título, el párrafo actual y el `<audio>` que pide su
       WAV al endpoint. -#}
   <p class="volver"><a href="/modulo/lector">Todos los documentos</a></p>
-  <p class="etiqueta">{{ datos.documento.fuente }}</p>
+  <p class="etiqueta">
+    {{ datos.documento.fuente }}
+    {% if datos.documento.url_original %}
+      · <a href="{{ datos.documento.url_original }}" target="_blank" rel="noopener noreferrer">Abrir fuente original</a>
+    {% endif %}
+  </p>
   <h1>{{ datos.documento.titulo }}</h1>
   <p class="sub">
     Párrafo <span class="lector-contador">{{ datos.parrafo.numero }} de {{ datos.parrafo.total }}</span>
@@ -56,6 +61,9 @@
         Resumen{% if datos.resumen.proveedor %} · {{ datos.resumen.proveedor }}{% endif %}
       </p>
       <p class="lector-texto" style="white-space: pre-line">{{ datos.resumen.resumen }}</p>
+      {% if datos.documento.url_original %}
+        <p class="meta">Fuente original: <a href="{{ datos.documento.url_original }}" target="_blank" rel="noopener noreferrer">{{ datos.documento.url_original }}</a></p>
+      {% endif %}
       <audio controls preload="none"
              aria-label="Audio del resumen de {{ datos.documento.titulo }}"
              src="/api/lector/audio?documento={{ datos.documento.id }}&amp;parte=resumen">
@@ -231,7 +239,10 @@
       {% for d in datos.documentos %}
         <li>
           <a href="/modulo/lector?documento={{ d.id }}">{{ d.titulo or 'Sin título' }}</a>
-          <span class="lector-lista-meta">{{ d.fuente }} · {{ d.estado.parrafo + 1 }} de {{ d.estado.total }}</span>
+          <span class="lector-lista-meta">
+            {{ d.fuente }} · {{ d.estado.parrafo + 1 }} de {{ d.estado.total }}
+            {% if d.url_original %} · <a href="{{ d.url_original }}" target="_blank" rel="noopener noreferrer">Fuente original</a>{% endif %}
+          </span>
         </li>
       {% endfor %}
     </ul>
