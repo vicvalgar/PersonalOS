@@ -16,7 +16,7 @@ A modular, local-first personal assistant and second brain focused on privacy.
 
 ## Why I built this
 
-I had an old phone lying around and thought: why not run my own assistant on it instead of handing my whole life over to third-party companies? Between university work, scattered notes, shared expenses, investments, and reading lists, juggling five separate apps was getting messy. So I put everything into one self-hosted tool that works offline without paid APIs, keeping AI as an optional layer that only sees data when allowed.
+I had an old phone lying around and thought: why not run my own assistant on it instead of handing my whole life over to third-party companies? Between university work, scattered notes, shared expenses, investments, and reading lists, juggling five separate apps was getting messy. So I put everything into one self-hosted tool that works offline and does not require paid APIs (though it supports both free-tier rotation and optional paid providers), keeping AI as an optional layer that only sees data when allowed.
 
 ## Quick preview
 
@@ -58,7 +58,7 @@ flowchart LR
     ROUTER -->|"public"| FREE["Free-tier APIs"]
 ```
 
-A few decisions that worked well in practice:
+A few decisions that worked well in practice (and that I keep learning from as I build this):
 
 - **Fail-closed privacy router (`core/router.py`)**: every call declares `private`, `internal`, or `public`. If the allowed provider is missing or down, the request is rejected instead of falling back to an untrusted third party.
 - **Server-rendered HTML without JavaScript**: all pages use plain HTML forms and `303` redirects, backed by tests that forbid `<script>`, `onclick`, and `javascript:`. One Python codebase instead of two separate apps.

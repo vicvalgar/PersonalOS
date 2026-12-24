@@ -16,7 +16,7 @@ Asistente personal y segundo cerebro modular, local y pensado para la privacidad
 
 ## Por qué construí esto
 
-Tenía un móvil antiguo por ahí tirado y pensé que por qué no montarlo ahí en vez de exponer toda mi vida en servidores de empresas de terceros. Además, entre los estudios, notas repartidas, gastos compartidos, cartera y lecturas pendientes, me resultaba incómodo depender de cinco aplicaciones distintas. Por lo que decidí juntarlo todo en un solo proyecto que funcione sin conexión y sin obligar a pagar APIs, dejando la IA como una capa opcional que solo recibe datos cuando se le permite.
+Tenía un móvil antiguo por ahí tirado y pensé que por qué no montarlo ahí en vez de exponer toda mi vida en servidores de empresas de terceros. Además, entre los estudios, notas repartidas, gastos compartidos, cartera y lecturas pendientes, me resultaba incómodo depender de cinco aplicaciones distintas. Por lo que decidí juntarlo todo en un solo proyecto que funcione sin conexión y sin obligar a pagar APIs (aunque admite tanto rotación gratuita como proveedores de pago opcionales), dejando la IA como una capa opcional que solo recibe datos cuando se le permite.
 
 ## Vista rápida
 
@@ -58,7 +58,7 @@ flowchart LR
     ROUTER -->|"public"| FREE["APIs gratuitas"]
 ```
 
-Algunas decisiones que me sirvieron al construirlo:
+Algunas decisiones que me sirvieron al construirlo y de las que voy aprendiendo sobre la marcha:
 
 - **Privacidad en el router (`core/router.py`)**: cada llamada declara si el dato es `private`, `internal` o `public`. Si el proveedor permitido no está disponible o falta su clave, la llamada se bloquea en vez de mandarse a un tercero.
 - **HTML desde Python sin JavaScript**: toda la web usa formularios normales y redirecciones `303`, con tests que evitan `<script>`, `onclick` o `javascript:`. Así no hay que mantener dos aplicaciones distintas.
