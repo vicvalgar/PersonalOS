@@ -526,6 +526,74 @@ body[data-tono="bandeja"] main { background: radial-gradient(circle at 100% 0%, 
 }
 .consumo-barra > div { height: 100%; background: var(--ui-accent); }
 
+.consumo-alertas { margin: 8px 0 14px; }
+.consumo-cuotas-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+.consumo-cuota-card { display: grid; gap: 8px; align-content: start; }
+.consumo-cuota-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.consumo-estado {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ui-surface-2);
+  color: var(--ui-muted);
+}
+.consumo-estado-ok { background: rgba(21, 128, 61, 0.14); color: #15803d; }
+.consumo-estado-media { background: rgba(180, 83, 9, 0.16); color: #b45309; }
+.consumo-estado-alta { background: rgba(185, 28, 28, 0.16); color: #b91c1c; }
+.consumo-estado-info { background: var(--ui-surface-2); color: var(--ui-muted); }
+
+.consumo-cuota-barra {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--ui-surface-2);
+  overflow: hidden;
+}
+.consumo-cuota-barra > div { height: 100%; border-radius: 999px; }
+.consumo-estado-bg-ok { background: #16a34a; }
+.consumo-estado-bg-media { background: #d97706; }
+.consumo-estado-bg-alta { background: #dc2626; }
+
+.consumo-ag-lista { display: grid; gap: 10px; }
+.consumo-ag-item { display: grid; gap: 4px; }
+.consumo-ag-fila {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+.consumo-ag-meta { font-size: 12px; color: var(--ui-muted); }
+
+.consumo-config-details {
+  margin-top: 14px;
+  border-top: 1px solid var(--ui-line);
+  padding-top: 10px;
+}
+.consumo-config-details > summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--ui-muted);
+}
+.consumo-config-form { margin-top: 12px; display: grid; gap: 12px; }
+.consumo-config-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.consumo-config-grid label { display: grid; gap: 4px; font-size: 13px; color: var(--ui-muted); }
+.consumo-config-grid input { width: 100%; }
+.consumo-config-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+
 /* Inteligencia Proactiva: alertas cruzadas en Portada */
 .portada-alertas {
   margin-bottom: 16px;

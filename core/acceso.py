@@ -146,7 +146,12 @@ class PuertaDeAcceso:
                 )(scope, receive, send)
                 return
 
-            cookie = Headers(scope=scope).get("cookie", "")
+            cabeceras = Headers(scope=scope)
+            if self._bearer_valido(cabeceras.get("authorization", ""), self._token):
+                await self.app(scope, receive, send)
+                return
+
+            cookie = cabeceras.get("cookie", "")
             valor = self._valor_de_cookie(cookie)
             if not sesion_valida(valor, self._token):
                 await HTMLResponse(
@@ -155,6 +160,15 @@ class PuertaDeAcceso:
                 return
 
         await self.app(scope, receive, send)
+
+    @staticmethod
+    def _bearer_valido(cabecera: str, token: str) -> bool:
+        if not token or not cabecera:
+            return False
+        partes = cabecera.strip().split(None, 1)
+        if len(partes) != 2 or partes[0].lower() != "bearer":
+            return False
+        return hmac_mod.compare_digest(partes[1].strip(), token)
 
     @staticmethod
     def _valor_de_cookie(texto: str) -> str:

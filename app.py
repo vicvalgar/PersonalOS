@@ -37,6 +37,7 @@ from core import cli_api
 from core import config as cfg
 from core import db
 from core import guardia
+from core import musica
 from core import patrimonio
 from core import preferencias as pref
 from core import proactivo
@@ -101,7 +102,7 @@ modulos = registry.construir(conexion, config)
 # Las tablas del router son de un servicio del core, no de un módulo: el log de
 # llamadas externas tiene que existir aunque no haya ningún módulo que lo use.
 with conexion() as _c:
-    db.inicializar(_c, registry.tablas_de(modulos) + rt.TABLAS)
+    db.inicializar(_c, registry.tablas_de(modulos) + rt.TABLAS + musica.TABLAS)
 
 # --- El bot de Telegram ------------------------------------------------------
 #

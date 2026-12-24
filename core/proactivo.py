@@ -256,6 +256,14 @@ def evaluar_alertas(
                 "enlace": "/modulo/agenda",
             })
 
+    # 7. Cuotas y saldo restante de API (Gemini de Pago + Antigravity)
+    try:
+        from core import consumo as consumo_srv
+
+        alertas.extend(consumo_srv.evaluar_alertas_cuotas(conn))
+    except Exception:
+        pass
+
     alertas.sort(key=lambda a: (_ORDEN_SEVERIDAD.get(a["severidad"], 9), a["modulo"], a["id"]))
     return alertas
 
