@@ -518,7 +518,7 @@
       <ul class="trading-lista">
         {% for ev in datos.eventos %}
           <li>
-            <span class="alerta-badge {{ ev.severidad }}">{{ ev.severidad|upper }}</span>
+            <span class="alerta-badge {{ ev.severidad }}">{{ ev.severidad|capitalize }}</span>
             <strong>{{ ev.titulo }}</strong>
             <span class="trading-lista-meta">{{ ev.detalle }}</span>
           </li>
