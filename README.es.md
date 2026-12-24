@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/logo.png" alt="PersonalOS Emblem" width="180" />
+</p>
+
 # PersonalOS
 
 **Asistente personal y segundo cerebro modular, *local-first* y orientado a la privacidad.**

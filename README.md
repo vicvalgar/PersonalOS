@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/logo.png" alt="PersonalOS Emblem" width="180" />
+</p>
+
 # PersonalOS
 
 **Modular, local-first, privacy-focused personal AI assistant and second brain.**
