@@ -379,6 +379,23 @@ h3 {
   background: transparent;
   padding: 12px 0 0;
 }
+.card:not(.panel) > .formulario {
+  padding: 18px 20px;
+}
+.traspasos .traspaso {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 10px 0;
+  gap: 8px 10px;
+  min-width: 0;
+}
+.traspasos .traspaso + .traspaso {
+  border-top: 1px solid var(--ui-line);
+}
+.traspasos .traspaso:hover {
+  background: var(--ui-accent-soft);
+}
 .paleta {
   grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
 }
