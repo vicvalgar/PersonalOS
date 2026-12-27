@@ -39,13 +39,13 @@
 }
 
 html[data-theme="dark"] {
-  --ui-surface-2: #1D2A22;
-  --ui-line-strong: #7C9183;
-  --ui-accent-soft: color-mix(in srgb, var(--accent) 16%, var(--bg-raised));
+  --ui-surface-2: #22252A;
+  --ui-line-strong: #6E747C;
+  --ui-accent-soft: color-mix(in srgb, var(--accent) 14%, var(--bg-raised));
   --ui-success: #6DCB8F;
   --ui-warning: #E2B45C;
   --ui-danger: #EE7D75;
-  --ui-aviso-bg: #262013;
+  --ui-aviso-bg: #241E14;
   --ui-aviso-border: #E2B45C;
   --ui-aviso-text: #F0D99E;
   --serie-1: #7BC496;
@@ -55,20 +55,20 @@ html[data-theme="dark"] {
   --serie-5: #9AB07B;
   --serie-6: #A29EC7;
   --clima-sol: #E8BC55;
-  --clima-nubes: #8EA197;
+  --clima-nubes: #98A1AB;
   --clima-lluvia: #72A9CC;
   --clima-nieve: #A3C1D4;
 }
 
 @media (prefers-color-scheme: dark) {
   html:not([data-theme="light"]) {
-    --ui-surface-2: #1D2A22;
-    --ui-line-strong: #7C9183;
-    --ui-accent-soft: color-mix(in srgb, var(--accent) 16%, var(--bg-raised));
+    --ui-surface-2: #22252A;
+    --ui-line-strong: #6E747C;
+    --ui-accent-soft: color-mix(in srgb, var(--accent) 14%, var(--bg-raised));
     --ui-success: #6DCB8F;
     --ui-warning: #E2B45C;
     --ui-danger: #EE7D75;
-    --ui-aviso-bg: #262013;
+    --ui-aviso-bg: #241E14;
     --ui-aviso-border: #E2B45C;
     --ui-aviso-text: #F0D99E;
     --serie-1: #7BC496;
@@ -78,7 +78,7 @@ html[data-theme="dark"] {
     --serie-5: #9AB07B;
     --serie-6: #A29EC7;
     --clima-sol: #E8BC55;
-    --clima-nubes: #8EA197;
+    --clima-nubes: #98A1AB;
     --clima-lluvia: #72A9CC;
     --clima-nieve: #A3C1D4;
   }
@@ -815,7 +815,7 @@ body[data-noche] {
 html[data-theme="dark"] body[data-cielo] {
   --cielo-base: var(--ui-bg);
   --velo-cielo: 12%;
-  --cielo-tinta: #A5B8AC;
+  --cielo-tinta: #9AA3AD;
 }
 html[data-theme="dark"] body[data-cielo="sol"]    { --cielo-fondo: #D9A93B; --velo-cielo: 11%; --cielo-tinta: #E2B859; }
 html[data-theme="dark"] body[data-cielo="nubes"]  { --cielo-fondo: #7A94A0; --velo-cielo: 12%; --cielo-tinta: #9CB2BC; }
@@ -831,7 +831,7 @@ html[data-theme="dark"] body[data-noche] {
   html:not([data-theme="light"]) body[data-cielo] {
     --cielo-base: var(--ui-bg);
     --velo-cielo: 12%;
-    --cielo-tinta: #A5B8AC;
+    --cielo-tinta: #9AA3AD;
   }
   html:not([data-theme="light"]) body[data-cielo="sol"]    { --cielo-fondo: #D9A93B; --velo-cielo: 11%; --cielo-tinta: #E2B859; }
   html:not([data-theme="light"]) body[data-cielo="nubes"]  { --cielo-fondo: #7A94A0; --velo-cielo: 12%; --cielo-tinta: #9CB2BC; }
