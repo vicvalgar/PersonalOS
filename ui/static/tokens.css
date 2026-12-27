@@ -161,22 +161,22 @@ html[data-acento="grafito"] {
 
 html[data-theme="dark"] {
   --accent: #7BC496;
-  --texto-sobre-acento: #0D1410;
+  --texto-sobre-acento: #0E110F;
   --borde-aviso: #E2B45C;
   --cartera-up: #6DCB8F;
   --cartera-dn: #EE7D75;
-  --cartera-tile: #151E18;
-  --cartera-edge: #7C9183;
-  --cartera-canvas: #0D1410;
-  --cartera-tile-texto: #E8ECE1;
-  --cartera-tile-texto-2: #A7B8AC;
-  --cartera-tile-texto-3: #829588;
-  --bg-base: #0D1410;
-  --bg-raised: #151E18;
-  --text-primary: #E8ECE1;
-  --text-secondary: #A7B8AC;
-  --text-tertiary: #829588;
-  --separator: #2B3B31;
+  --cartera-tile: #1A1C1F;
+  --cartera-edge: #6E747C;
+  --cartera-canvas: #111214;
+  --cartera-tile-texto: #ECEEEB;
+  --cartera-tile-texto-2: #A6ACB3;
+  --cartera-tile-texto-3: #828A93;
+  --bg-base: #111214;
+  --bg-raised: #1A1C1F;
+  --text-primary: #ECEEEB;
+  --text-secondary: #A6ACB3;
+  --text-tertiary: #828A93;
+  --separator: #2C3036;
 
   /* --tinte-acento no se repite aquí: se mezcla con el --accent y el --bg-base
      de este tema y el oscuro lo resuelve solo (#010D1A).
@@ -194,15 +194,13 @@ html[data-theme="dark"] {
      luminancia 0,011). El tinte hundía la caja en vez de darle color, y por eso
      el tema oscuro se lee plano: teñir era restar. Sobre --bg-raised el tinte
      conserva el valor y solo cambia el tono. */
-  --tinte-acento: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
+  --tinte-acento: color-mix(in srgb, var(--accent) 12%, var(--bg-raised));
 
-  /* Los mismos tres tonos, al 15 % sobre --bg-raised. En oscuro hace falta más
-     mezcla que en claro para que el tono se lea, pero no tanta como para perder
-     el valor de la superficie. Medido con --text-primary encima: cartera
-     #203627 10,9:1 · notas #192C40 11,9:1 · días #3B301D 10,8:1. */
-  --tinte-cartera: color-mix(in srgb, var(--color-success) 30%, var(--bg-raised));
-  --tinte-notas: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
-  --tinte-dias: color-mix(in srgb, var(--cielo-sol) 30%, var(--bg-raised));
+  /* Los mismos tres tonos, sutiles sobre --bg-raised para mantener superficies
+     neutras y limpias sin empantanar las tarjetas. */
+  --tinte-cartera: color-mix(in srgb, var(--color-success) 14%, var(--bg-raised));
+  --tinte-notas: color-mix(in srgb, var(--accent) 12%, var(--bg-raised));
+  --tinte-dias: color-mix(in srgb, var(--cielo-sol) 12%, var(--bg-raised));
 
   /* El velo del módulo, con más mezcla que en claro: sobre negro el 6 % no se
      ve. Al 12 % el fondo deja de ser #000000 sin llegar a competir con la
@@ -227,7 +225,7 @@ html[data-theme="dark"] {
   --cielo-lluvia: #5FA8E8;
   --cielo-nieve: #A6C9E4;
   --cielo-nubes: #8A9BAC;
-  --cielo-noche: #0B120E;
+  --cielo-noche: #0E1117;
   --shadow-sm: 0 1px 2px rgba(0,0,0,0.40);
   --shadow-md: 0 4px 16px rgba(0,0,0,0.55);
 }
@@ -237,7 +235,7 @@ html[data-theme="dark"] {
    `html[data-theme="dark"]` sin depender del orden. */
 html[data-theme="dark"][data-acento="actual"] {
   --accent: #7BC496;
-  --texto-sobre-acento: #0D1410;
+  --texto-sobre-acento: #0E110F;
 }
 html[data-theme="dark"][data-acento="azul"] {
   --accent: #60A5FA;
@@ -271,22 +269,22 @@ html[data-theme="dark"][data-acento="grafito"] {
 @media (prefers-color-scheme: dark) {
   html:not([data-theme="light"]) {
     --accent: #7BC496;
-    --texto-sobre-acento: #0D1410;
+    --texto-sobre-acento: #0E110F;
     --borde-aviso: #E2B45C;
     --cartera-up: #6DCB8F;
     --cartera-dn: #EE7D75;
-    --cartera-tile: #151E18;
-    --cartera-edge: #7C9183;
-    --cartera-canvas: #0D1410;
-    --cartera-tile-texto: #E8ECE1;
-    --cartera-tile-texto-2: #A7B8AC;
-    --cartera-tile-texto-3: #829588;
-    --bg-base: #0D1410;
-    --bg-raised: #151E18;
-    --text-primary: #E8ECE1;
-    --text-secondary: #A7B8AC;
-    --text-tertiary: #829588;
-    --separator: #2B3B31;
+    --cartera-tile: #1A1C1F;
+    --cartera-edge: #6E747C;
+    --cartera-canvas: #111214;
+    --cartera-tile-texto: #ECEEEB;
+    --cartera-tile-texto-2: #A6ACB3;
+    --cartera-tile-texto-3: #828A93;
+    --bg-base: #111214;
+    --bg-raised: #1A1C1F;
+    --text-primary: #ECEEEB;
+    --text-secondary: #A6ACB3;
+    --text-tertiary: #828A93;
+    --separator: #2C3036;
 
     /* Mismo motivo que en el bloque oscuro de arriba: al 10 % sobre negro el
        tinte de aviso desaparece. */
@@ -296,10 +294,10 @@ html[data-theme="dark"][data-acento="grafito"] {
        «tema: sistema» el `<html>` no lleva `data-theme` y las tarjetas caían a
        la definición clara, que mezcla sobre --bg-base = negro: medido, la
        cartera daba #051409 en vez de #203627. */
-    --tinte-acento: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
-    --tinte-cartera: color-mix(in srgb, var(--color-success) 30%, var(--bg-raised));
-    --tinte-notas: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
-    --tinte-dias: color-mix(in srgb, var(--cielo-sol) 30%, var(--bg-raised));
+    --tinte-acento: color-mix(in srgb, var(--accent) 12%, var(--bg-raised));
+    --tinte-cartera: color-mix(in srgb, var(--color-success) 14%, var(--bg-raised));
+    --tinte-notas: color-mix(in srgb, var(--accent) 12%, var(--bg-raised));
+    --tinte-dias: color-mix(in srgb, var(--cielo-sol) 12%, var(--bg-raised));
 
     /* Y el velo del módulo, por el mismo motivo que los tintes: sin esto, con
        «tema: sistema» el velo se quedaría en el 6 % del tema claro, que sobre
@@ -318,7 +316,7 @@ html[data-theme="dark"][data-acento="grafito"] {
     --cielo-sol: #F5C044;
     --cielo-lluvia: #5FA8E8;
     --cielo-nieve: #A6C9E4;
-    --cielo-noche: #0B120E;
+    --cielo-noche: #0E1117;
     --shadow-sm: 0 1px 2px rgba(0,0,0,0.40);
     --shadow-md: 0 4px 16px rgba(0,0,0,0.55);
   }
@@ -328,7 +326,7 @@ html[data-theme="dark"][data-acento="grafito"] {
      salir igual que si se hubiera elegido. */
   html:not([data-theme="light"])[data-acento="actual"] {
     --accent: #7BC496;
-    --texto-sobre-acento: #0D1410;
+    --texto-sobre-acento: #0E110F;
   }
   html:not([data-theme="light"])[data-acento="azul"] {
     --accent: #60A5FA;
