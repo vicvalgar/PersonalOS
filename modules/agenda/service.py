@@ -144,6 +144,42 @@ def texto_de_hoy(conn: sqlite3.Connection, dia: date) -> str | None:
     return "\n".join([cabecera, ""] + [linea(fila) for fila in filas])
 
 
+def filas_del_mes(
+    conn: sqlite3.Connection, anio: int, mes: int, hoy: date | None = None
+) -> list[dict]:
+    """Las filas pendientes del mes listas para pintar en la vista web."""
+    referencia = hoy or recordatorios.ahora().date()
+    ultimo = calendar.monthrange(anio, mes)[1]
+    crudo = [
+        fila
+        for fila in recordatorios.listar(
+            conn,
+            desde=f"{anio:04d}-{mes:02d}-01",
+            hasta=f"{anio:04d}-{mes:02d}-{ultimo:02d}",
+        )
+        if fila["estado"] in PENDIENTES
+    ]
+    crudo.sort(key=lambda fila: (fila["vence_en"], fila["id"]))
+    salida: list[dict] = []
+    for fila in crudo:
+        cuando = recordatorios.momento(fila["vence_en"])
+        dia_item = cuando.date()
+        salida.append(
+            {
+                "id": fila["id"],
+                "dia": cuando.day,
+                "dia_semana": recordatorios.DIAS[cuando.weekday()],
+                "hora": cuando.strftime("%H:%M"),
+                "titulo": str(fila["titulo"]),
+                "categoria": str(fila.get("categoria") or ""),
+                "estado": fila["estado"],
+                "es_hoy": dia_item == referencia,
+                "atrasado": dia_item < referencia,
+            }
+        )
+    return salida
+
+
 def texto_del_mes(conn: sqlite3.Connection, anio: int, mes: int) -> str:
     """El mes entero, un día por línea, con la hora y el `#id` de cada cosa.
 

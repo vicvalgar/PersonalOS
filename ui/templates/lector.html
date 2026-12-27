@@ -49,9 +49,11 @@
   {% endif %}
 
   <div class="lector-vistas" role="navigation" aria-label="Modo de lectura">
-    <a class="btn{% if datos.vista != 'articulo' %} primary{% endif %}"
+    <a class="btn"
+       {% if datos.vista != 'articulo' %}aria-current="page" {% endif %}
        href="/modulo/lector?documento={{ datos.documento.id }}&amp;vista=parrafo">Modo párrafo y audio</a>
-    <a class="btn{% if datos.vista == 'articulo' %} primary{% endif %}"
+    <a class="btn"
+       {% if datos.vista == 'articulo' %}aria-current="page" {% endif %}
        href="/modulo/lector?documento={{ datos.documento.id }}&amp;vista=articulo">Modo artículo completo</a>
   </div>
 

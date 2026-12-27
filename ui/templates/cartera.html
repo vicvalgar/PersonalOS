@@ -9,7 +9,7 @@
 </p>
 
 {% for a in datos.avisos %}
-  <p class="aviso">{{ a }}</p>
+  <p class="aviso" role="status" aria-live="polite">{{ a }}</p>
 {% endfor %}
 
 {% if datos.posiciones %}
