@@ -634,7 +634,7 @@
         no puede tener la misma pinta que uno sobre las cuatro: la frase ya trae
         las etapas que faltan y su motivo, y no se pinta si no falta ninguna. -#}
     {% if datos.informe.apoyo %}
-      <p class="aviso">{{ datos.informe.apoyo }}</p>
+      <p class="aviso" role="status" aria-live="polite">{{ datos.informe.apoyo }}</p>
     {% endif %}
     {#- La advertencia va pegada al rating, no en una nota al pie: es una
         opinión de un modelo sobre datos públicos, no un consejo. -#}
@@ -649,7 +649,7 @@
   {% if datos.informe.error %}
     {#- Lo que falló en esta corrida, tal como lo dijo el servicio. Una etapa
         caída no se puede leer como «hoy no hay datos»: se lee como lo que es. -#}
-    <p class="aviso"><strong>Lo que falló en este informe:</strong> {{ datos.informe.error }}</p>
+    <p class="aviso" role="alert"><strong>Lo que falló en este informe:</strong> {{ datos.informe.error }}</p>
   {% endif %}
 
   <h2>Los cuatro analistas</h2>

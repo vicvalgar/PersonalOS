@@ -27,7 +27,7 @@
   <h2 id="t-telegram">Telegram <span class="cuenta">{{ datos.total }}</span></h2>
 
   {% if aviso_telegram %}
-    <p class="aviso">{{ aviso_telegram }}</p>
+    <p class="aviso" role="status" aria-live="polite">{{ aviso_telegram }}</p>
   {% endif %}
 
   {% if datos.en_la_nube %}
@@ -54,9 +54,9 @@
       vocabulario lo pone `core/telegram.py`, así que un chip a cero también se
       pinta: dice que esa clasificación existe y que hoy está vacía. El activo se
       distingue por el `aria-current` y por el peso visual del botón. -#}
-  <nav class="opciones" aria-label="Clasificaciones de la bandeja de Telegram">
+  <nav class="bandeja-filtros" aria-label="Clasificaciones de la bandeja de Telegram">
     {% for c in datos.clasificaciones %}
-      <a class="btn{% if c.activa %} primary{% endif %}"
+      <a class="btn"
          data-clasificacion="{{ c.clave }}"
          {% if c.activa %}aria-current="true" {% endif %}
          href="{{ ruta }}?clasificacion={{ c.clave }}">{{ c.etiqueta }} <span class="cuenta">{{ c.cuenta }}</span></a>

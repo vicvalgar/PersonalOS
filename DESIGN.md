@@ -87,3 +87,14 @@ rounded:
 | Tinta terciaria | `--text-tertiary` | `#829588` | 5,37:1 en placa |
 | Acento principal | `--accent` | `#7BC496` | 9,05:1 con `#0D1410` |
 | Positivo / Negativo / Aviso | `--cartera-up` / `--cartera-dn` / `--borde-aviso` | `#6DCB8F` / `#EE7D75` / `#E2B45C` | 8,60 / 6,36 / 8,87:1 |
+
+## Criterios operativos de interacción (Anti Web Slop)
+
+Referencia curada de los 13 patrones aplicables de `antiwebslop.com/glosario`: [`docs/referencias/antiwebslop-ui.md`](docs/referencias/antiwebslop-ui.md).
+
+- **Hover y teclado**: envolver los `:hover` en `@media (hover: hover) and (pointer: fine)`, no aplicar hover a filas no interactivas y replicar el estado en `:focus-visible`.
+- **Sin tarjetas anidadas**: formularios o subbloques dentro de `.card` o `.panel` van planos.
+- **Anclas bajo cabecera sticky**: `[id]` define `scroll-margin-top` (`24px` escritorio / `76px` móvil).
+- **Feedback accesible**: `.aviso` lleva `role="status" aria-live="polite"` (o `role="alert"` en errores).
+- **Transiciones y movimiento**: `@view-transition { navigation: auto; }` en CSS puro (200 ms), desactivado bajo `prefers-reduced-motion: reduce`.
+- **Cielo en tiempo real**: `.cielo-capa` (`-2`) y `.cielo-fondo` (`-1`) son la única superficie atmosférica; muestran `sol`, `nubes`, `lluvia`, `nieve` y `data-noche` cuando hay previsión (y se omiten cuando no la hay).

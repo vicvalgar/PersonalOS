@@ -25,14 +25,27 @@ def crear_router(shell) -> APIRouter:
                 request, "vacio.html", shell._contexto(request, activo="")
             )
         datos = agenda_modulo.queries()["del_mes"](mes)
+        anio, num_mes = datos["anio"], datos["mes"]
+        prev_anio, prev_mes = (anio - 1, 12) if num_mes == 1 else (anio, num_mes - 1)
+        sig_anio, sig_mes = (anio + 1, 1) if num_mes == 12 else (anio, num_mes + 1)
+        from core import recordatorios
+
+        hoy = recordatorios.ahora()
         return shell.plantillas.TemplateResponse(
             request,
             "agenda.html",
             shell._contexto(
                 request,
                 activo="agenda",
+                anio=anio,
+                mes=num_mes,
+                nombre_mes=datos["nombre"],
+                items=datos["filas"],
+                mes_anterior=f"{prev_anio:04d}-{prev_mes:02d}",
+                mes_siguiente=f"{sig_anio:04d}-{sig_mes:02d}",
+                mes_hoy=f"{hoy.year:04d}-{hoy.month:02d}",
                 texto=datos["texto"],
-                mes_valor=f"{datos['anio']:04d}-{datos['mes']:02d}",
+                mes_valor=f"{anio:04d}-{num_mes:02d}",
             ),
         )
 
