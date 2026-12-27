@@ -14,6 +14,10 @@ var PROPIEDAD_TOKEN = 'CALENDARIO_TOKEN';
 var PROPIEDAD_CALENDARIO = 'CALENDARIO_ID';
 var AVISOS_DEFECTO = [0, 15];
 var MAX_MINUTOS_AVISO = 40320; // Tope de Google Calendar (4 semanas)
+var COLORES_VALIDOS = {
+  '1': true, '2': true, '3': true, '4': true, '5': true, '6': true,
+  '7': true, '8': true, '9': true, '10': true, '11': true
+};
 
 /**
  * Punto de entrada HTTP POST. Siempre contesta JSON para que el cliente reciba
@@ -91,11 +95,13 @@ function accionCrear_(calendario, datos) {
   }
 
   aplicarAvisos_(evento, datos, todoElDia);
+  aplicarColor_(evento, datos);
 
   return respuesta_({
     ok: true,
     id: evento.getId(),
-    avisos: evento.getPopupReminders()
+    avisos: evento.getPopupReminders(),
+    color: evento.getColor() || ''
   });
 }
 
@@ -122,7 +128,8 @@ function accionListar_(calendario, datos) {
       fin: formatearIso_(todoElDia ? ev.getAllDayEndDate() : ev.getEndTime()),
       todo_el_dia: todoElDia,
       descripcion: ev.getDescription() || '',
-      avisos: ev.getPopupReminders()
+      avisos: ev.getPopupReminders(),
+      color: ev.getColor() || ''
     };
   });
 
@@ -161,10 +168,20 @@ function accionMover_(calendario, datos) {
     aplicarAvisos_(evento, datos, true);
   }
 
+  var nuevoTitulo = texto_(datos.titulo);
+  if (nuevoTitulo) {
+    evento.setTitle(nuevoTitulo);
+  }
+  if (datos.descripcion !== undefined && datos.descripcion !== null) {
+    evento.setDescription(texto_(datos.descripcion));
+  }
+  aplicarColor_(evento, datos);
+
   return respuesta_({
     ok: true,
     id: evento.getId(),
-    avisos: evento.getPopupReminders()
+    avisos: evento.getPopupReminders(),
+    color: evento.getColor() || ''
   });
 }
 
@@ -201,6 +218,21 @@ function buscarEvento_(calendario, datos) {
     }
   }
   return null;
+}
+
+/**
+ * Aplica un color de Google Calendar (IDs '1' a '11') si se pasa `datos.color`.
+ */
+function aplicarColor_(evento, datos) {
+  var color = texto_(datos.color);
+  if (!color || !COLORES_VALIDOS[color]) {
+    return;
+  }
+  try {
+    evento.setColor(color);
+  } catch (error) {
+    // Algunos calendarios compartidos no permiten cambiar color por evento.
+  }
 }
 
 /**

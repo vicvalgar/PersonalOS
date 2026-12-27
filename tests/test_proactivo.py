@@ -163,6 +163,32 @@ def test_generar_tarjeta_briefing_crea_png_valido(tmp_path):
         assert im.size == (visual_cards.ANCHO, visual_cards.ALTO_RESUMEN)
 
 
+def test_briefing_y_alertas_incluyen_todo_envejecidas(tmp_path):
+    conn = db.conectar(tmp_path / "todo.db")
+    hoy = date(2026, 12, 23)
+    vault = tmp_path / "vault-demo"
+    vault.mkdir()
+    (vault / "TODO.md").write_text(
+        "# TODO\n\n## Activas\n\n"
+        "- [ ] [2026-07-01] Revisar deuda vieja (#higiene)\n"
+        "- [ ] [2026-12-20] Tarea fresca (#estudio)\n",
+        encoding="utf-8",
+    )
+    try:
+        alertas = proactivo.evaluar_alertas(conn, hoy=hoy, vault_dirs={"general": vault})
+        por_id = {a["id"]: a for a in alertas}
+        assert "cerebro-todo-envejecidas" in por_id
+        assert por_id["cerebro-todo-envejecidas"]["severidad"] == "info"
+        assert por_id["cerebro-todo-envejecidas"]["valor"] == 1
+
+        briefing = proactivo.generar_briefing_semanal(conn, hoy=hoy, vault_dirs={"general": vault})
+        assert briefing["conocimiento"]["todo_abiertas"] == 2
+        assert briefing["conocimiento"]["todo_envejecidas_count"] == 1
+        assert "TODO vault: 2 abierta(s) · 1 >120 días" in briefing["texto_resumen"]
+    finally:
+        conn.close()
+
+
 def test_api_proactivo_y_portada_alertas(tmp_path, monkeypatch):
     monkeypatch.setattr(shell, "RUTA_DB", tmp_path / "victoria.db")
     monkeypatch.setattr("modules.markets.precios.tipos_ecb", lambda *a, **k: {"EUR": Decimal("1")})

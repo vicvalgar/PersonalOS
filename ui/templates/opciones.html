@@ -23,7 +23,7 @@
 {% if datos.error %}
   {#- Un valor que no existe se dice aquí y no toca lo guardado: la pantalla
       sigue con lo que ya estaba elegido. -#}
-  <p class="aviso">{{ datos.error }}</p>
+  <p class="aviso" role="alert">{{ datos.error }}</p>
 {% endif %}
 
 <section class="card panel" aria-labelledby="apariencia">

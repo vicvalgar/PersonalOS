@@ -45,11 +45,11 @@ ACENTO_POR_DEFECTO = "actual"
 PRESETS = (
     {
         "clave": "actual",
-        "nombre": "Azul actual",
-        "claro": "#007AFF",
-        "texto_claro": "#000000",
-        "oscuro": "#0A84FF",
-        "texto_oscuro": "#000000",
+        "nombre": "Verde billete",
+        "claro": "#1E563B",
+        "texto_claro": "#F3F5EE",
+        "oscuro": "#7BC496",
+        "texto_oscuro": "#0D1410",
     },
     {
         "clave": "azul",

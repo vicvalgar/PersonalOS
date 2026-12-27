@@ -15,7 +15,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block titulo %}PersonalOS{% endblock %}</title>
   <link rel="manifest" href="/static/manifest.json">
-  <meta name="theme-color" content="#0b0d11">
+  <meta name="theme-color" content="#E8ECE1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0D1410" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="icon" type="image/png" href="/static/icon-victoria-192.png">
@@ -37,31 +38,53 @@
     del registro sigue siendo el de por defecto, que es lo que se ve cuando no
     hay preferencia. -#}
 {% macro navegacion(clase="") %}
+{% set g_hoy = modulos|selectattr("nombre", "in", ["clima", "agenda"])|list %}
+{% set g_finanzas = modulos|selectattr("nombre", "in", ["cartera", "trading", "finance"])|list %}
+{% set g_conocimiento = modulos|selectattr("nombre", "in", ["captura", "lector", "papers"])|list %}
+{% set conocidos = ["clima", "agenda", "cartera", "trading", "finance", "captura", "lector", "papers"] %}
+{% set g_otros = modulos|rejectattr("nombre", "in", conocidos)|list %}
 <nav{% if clase %} class="{{ clase }}"{% endif %} aria-label="Módulos">
-  {#- La portada es la raíz: sin esta entrada no hay vuelta desde un módulo.
-      Lleva icono como los módulos, pero sin `data-tono`: no está en el mapa de
-      colores y su dibujo hereda el color de la letra del menú. -#}
-  <a href="/" {% if activo == "portada" %}aria-current="page"{% endif %}>{{ icono("portada") }}<span>Portada</span></a>
-  {% for m in modulos %}
-    {#- `data-tono` pinta el icono del menú y, cuando estás dentro, el velo del
-        fondo de la página. El mapa de colores está en tokens.css, en un solo
-        sitio, para que el icono y el velo no se desincronicen. El título va en
-        un `<span>` para que la entrada sea dos piezas —dibujo y palabra— y el
-        `gap` del CSS las separe sin depender de un espacio en blanco. -#}
-    <a href="/modulo/{{ m.nombre }}" data-tono="{{ m.nombre }}"
-       {% if m.nombre == activo %}aria-current="page"{% endif %}>{{ icono(m.nombre) }}<span>{{ m.titulo }}</span></a>
-  {% endfor %}
-  {#- La bandeja de Telegram es una pantalla del shell, no un módulo: no sale del
-      registro, pero se pinta acá para que esté en la barra y para que el enlace
-      se escriba una vez y se vea dos. Va después de los módulos —el orden de
-      Cartera y Análisis no se toca— y antes de Opciones, que es lo que cierra el
-      menú. Lleva tono y `aria-current` como las demás; su icono es el único con
-      clase propia, por el recuento de `test_iconos_ui.py`. -#}
-  <a href="/bandeja" data-tono="captura" {% if activo == "bandeja" %}aria-current="page"{% endif %}>{{ icono("bandeja") }}<span>Bandeja</span></a>
-  <a href="/consumo" {% if activo == "consumo" %}aria-current="page"{% endif %}>{{ icono("consumo") }}<span>Consumo API</span></a>
-  {#- Opciones no es un módulo: es una pantalla del shell, como la portada. Su
-      icono tampoco lleva tono, por el mismo motivo. -#}
-  <a href="/opciones" {% if activo == "opciones" %}aria-current="page"{% endif %}>{{ icono("opciones") }}<span>Opciones</span></a>
+  <div class="nav-grupo" role="group" aria-label="Hoy">
+    <p class="nav-grupo-titulo" aria-hidden="true">Hoy</p>
+    <a href="/" {% if activo == "portada" %}aria-current="page"{% endif %}>{{ icono("portada") }}<span>Portada</span></a>
+    {% for m in g_hoy %}
+      <a href="/modulo/{{ m.nombre }}" data-tono="{{ m.nombre }}"
+         {% if m.nombre == activo %}aria-current="page"{% endif %}>{{ icono(m.nombre) }}<span>{{ m.titulo }}</span></a>
+    {% endfor %}
+  </div>
+  {% if g_finanzas %}
+  <div class="nav-grupo" role="group" aria-label="Finanzas">
+    <p class="nav-grupo-titulo" aria-hidden="true">Finanzas</p>
+    {% for m in g_finanzas %}
+      <a href="/modulo/{{ m.nombre }}" data-tono="{{ m.nombre }}"
+         {% if m.nombre == activo %}aria-current="page"{% endif %}>{{ icono(m.nombre) }}<span>{{ m.titulo }}</span></a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if g_conocimiento %}
+  <div class="nav-grupo" role="group" aria-label="Conocimiento">
+    <p class="nav-grupo-titulo" aria-hidden="true">Conocimiento</p>
+    {% for m in g_conocimiento %}
+      <a href="/modulo/{{ m.nombre }}" data-tono="{{ m.nombre }}"
+         {% if m.nombre == activo %}aria-current="page"{% endif %}>{{ icono(m.nombre) }}<span>{{ m.titulo }}</span></a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if g_otros %}
+  <div class="nav-grupo" role="group" aria-label="Otros">
+    <p class="nav-grupo-titulo" aria-hidden="true">Otros</p>
+    {% for m in g_otros %}
+      <a href="/modulo/{{ m.nombre }}" data-tono="{{ m.nombre }}"
+         {% if m.nombre == activo %}aria-current="page"{% endif %}>{{ icono(m.nombre) }}<span>{{ m.titulo }}</span></a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="nav-grupo" role="group" aria-label="Sistema">
+    <p class="nav-grupo-titulo" aria-hidden="true">Sistema</p>
+    <a href="/bandeja" data-tono="captura" {% if activo == "bandeja" %}aria-current="page"{% endif %}>{{ icono("bandeja") }}<span>Bandeja</span></a>
+    <a href="/consumo" {% if activo == "consumo" %}aria-current="page"{% endif %}>{{ icono("consumo") }}<span>Consumo API</span></a>
+    <a href="/opciones" {% if activo == "opciones" %}aria-current="page"{% endif %}>{{ icono("opciones") }}<span>Opciones</span></a>
+  </div>
 </nav>
 {% endmacro %}
 
@@ -93,7 +116,7 @@
 
   <main id="contenido-principal" tabindex="-1">
     {% for aviso in avisos %}
-      <p class="aviso">{{ aviso }}</p>
+      <p class="aviso" role="status" aria-live="polite">{{ aviso }}</p>
     {% endfor %}
     {% block contenido %}{% endblock %}
   </main>

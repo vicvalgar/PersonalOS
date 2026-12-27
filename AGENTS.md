@@ -15,9 +15,16 @@ Reglas operativas e invariantes verificadas del proyecto.
 ## UI Web sin JavaScript (`ui/templates/`)
 - **`lector.html`, `notas.html`, `trading.html` y `opciones.html`** tienen tests de regresión que prohíben `<script`, `onclick=` y `javascript:`. Implementar acciones nuevas como `<form method="get">` o `<form method="post">` + `RedirectResponse(..., status_code=303)`.
 - En `ui/templates/trading.html`, mantener `<li class="mapa-cuadro ..."></li>` estrictamente vacío por dentro.
+- **Buenas prácticas Anti Web Slop** ([`docs/referencias/antiwebslop-ui.md`](docs/referencias/antiwebslop-ui.md)): envolver `:hover` en `@media (hover: hover) and (pointer: fine)` con paridad en `:focus-visible`; no anidar tarjetas; mantener `scroll-margin-top` en `[id]`; usar `role="status" aria-live="polite"` (o `role="alert"`) en `.aviso`; mantener objetivos táctiles ≥ 44 px y respetar el tema billete de dólar + cielo real en Portada/Clima (`.cielo-capa` `-2` / `.cielo-fondo` `-1`).
 
 ## Vaults y entorno (`core/config.py`)
 - `core/config.py` (`_resolver_ruta_vault`) resuelve el vault `general` usando `VICTORIA_VAULT_ROOT` cuando la ruta declarada no existe, tolerando errores de permisos en Linux no-root (`_es_directorio`).
+
+## Repo paralelo en GitHub (`PersonalOS`), CI y modo demo
+- **Privacidad y flujo paralelo**: este repo vive en paralelo al entorno móvil real (`z:\`) y se mantiene `PRIVATE` salvo orden explícita. Nunca commitear ciudades, IPs reales, subdominios reales de Workers, datos biográficos ni credenciales; usar el email `noreply` de GitHub si se reescribe historial público.
+- **Compatibilidad CI (`requirements-server.txt` y Linux no-root)**: cualquier comprobación sobre `/root/...` debe capturar `OSError` (`_es_directorio`), y el código cubierto por tests debe funcionar sin paquetes pesados opcionales (`numpy`, `kokoro-onnx`) mediante fallback de biblioteca estándar.
+- **Modo demo y capturas (`docs/assets/`)**: generar capturas siempre con `VICTORIA_SIN_DOTENV=1`, `VICTORIA_ENV=demo` (oculta avisos de arranque) y `scripts/datos_de_ejemplo.py` sobre un directorio temporal.
+- **Documentación defendible**: en `README.md` y `README.es.md`, usar lenguaje llano y documentar únicamente decisiones y lecciones verificadas en los archivos/ADRs del proyecto.
 
 ## Verificación y secretos
 - Nunca imprimir ni commitear secretos de `.env`.

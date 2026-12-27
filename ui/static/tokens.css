@@ -3,94 +3,41 @@
    Ningún componente usa un valor literal de color, tipografía o radio. */
 
 :root {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
-  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, Cambria, serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
 
   --text-xs: 12px;  --text-sm: 13px;  --text-base: 15px; --text-md: 17px;
   --text-lg: 22px;  --text-xl: 28px;  --text-2xl: 34px;
-  /* Cifra protagonista de una pantalla (la temperatura del clima). No es un
-     tamaño de texto: no se usa para leer, sólo para un número que manda. */
   --text-display: 76px;
 
   --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
   --space-6: 24px; --space-8: 32px; --space-12: 48px;
 
-  --radius-control: 8px; --radius-card: 12px; --radius-sheet: 20px;
+  --radius-control: 4px; --radius-card: 6px; --radius-sheet: 10px;
 
-  --accent: #007AFF;
-  /* El texto que se apoya sobre el acento. Sobre `#007AFF` el blanco da 4,02:1 y
-     AA pide 4,5:1 para texto normal, así que el activo de la navegación no
-     pasaba. El negro da 5,23:1. Es la misma decisión que ya se tomó con los tres
-     semánticos: una superficie rellena lleva texto oscuro. Cada preset de acento
-     declara su propio valor, porque el que pasa depende del color. */
-  --texto-sobre-acento: #000000;
-  --color-danger: #FF3B30;
-  --color-warning: #FF9500;
-  --color-success: #34C759;
-  /* El borde de un estado es un componente, no texto: WCAG 1.4.11 le pide 3:1
-     contra el fondo. El naranja de relleno como borde daba 2,20:1 sobre blanco
-     y 1,97:1 sobre --bg-raised, así que el aviso se veía igual que un bloque
-     cualquiera. Este tono, más oscuro, da 5,02:1 y 4,50:1. */
-  --borde-aviso: #B45309;
-  /* El verde y el rojo de la variación del mosaico de Cartera. Siguen como token
-     propio y no como mezcla con --text-primary, que era lo que había antes del
-     35 %: atado al color del texto, en oscuro salía pastel.
+  /* Paleta «Billete dólar» — Papel de algodón-lino + tinta calcográfica */
+  --accent: #1E563B;
+  --texto-sobre-acento: #F3F5EE;
+  --color-danger: #9B2C26;
+  --color-warning: #87570E;
+  --color-success: #1B5E3A;
+  --borde-aviso: #87570E;
+  --cartera-up: #1B5E3A;
+  --cartera-dn: #9B2C26;
+  --cartera-canvas: #DDE3D4;
+  --cartera-tile: #F3F5EE;
+  --cartera-edge: #6A7B6E;
+  --cartera-tile-texto: #121E17;
+  --cartera-tile-texto-2: #374A3E;
+  --cartera-tile-texto-3: #4F6356;
 
-     Tratamiento 2 «Salón» (design/cartera-tratamientos/tablero-2-salon.html,
-     elegido por el usuario): la pieza pasa a clara y el estado se oscurece para
-     leerse como texto de pieza. Dan 5,95:1 y 6,16:1 sobre la pieza claro y
-     5,66:1 y 5,86:1 sobre --bg-raised (la tabla), los cuatro por encima del
-     4,5:1 de AA. ΔE76 entre los dos: 179,8 —la distancia grande es querida, no
-     un efecto: los dos estados no se confunden ni en pantallas mal calibradas. */
-  --cartera-up: #1B6E33;
-  --cartera-dn: #B3261E;
-  /* --- El mosaico de Cartera: dos superficies y un borde --------------------
-     El mosaico **no está dentro de una tarjeta**: `closest('.card')` da null y
-     su fondo es transparente, así que se apoya en la página. Son dos
-     superficies, no tres.
-
-     Tratamiento 2 «Salón» (design/cartera-tratamientos/tablero-2-salon.html,
-     elegido por el usuario): se deshace el verde y la pieza se aclara. El dolor
-     que nombra el usuario era de legibilidad: «con el fondo verde no se
-     apreciaba bien nada, el mosaico parecía gris y la fuente también». Las
-     medidas decían lo mismo: con la pieza oscura #2E2E2E el texto claro de
-     pieza quedaba a 8,12:1 pero la pieza entera se hundía contra la página.
-
-     Ahora el lienzo es la **pared cálida neutra** #E9E4DB y la pieza una
-     porcelana #FAF8F3 con TEXTO OSCURO (la Regla del Texto Oscuro, aplicada al
-     mosaico: superficie clara, tinta oscura). El texto de pieza pasa a
-     15,53:1 primario y 6,81:1 secundario, nada por debajo de 12 px.
-
-     El contorno lo sigue definiendo el **borde de 1 px, no el relleno**: pieza
-     contra lienzo da 1,16:1 y ningún par de grises claros pasa el 3:1 de WCAG
-     1.4.11 —la misma conclusión que ya dejó escrita la re-auditoría del verde.
-     El borde #6E6A62 da 4,25:1 contra el lienzo y 5,07:1 contra la pieza, y
-     ese 1 px es lo que dibuja cada pieza. */
-  --cartera-canvas: #E9E4DB;
-  --cartera-tile: #FAF8F3;
-  /* El borde de 1 px de la pieza: gris grafito cálido, medido contra
-     las dos superficies (ver arriba). */
-  --cartera-edge: #6E6A62;
-  /* La pieza es clara en claro y oscura en oscuro, así que su texto cambia de
-     polaridad con el tema, al revés de como estaba: en claro tinta oscura (sobre
-     #FAF8F3 da 15,53:1) y en oscuro tinta clara (12,63:1 sobre #26262B). */
-  --cartera-tile-texto: rgba(0,0,0,0.88);
-  --cartera-tile-texto-2: rgba(0,0,0,0.66);
-  /* La tinta remota de la pieza («—» sin dato, códigos de detalle). Sube del
-     55 % global al 60 %: el 55 % sobre la porcelana daba 4,47:1, por debajo del
-     4,5:1 de AA; al 60 % da 5,41:1. */
-  --cartera-tile-texto-3: rgba(0,0,0,0.60);
-
-  --bg-base: #FFFFFF;
-  --bg-raised: #F2F2F7;
-  /* Tres niveles de texto, los tres con AA (>=4,5:1) sobre --bg-base y
-     --bg-raised. El terciario estaba en 0.34 (2,38:1) y no se leía; para que
-     llegue a AA tendría que igualarse al secundario, así que el secundario sube
-     a 0.66 y la jerarquía se mantiene: 0.88 / 0.66 / 0.55. */
-  --text-primary: rgba(0,0,0,0.88);
-  --text-secondary: rgba(0,0,0,0.66);
-  --text-tertiary: rgba(0,0,0,0.55);
-  --separator: rgba(0,0,0,0.10);
+  --bg-base: #E8ECE1;
+  --bg-raised: #F3F5EE;
+  --text-primary: #121E17;
+  --text-secondary: #374A3E;
+  --text-tertiary: #4F6356;
+  --separator: #BDC7B5;
 
   /* Dos tintes de fondo, y sólo dos: el bloque que debe tener presencia y el que
      espera una decisión. No son colores nuevos, son una mezcla de un token con
@@ -155,7 +102,7 @@
   --cielo-nubes: #6E7F8F;
   /* Sobre qué se mezcla el cielo cuando ya es de noche. No es un quinto cielo:
      es el mismo con otra luz, así que la noche cambia la base y no el matiz. */
-  --cielo-noche: #0E1626;
+  --cielo-noche: #101A14;
 
   --dur-fast: 200ms; --dur-base: 300ms;
   --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
@@ -180,8 +127,8 @@
    El bloque va antes del tema oscuro: en oscuro mandan las reglas de más abajo. */
 
 html[data-acento="actual"] {
-  --accent: #007AFF;
-  --texto-sobre-acento: #000000;
+  --accent: #1E563B;
+  --texto-sobre-acento: #F3F5EE;
 }
 html[data-acento="azul"] {
   --accent: #2563EB;
@@ -213,40 +160,23 @@ html[data-acento="grafito"] {
 }
 
 html[data-theme="dark"] {
-  --accent: #0A84FF;
-  /* Sobre el acento oscuro el negro da 5,76:1; el blanco, 3,65:1. */
-  --texto-sobre-acento: #000000;
-  /* Sobre negro el naranja de relleno ya pasa de sobra (7,74:1), así que el
-     borde conserva el color de advertencia original. */
-  --borde-aviso: #FF9500;
-  /* Tratamiento 2 «Salón» en oscuro. Sobre la pieza #26262B el verde da 7,61:1
-     y el rojo 5,39:1 (AA de texto); sobre la tarjeta #1C1C1E, 8,59:1 y 6,09:1
-     (para la tabla). ΔE76 entre los dos: 113,9. El rojo sube respecto del
-     #FF3B30 de antes con el mismo motivo de siempre: en oscuro los estados
-     necesitan luz, no saturación. */
-  --cartera-up: #3ED17A;
-  --cartera-dn: #FF6B5F;
-  /* En oscuro la pieza va **un paso por encima** del lienzo y casi dos sobre la
-     página: lienzo #16161A, pieza #26262B, tarjeta #1C1C1E. Pieza contra lienzo
-     da 1,20:1 —por eso, igual que en claro, el contorno lo dibuja el borde:
-     #8F8F97 da 5,62:1 contra el lienzo y 4,69:1 contra la pieza, los dos por
-     encima del 3:1 de WCAG 1.4.11. El texto de pieza da aquí 12,63:1. */
-  --cartera-tile: #26262B;
-  --cartera-edge: #8F8F97;
-  --cartera-canvas: #16161A;
-  /* La pieza es clara en claro y oscura en oscuro: su texto cambia de polaridad
-     con el tema, así que el bloque oscuro repone los tres niveles que en :root
-     van como tinta oscura (ver :root). Sobre #26262B: 12,63:1, 6,33:1 y 5,62:1,
-     los tres por encima del 4,5:1 de AA. */
-  --cartera-tile-texto: rgba(255,255,255,0.92);
-  --cartera-tile-texto-2: rgba(255,255,255,0.66);
-  --cartera-tile-texto-3: rgba(255,255,255,0.62);
-  --bg-base: #000000;
-  --bg-raised: #1C1C1E;
-  --text-primary: rgba(255,255,255,0.92);
-  --text-secondary: rgba(255,255,255,0.66);
-  --text-tertiary: rgba(255,255,255,0.46);
-  --separator: rgba(255,255,255,0.14);
+  --accent: #7BC496;
+  --texto-sobre-acento: #0D1410;
+  --borde-aviso: #E2B45C;
+  --cartera-up: #6DCB8F;
+  --cartera-dn: #EE7D75;
+  --cartera-tile: #151E18;
+  --cartera-edge: #7C9183;
+  --cartera-canvas: #0D1410;
+  --cartera-tile-texto: #E8ECE1;
+  --cartera-tile-texto-2: #A7B8AC;
+  --cartera-tile-texto-3: #829588;
+  --bg-base: #0D1410;
+  --bg-raised: #151E18;
+  --text-primary: #E8ECE1;
+  --text-secondary: #A7B8AC;
+  --text-tertiary: #829588;
+  --separator: #2B3B31;
 
   /* --tinte-acento no se repite aquí: se mezcla con el --accent y el --bg-base
      de este tema y el oscuro lo resuelve solo (#010D1A).
@@ -297,7 +227,7 @@ html[data-theme="dark"] {
   --cielo-lluvia: #5FA8E8;
   --cielo-nieve: #A6C9E4;
   --cielo-nubes: #8A9BAC;
-  --cielo-noche: #070B12;
+  --cielo-noche: #0B120E;
   --shadow-sm: 0 1px 2px rgba(0,0,0,0.40);
   --shadow-md: 0 4px 16px rgba(0,0,0,0.55);
 }
@@ -306,8 +236,8 @@ html[data-theme="dark"] {
    (elemento + dos atributos) gana a `html[data-acento]` y a
    `html[data-theme="dark"]` sin depender del orden. */
 html[data-theme="dark"][data-acento="actual"] {
-  --accent: #0A84FF;
-  --texto-sobre-acento: #000000;
+  --accent: #7BC496;
+  --texto-sobre-acento: #0D1410;
 }
 html[data-theme="dark"][data-acento="azul"] {
   --accent: #60A5FA;
@@ -340,15 +270,23 @@ html[data-theme="dark"][data-acento="grafito"] {
 
 @media (prefers-color-scheme: dark) {
   html:not([data-theme="light"]) {
-    --accent: #0A84FF;
-    --texto-sobre-acento: #000000;
-    --borde-aviso: #FF9500;
-    --bg-base: #000000;
-    --bg-raised: #1C1C1E;
-    --text-primary: rgba(255,255,255,0.92);
-    --text-secondary: rgba(255,255,255,0.66);
-    --text-tertiary: rgba(255,255,255,0.46);
-    --separator: rgba(255,255,255,0.14);
+    --accent: #7BC496;
+    --texto-sobre-acento: #0D1410;
+    --borde-aviso: #E2B45C;
+    --cartera-up: #6DCB8F;
+    --cartera-dn: #EE7D75;
+    --cartera-tile: #151E18;
+    --cartera-edge: #7C9183;
+    --cartera-canvas: #0D1410;
+    --cartera-tile-texto: #E8ECE1;
+    --cartera-tile-texto-2: #A7B8AC;
+    --cartera-tile-texto-3: #829588;
+    --bg-base: #0D1410;
+    --bg-raised: #151E18;
+    --text-primary: #E8ECE1;
+    --text-secondary: #A7B8AC;
+    --text-tertiary: #829588;
+    --separator: #2B3B31;
 
     /* Mismo motivo que en el bloque oscuro de arriba: al 10 % sobre negro el
        tinte de aviso desaparece. */
@@ -380,7 +318,7 @@ html[data-theme="dark"][data-acento="grafito"] {
     --cielo-sol: #F5C044;
     --cielo-lluvia: #5FA8E8;
     --cielo-nieve: #A6C9E4;
-    --cielo-noche: #070B12;
+    --cielo-noche: #0B120E;
     --shadow-sm: 0 1px 2px rgba(0,0,0,0.40);
     --shadow-md: 0 4px 16px rgba(0,0,0,0.55);
   }
@@ -389,8 +327,8 @@ html[data-theme="dark"][data-acento="grafito"] {
      «tema: sistema»: el `<html>` no lleva `data-theme` y el par oscuro tiene que
      salir igual que si se hubiera elegido. */
   html:not([data-theme="light"])[data-acento="actual"] {
-    --accent: #0A84FF;
-    --texto-sobre-acento: #000000;
+    --accent: #7BC496;
+    --texto-sobre-acento: #0D1410;
   }
   html:not([data-theme="light"])[data-acento="azul"] {
     --accent: #60A5FA;
@@ -426,63 +364,54 @@ html[data-theme="dark"][data-acento="grafito"] {
   * { transition: none !important; animation: none !important; }
 }
 
-/* Portada · dirección visual nueva: editorial, calmada y orientada a decisión. */
+/* Portada · cabecera de libro mayor (papel moneda). */
 .portada-intro {
   align-items: flex-end;
   background: transparent;
   border: 0;
-  padding: 20px 0 34px;
-  margin-bottom: 0 !important;
+  padding: 8px 0 18px;
+  margin-bottom: 0;
 }
 .portada-intro h1 {
-  font-size: clamp(2.35rem, 4vw, 4.5rem);
-  line-height: .98;
-  letter-spacing: -.065em;
-  font-weight: 650;
-  max-width: 9ch;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 3.2vw, 2.9rem);
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+  max-width: none;
 }
-.portada-intro h1 em { color: var(--accent); font-style: normal; }
-.portada-ceja {
-  margin: 0 0 14px;
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-}
-.portada-intro .sub { max-width: 34ch; margin-top: 18px; font-size: 16px; line-height: 1.45; }
+.portada-intro .sub { max-width: 52ch; margin-top: 6px; font-size: 14px; line-height: 1.45; }
 .portada-momento {
   display: grid;
-  gap: 5px;
+  gap: 2px;
   text-align: right;
-  padding-bottom: 5px;
+  padding-bottom: 2px;
   color: var(--text-secondary);
 }
 .portada-momento-dia { font-size: 13px; text-transform: capitalize; }
-.portada-momento-hora { color: var(--text-primary); font: 500 28px/1 var(--font-mono); letter-spacing: -.06em; }
-.portada { gap: 20px; align-items: start; }
-.portada-columna { gap: 20px; }
+.portada-momento-hora {
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.portada { gap: 16px; align-items: start; }
+.portada-columna { gap: 16px; }
 .portada .card {
-  border: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
-  border-radius: 18px;
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--text-primary) 5%, transparent);
-  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-card);
+  box-shadow: none;
 }
-.portada .card:hover {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
-  box-shadow: 0 18px 38px color-mix(in srgb, var(--text-primary) 9%, transparent);
-}
-.portada .widget > h2 { letter-spacing: -.02em; }
-.portada .widget.protagonista { border-top: 3px solid var(--accent); }
-.portada .widget.protagonista .cifra { font-size: clamp(2.2rem, 4vw, 4rem); letter-spacing: -.07em; }
-.portada .cifra { letter-spacing: -.06em; }
-.portada .pesos li { min-height: 42px; }
-.portada .tinte-notas, .portada .tinte-dias { background: color-mix(in srgb, var(--bg-base) 92%, var(--accent)); }
-.portada .tinte-aviso { background: color-mix(in srgb, var(--bg-base) 94%, var(--color-warning)); }
+.portada .widget > h2 { letter-spacing: -0.015em; }
+.portada .widget.protagonista .cifra { font-size: clamp(2rem, 3.4vw, 3rem); letter-spacing: -0.03em; }
+.portada .cifra { font-variant-numeric: tabular-nums; letter-spacing: -0.025em; }
+.portada .pesos li { min-height: 40px; }
 @media (max-width: 700px) {
-  .portada-intro { align-items: flex-start; padding-top: 8px; }
-  .portada-intro h1 { font-size: 3rem; }
+  .portada-intro { align-items: flex-start; padding-top: 4px; }
+  .portada-intro h1 { font-size: 2rem; }
   .portada-momento { display: none; }
 }
 
@@ -1949,30 +1878,22 @@ body[data-tono="cartera"] { --bg-pantalla: var(--cartera-canvas); }
    usuario reportó tres veces. El texto y el lienzo tienen que cambiar juntos. */
 html[data-theme="light"] body[data-tono="cartera"],
 html:not([data-theme]) body[data-tono="cartera"] {
-  --text-primary: rgba(0, 0, 0, 0.92);
-  --text-secondary: rgba(0, 0, 0, 0.78);
+  --text-primary: #121E17;
+  --text-secondary: #374A3E;
 }
 
-/* Sin elección de tema y sistema en oscuro: los tokens de Cartera vuelven a los
-   del tema oscuro, lienzo incluido. Va después del bloque de arriba a propósito:
-   misma especificidad, gana por orden. */
-/* El comentario del bloque de texto de arriba también vale al revés ahora: con
-   la pieza clara en claro, los tres niveles de texto de pieza (`--cartera-tile-
-   texto*`) cambian de polaridad con el tema. En :root van como tinta oscura,
-   así que el oscuro del sistema tiene que reponerlos en blanco, igual
-   que repone el resto de tokens de Cartera. */
 @media (prefers-color-scheme: dark) {
   html:not([data-theme]) body[data-tono="cartera"] {
-    --text-primary: rgba(255, 255, 255, 0.92);
-    --text-secondary: rgba(255, 255, 255, 0.66);
-    --cartera-up: #3ED17A;
-    --cartera-dn: #FF6B5F;
-    --cartera-tile: #26262B;
-    --cartera-edge: #8F8F97;
-    --cartera-canvas: #16161A;
-    --cartera-tile-texto: rgba(255,255,255,0.92);
-    --cartera-tile-texto-2: rgba(255,255,255,0.66);
-    --cartera-tile-texto-3: rgba(255,255,255,0.62);
+    --text-primary: #E8ECE1;
+    --text-secondary: #A7B8AC;
+    --cartera-up: #6DCB8F;
+    --cartera-dn: #EE7D75;
+    --cartera-tile: #151E18;
+    --cartera-edge: #7C9183;
+    --cartera-canvas: #0D1410;
+    --cartera-tile-texto: #E8ECE1;
+    --cartera-tile-texto-2: #A7B8AC;
+    --cartera-tile-texto-3: #829588;
   }
 }
 
@@ -4115,150 +4036,5 @@ td { font-variant-numeric: tabular-nums; }
   th, td { padding: 9px 8px; }
 }
 
-/* VictorIA · sistema visual 2.0
-   Superficies planas, densidad moderada y una única jerarquía de acento. */
-:root {
-  --accent: #1769aa;
-  --bg-base: #f7f9fc;
-  --bg-raised: #ffffff;
-  --text-primary: #152235;
-  --text-secondary: #526176;
-  --text-tertiary: #77869a;
-  --separator: #dce4ee;
-  --radius-control: 7px;
-  --radius-card: 12px;
-  --radius-sheet: 16px;
-  --shadow-sm: 0 1px 2px rgba(21,34,53,.04);
-  --shadow-md: 0 10px 28px rgba(21,34,53,.08);
-}
-html[data-theme="dark"] {
-  --bg-base: #101722;
-  --bg-raised: #172131;
-  --text-primary: #edf3fb;
-  --text-secondary: #a4b2c4;
-  --text-tertiary: #738298;
-  --separator: #2a394e;
-  --accent: #7fb4e5;
-}
-body { background: var(--bg-base); color: var(--text-primary); }
-.shell { grid-template-columns: 208px minmax(0, 1fr); }
-aside { background: color-mix(in srgb, var(--bg-raised) 88%, transparent); border-right-color: var(--separator); padding: 26px 14px; }
-.marca { padding: 0 10px 30px; font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
-nav { display: grid; gap: 3px; }
-nav a { min-height: 40px; padding: 9px 11px; gap: 10px; border-radius: 8px; font-size: 13px; }
-nav a:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
-nav a[aria-current="page"] { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 2px 0 0 var(--accent); }
-main { max-width: 1360px; padding: 38px 44px 72px; }
-h1 { font-size: clamp(1.9rem, 3vw, 2.8rem); letter-spacing: -.055em; font-weight: 650; }
-h2 { letter-spacing: -.03em; }
-.cabecera:not(.fila) { position: static; margin: 0 0 30px; padding: 0 0 22px; background: transparent; border-bottom: 1px solid var(--separator); backdrop-filter: none; }
-.sub { margin-bottom: 0; font-size: 14px; }
-.card, .panel, .formulario, .hoy, .tarjeta-dia, .franja, .dia-completo { background: var(--bg-raised); border: 1px solid var(--separator); border-radius: 12px; box-shadow: var(--shadow-sm); }
-.card:hover, .tarjeta-dia:hover { box-shadow: var(--shadow-md); }
-.widget { padding: 18px 20px; }
-.btn { min-height: 38px; padding: 8px 14px; border-radius: 7px; font-size: 13px; }
-.btn.primary { background: var(--text-primary); color: var(--bg-base); }
-input, textarea, select { min-height: 40px; border-radius: 7px; border-color: var(--separator); background: var(--bg-base); color: var(--text-primary); }
-.fila { min-height: 42px; padding: 10px 14px; }
-.vacio { padding: 42px 22px; }
-.meta, .pie { font-size: 11px; letter-spacing: .01em; }
-.portada { grid-template-columns: 276px minmax(0, 1fr); gap: 16px; }
-.portada-columna { gap: 16px; }
-.portada .card { border-radius: 12px; box-shadow: var(--shadow-sm); }
-.portada .card:hover { transform: none; box-shadow: var(--shadow-md); }
-.portada-intro h1 { max-width: none; font-size: clamp(2rem, 3.4vw, 3.4rem); }
-.portada-intro .sub { margin-top: 12px; }
-.hoy { box-shadow: var(--shadow-sm); }
-.hoy-grados { font-size: clamp(4rem, 8vw, 7rem); letter-spacing: -.09em; font-weight: 650; }
-.rejilla-dias { gap: 12px; }
-.tarjeta-dia { box-shadow: var(--shadow-sm); }
-.tarjeta-dia[open] { box-shadow: var(--shadow-md); }
-.grafico { padding: 18px; }
-.composicion, .reparto { padding: 12px 16px; }
-.gasto, .traspaso { border-radius: 10px; border-color: var(--separator); background: var(--bg-raised); }
-.orden li { min-height: 44px; padding: 10px 12px; }
-.aviso { border-radius: 8px; border-left-width: 3px; }
-@media (max-width: 899px) {
-  aside { padding: 8px 14px; }
-  main { padding: 24px 16px 48px; }
-  .cabecera:not(.fila) { margin-bottom: 22px; padding-bottom: 16px; }
-  .shell { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 600px) {
-  main { padding-inline: 12px; }
-  h1 { font-size: 2rem; }
-  .widget, .panel { padding: 15px; }
-  .hoy-grados { font-size: 4rem; }
-}
-
-/* Dirección compacta · la interfaz deja de parecer un mosaico de paneles. */
-main { max-width: 1320px; padding: 28px 32px 56px; }
-.shell { grid-template-columns: 188px minmax(0, 1fr); }
-aside { padding: 24px 12px; }
-.marca { padding: 0 10px 28px; font-size: 15px; letter-spacing: .02em; }
-nav a { min-height: 38px; padding: 9px 10px; gap: 10px; font-size: 13px; border-radius: 7px; }
-nav a[aria-current="page"] { box-shadow: inset 2px 0 0 var(--accent); }
-.cabecera:not(.fila) { position: static; margin: 0 0 24px; padding: 0 0 20px; border-bottom: 1px solid var(--separator); background: transparent; backdrop-filter: none; }
-.portada-intro { align-items: center; padding: 6px 0 20px; }
-.portada-intro h1 { font-size: clamp(2rem, 3.1vw, 3.2rem); letter-spacing: -.055em; }
-.portada-ceja { margin-bottom: 8px; font-size: 10px; }
-.portada-intro .sub { margin-top: 10px; font-size: 14px; }
-.portada-momento-hora { font-size: 21px; }
-.portada-momento-dia { font-size: 12px; }
-.portada { grid-template-columns: 260px minmax(0, 1fr); gap: 14px; }
-.portada-columna { gap: 14px; }
-.portada .card { border-radius: 12px; box-shadow: none; }
-.portada .card:hover { transform: none; box-shadow: 0 8px 24px color-mix(in srgb, var(--text-primary) 6%, transparent); }
-.widget { padding: 15px 18px; }
-.portada .widget > h2 { font-size: 15px; margin-bottom: 12px; }
-.portada .widget.protagonista { border-top-width: 2px; }
-.portada .widget.protagonista .cifra { font-size: clamp(2rem, 3.1vw, 3.2rem); }
-.portada .pesos li { min-height: 36px; }
-.portada .tinte-notas, .portada .tinte-dias, .portada .tinte-aviso { background: var(--bg-raised); }
-.hoy { border-radius: 12px; box-shadow: none; }
-.tarjeta-dia { border-radius: 10px; }
-@media (max-width: 899px) {
-  .shell { grid-template-columns: minmax(0, 1fr); }
-  aside { padding: 8px 14px; }
-  main { padding: 22px 16px 44px; }
-  .menu-movil summary { min-height: 38px; line-height: 36px; padding: 0 12px; border-radius: 7px; }
-}
-
-/* Atmósfera compartida · azul tinta, malva y cian. Sin amarillos de alerta ni
-   naranjas decorativos: el color debe describir el cielo, no competir con él. */
-body[data-cielo] {
-  --cielo-base: #f5f8fc;
-  --cielo-sol: #70a9dc;
-  --cielo-lluvia: #587ca8;
-  --cielo-nieve: #9bb8d8;
-  --cielo-nubes: #7b8fa8;
-  --cielo-noche: #101b35;
-  --velo-cielo: 26%;
-  --cielo-peso: 2;
-}
-body[data-cielo][data-momento="amanecer"] { --cielo-base: #f2f3fb; --cielo-sol: #9b8fc9; --cielo-lluvia: #6e82ae; --cielo-nubes: #8290b0; }
-body[data-cielo][data-momento="dia"] { --cielo-base: #f3f8fc; --cielo-sol: #6da8d8; --cielo-lluvia: #547aa5; --cielo-nubes: #7c94aa; }
-body[data-cielo][data-momento="atardecer"] { --cielo-base: #f2f4fa; --cielo-sol: #8c8bc2; --cielo-lluvia: #60779f; --cielo-nubes: #7d86a4; }
-body[data-cielo][data-momento="noche"], body[data-cielo][data-noche] { --cielo-base: #101b35; --cielo-sol: #9ba9df; --cielo-lluvia: #6f8bbd; --cielo-nieve: #b8c8ee; --cielo-nubes: #7384a7; --cielo-peso: 1; --velo-cielo: 34%; }
-body[data-cielo="lluvia"] { --cielo-fondo: #587ca8; }
-body[data-cielo="nieve"] { --cielo-fondo: #9bb8d8; }
-body[data-cielo="nubes"] { --cielo-fondo: #7b8fa8; }
-body[data-cielo="sol"] { --cielo-fondo: #70a9dc; }
-.cielo-capa { background: linear-gradient(155deg, var(--cielo-alto), var(--cielo-bajo) 72%, transparent); opacity: 1; }
-.cielo-fondo { opacity: .5; mix-blend-mode: multiply; }
-body[data-noche] .cielo-fondo { mix-blend-mode: screen; opacity: .35; }
-.cielo-nb1 { fill: color-mix(in srgb, var(--cielo-nubes) 28%, transparent); }
-.cielo-nb2 { fill: color-mix(in srgb, var(--cielo-base) 62%, transparent); }
-.cielo-sol { fill: var(--cielo-sol); opacity: .85; }
-.cielo-rayo { stroke: var(--cielo-sol); }
-.cielo-luna { fill: #9ba9df; opacity: .8; }
-.cielo-estrella { fill: #d9e4ff; }
-.cielo-lluvia { stroke: var(--cielo-lluvia); opacity: .65; }
-.cielo-nieve { fill: var(--cielo-nieve); opacity: .8; }
-
-/* Clima: lectura de producto, no una segunda portada. */
-.hoy, .tarjeta-dia, .franja, .dia-completo { border-color: color-mix(in srgb, var(--cielo-fondo) 28%, var(--separator)); }
-.hoy { background: color-mix(in srgb, var(--bg-base) 88%, var(--cielo-fondo)); box-shadow: 0 18px 45px color-mix(in srgb, var(--cielo-fondo) 14%, transparent); }
-.hoy-grados { color: color-mix(in srgb, var(--text-primary) 82%, var(--cielo-fondo)); }
-.tarjeta-dia:hover, .tarjeta-dia[open] { border-color: color-mix(in srgb, var(--cielo-fondo) 55%, var(--separator)); }
-.franja { background: color-mix(in srgb, var(--bg-base) 82%, var(--cielo-fondo)); }
+/* (Bloque antiguo "sistema visual 2.0" retirado: la capa visual activa vive
+   en ui/static/app.css — paleta Billete Dólar · Libro Mayor.) */

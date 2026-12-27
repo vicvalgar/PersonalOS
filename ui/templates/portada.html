@@ -40,9 +40,7 @@
 
 <header class="cabecera portada-intro">
   <div>
-    <p class="portada-ceja">Tu centro de mando</p>
-    <h1>Lo importante, <em>hoy.</em></h1>
-    <p class="sub">Una vista breve de lo que merece tu atención ahora.</p>
+    <h1>Resumen del día</h1>
   </div>
   <div class="portada-momento" aria-label="Momento actual">
     <span class="portada-momento-dia">{{ datos.ahora.fecha[:1]|upper }}{{ datos.ahora.fecha[1:] }}</span>
@@ -76,13 +74,13 @@
 {% if datos.alertas %}
 <section class="card portada-alertas" id="portada-alertas" aria-label="Alertas activas">
   <div class="portada-alertas-cabecera">
-    <span class="portada-ceja">Atención proactiva</span>
-    <span class="portada-alertas-conteo">{{ datos.alertas|length }} {{ 'aviso' if datos.alertas|length == 1 else 'avisos' }}</span>
+    <h2 class="portada-alertas-titulo">Avisos</h2>
+    <span class="portada-alertas-conteo">{{ datos.alertas|length }} {{ 'pendiente' if datos.alertas|length == 1 else 'pendientes' }}</span>
   </div>
   <ul class="alerta-lista">
     {% for a in datos.alertas %}
       <li class="alerta-fila">
-        <span class="alerta-badge {{ a.severidad }}">{{ a.severidad|upper }}</span>
+        <span class="alerta-badge {{ a.severidad }}">{{ a.severidad|capitalize }}</span>
         <a class="alerta-titulo" href="{{ a.enlace }}">{{ a.titulo }}</a>
         {% if a.detalle %}<span class="alerta-detalle">{{ a.detalle }}</span>{% endif %}
       </li>

@@ -139,6 +139,7 @@ class Agenda(ModuloBase):
                 "mes": mes,
                 "nombre": recordatorios.MESES[mes - 1],
                 "texto": service.texto_del_mes(conn, anio, mes),
+                "filas": service.filas_del_mes(conn, anio, mes, hoy=hoy.date()),
             }
 
     def _de_hoy(self) -> dict:

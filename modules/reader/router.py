@@ -78,7 +78,15 @@ def crear_router(shell) -> APIRouter:
 
         consultas = lector.queries()
         datos["documentos"] = [
-            {**documento, "estado": consultas["estado"](documento["id"])}
+            {
+                **documento,
+                "url_original": (
+                    str(documento.get("origen") or "").strip()
+                    if str(documento.get("origen") or "").strip().lower().startswith(("http://", "https://"))
+                    else ""
+                ),
+                "estado": consultas["estado"](documento["id"]),
+            }
             for documento in consultas["documentos"]()
         ]
         if documento_id is None:
@@ -89,14 +97,16 @@ def crear_router(shell) -> APIRouter:
         parrafos = documento["parrafos"]
         total = len(parrafos)
         indice = min(max(estado["parrafo"], 0), max(total - 1, 0))
+        origen_raw = str(documento.get("origen") or "").strip()
+        url_original = origen_raw if origen_raw.lower().startswith(("http://", "https://")) else ""
         datos["documento"] = {
             "id": documento["id"],
             "titulo": documento["titulo"] or "Sin título",
             "fuente": documento["fuente"],
+            "origen": origen_raw,
+            "url_original": url_original,
         }
-        datos["es_publico"] = str(documento.get("origen") or "").strip().lower().startswith(
-            ("http://", "https://")
-        )
+        datos["es_publico"] = bool(url_original)
         datos["resumen"] = consultas["resumen"](documento_id)
         datos["estadisticas"] = lectura.estadisticas_lectura(parrafos, indice)
         datos["parrafos_lista"] = [

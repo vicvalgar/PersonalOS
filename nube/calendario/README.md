@@ -95,6 +95,11 @@ Node, ni `wrangler`, ni Cloudflare—.
   `minutos_aviso`.
 - **Acciones soportadas (v2)**: `crear` (por defecto si se omite `accion`),
   `listar`, `mover` y `borrar`.
+- **Color por evento (v3)**: `crear` y `mover` aceptan `color` (cadena `"1"` a
+  `"11"`, según la paleta `CalendarApp.EventColor` de Google Calendar), y
+  `listar` devuelve `color`. Si `datos.color` se omite o no es válido, se deja
+  el color por defecto del calendario. `mover` también actualiza `titulo` y
+  `descripcion` si se envían.
 - **Si no saltan las notificaciones en Android** aunque el evento aparezca en el
   calendario:
   1. Verifica que publicaste la **Nueva versión** de `Code.gs` en

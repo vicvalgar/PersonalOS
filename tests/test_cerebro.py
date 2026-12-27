@@ -343,3 +343,79 @@ def test_endpoints_api_cerebro(tmp_path, monkeypatch):
             assert r_res.json()["estado"] == "descartada"
     finally:
         shutil.rmtree(dir_tmp, ignore_errors=True)
+
+
+# --- 7. Auditoría extendida de disco (anclas, adjuntos, MD, sync, esquema, TODO)
+
+def test_lint_vault_disco_extendido_y_todo(conn, tmp_path):
+    from datetime import date
+
+    vault = _crear_vault_ejemplo(tmp_path / "OBSIDIAN_CEREBRO")
+    adj = vault / "Conceptos" / "Adjuntos"
+    adj.mkdir()
+    (adj / "presente.svg").write_text("<svg></svg>", encoding="utf-8")
+
+    # Nota con ancla válida, ancla rota, embed válido, embed roto, enlace MD válido y roto
+    (vault / "Conceptos" / "Auditoria enlaces.md").write_text(
+        "---\n"
+        'title: "Auditoría enlaces"\n'
+        "type: concepto\n"
+        "status: revisado\n"
+        "tags: [test]\n"
+        "---\n\n"
+        "# Auditoría\n\n"
+        "![[presente.svg]]\n"
+        "![[falta-imagen.svg]]\n"
+        "[[Diferenciación automática#Regla de la cadena]]\n"
+        "[[Diferenciación automática#Sección inexistente]]\n"
+        "[ok](Regla%20de%20la%20cadena.md)\n"
+        "[mal](no-existe.md)\n"
+        "[web](https://example.com)\n",
+        encoding="utf-8",
+    )
+    # Conflicto Syncthing
+    (vault / "Conceptos" / "nota.sync-conflict-20261201-120000.md").write_text(
+        "conflicto", encoding="utf-8"
+    )
+    # TODO.md con una abierta reciente, una envejecida (>120d) y una completada
+    (vault / "TODO.md").write_text(
+        "# TODO\n\n"
+        "## Activas\n\n"
+        "- [ ] [2026-06-01] Revisar enlaces viejos (#higiene)\n"
+        "- [ ] [2026-12-20] Destilar nota nueva (#conceptos)\n\n"
+        "## Completadas\n\n"
+        "- [x] [2025-01-01] Tarea cerrada\n",
+        encoding="utf-8",
+    )
+
+    cerebro.indexar_directorio(conn, "general", vault)
+    lint = cerebro.lint_vault(
+        conn,
+        vault="general",
+        vault_dirs={"general": vault},
+        hoy=date(2026, 12, 23),
+        max_dias_todo=120,
+    )
+
+    assert lint["totales"]["adjuntos_rotos"] == 2  # automatic-diff.svg y falta-imagen.svg
+    assert any(x["destino"] == "falta-imagen.svg" for x in lint["adjuntos_rotos"])
+    assert not any(x["destino"] == "presente.svg" for x in lint["adjuntos_rotos"])
+
+    assert lint["totales"]["anclas_rotas"] == 1
+    assert lint["anclas_rotas"][0]["destino"] == "Diferenciación automática#Sección inexistente"
+
+    assert lint["totales"]["enlaces_md_rotos"] == 1
+    assert lint["enlaces_md_rotos"][0]["destino"] == "no-existe.md"
+
+    assert lint["totales"]["conflictos_sync"] == 1
+    assert "sync-conflict" in lint["conflictos_sync"][0]["ruta"]
+
+    # Respeta esquema real (`type`, `status`, `title`) y solo avisa donde falta `type`/`status`
+    avisos_rutas = {a["ruta"] for a in lint["esquema_avisos"]}
+    assert "Conceptos/Auditoria enlaces.md" not in avisos_rutas
+    assert "Conceptos/Regla de la cadena.md" in avisos_rutas  # falta type
+    assert "Bandeja/regalos-3d-mama.md" in avisos_rutas  # faltan type y status
+
+    assert lint["totales"]["todo_abiertas"] == 2
+    assert lint["totales"]["todo_envejecidas"] == 1
+    assert lint["todo"][0]["envejecidas"][0]["fecha"] == "2026-06-01"

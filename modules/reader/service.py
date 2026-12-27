@@ -285,7 +285,7 @@ def extraer_url(url: str, *, transporte=None, timeout: float = PLAZO) -> dict:
     if not parrafos:
         return _vacio(fuente, SIN_ARTICULO)
 
-    return {"titulo": titulo, "parrafos": parrafos, "fuente": fuente, "error": ""}
+    return {"titulo": titulo, "parrafos": parrafos, "fuente": fuente, "origen": url, "error": ""}
 
 
 # --- PDF ----------------------------------------------------------------------
@@ -1047,7 +1047,7 @@ def _llamar_resumen(router, prompt: str, contexto: str, *, publico: bool, escala
                     contexto=contexto,
                     clasificacion="public",
                     proveedor=nombre,
-                    modelo="grande",
+                    modelo="chico" if nombre.startswith("gemini-free") else "grande",
                     max_tokens=900,
                 )
             )

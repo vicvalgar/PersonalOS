@@ -1,0 +1,20 @@
+# Example local configuration for personal dates and cultural overrides.
+# Copy to `data/fechas_especiales.yaml` (gitignored) to add private birthdays
+# without committing personal details to the repository.
+
+cumpleanos:
+  - nombre: "Alex"
+    fecha: "05-07" # MM-DD
+    nota: "Happy birthday!"
+
+overrides:
+  feria_sevilla:
+    2027: "2027-04-12"
+
+# Optional extra dates (recurring MM-DD or one-off YYYY-MM-DD)
+# custom:
+#   - fecha: "2027-06-30"
+#     id: "graduation"
+#     titulo: "Program Graduation"
+#     tema: "cumpleanos"
+#     mensaje: "Big milestone reached!"

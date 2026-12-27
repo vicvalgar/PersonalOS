@@ -10,14 +10,26 @@ from fastapi import APIRouter
 from core import proactivo
 
 
-def crear_router(conexion: Callable) -> APIRouter:
+def crear_router(
+    conexion: Callable,
+    *,
+    obtener_vault_dirs: Callable | None = None,
+) -> APIRouter:
     """Build the `/api/cli` router using the app's SQLite connection provider."""
     router = APIRouter(prefix="/api/cli", tags=["cli"])
+
+    def _vault_dirs():
+        if obtener_vault_dirs is None:
+            return None
+        try:
+            return obtener_vault_dirs()
+        except Exception:
+            return None
 
     @router.get("/alertas")
     def cli_alertas():
         with conexion() as conn:
-            alertas = proactivo.evaluar_alertas(conn)
+            alertas = proactivo.evaluar_alertas(conn, vault_dirs=_vault_dirs())
         return {
             "ok": True,
             "fecha": dt.date.today().isoformat(),
@@ -33,7 +45,7 @@ def crear_router(conexion: Callable) -> APIRouter:
     @router.get("/briefing")
     def cli_briefing():
         with conexion() as conn:
-            briefing = proactivo.generar_briefing_semanal(conn)
+            briefing = proactivo.generar_briefing_semanal(conn, vault_dirs=_vault_dirs())
         return {"ok": True, **briefing}
 
     @router.get("/scorecard")

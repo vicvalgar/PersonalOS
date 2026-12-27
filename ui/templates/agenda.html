@@ -1,26 +1,66 @@
 {% extends "base.html" %}
 {% block titulo %}Agenda · PersonalOS{% endblock %}
 
-{#- La vista del mes, en la misma forma que `/mes` en el chat: una línea por
-    cosa, con el día de la semana y el número. La rejilla de calendario es otra
-    tarea (T8 de `buzon-nube.md`); lo que hay acá es la página honesta para que
-    la entrada del menú no lleve a un 404, y sirve para lo que el usuario pidió:
-    ver lo que puso. -#}
-
 {% block contenido %}
-<h1>Agenda</h1>
+<header class="cabecera agenda-cabecera">
+  <div>
+    <h1>Agenda</h1>
+    <p class="sub">{{ nombre_mes|capitalize }} de {{ anio }} · {{ items|length }} {{ 'recordatorio pendiente' if items|length == 1 else 'recordatorios pendientes' }}</p>
+  </div>
+  <nav class="agenda-nav" aria-label="Navegar entre meses">
+    <a class="btn" href="/modulo/agenda?mes={{ mes_anterior }}">Mes anterior</a>
+    {% if mes_valor != mes_hoy %}
+      <a class="btn" href="/modulo/agenda?mes={{ mes_hoy }}">Hoy</a>
+    {% endif %}
+    <a class="btn" href="/modulo/agenda?mes={{ mes_siguiente }}">Mes siguiente</a>
+  </nav>
+</header>
 
-<div class="card">
-  <form method="get" action="/modulo/agenda">
-    <label for="mes">Mes</label>
-    <input type="month" id="mes" name="mes" value="{{ mes_valor }}">
-    <button type="submit">Abrir</button>
-  </form>
-</div>
+<form class="agenda-selector" method="get" action="/modulo/agenda">
+  <label for="mes">Ir a un mes</label>
+  <input type="month" id="mes" name="mes" value="{{ mes_valor }}">
+  <button class="btn primary" type="submit">Abrir mes</button>
+</form>
 
-<div class="card">
-  <p class="agenda-mes">{{ texto }}</p>
-  <p class="meta">Los recordatorios se crean y se marcan por Telegram:
-    <code>/recordar</code>, <code>/mes</code>, <code>/entregado</code>.</p>
-</div>
+{% if items %}
+  <section class="card agenda-libro" aria-label="Recordatorios de {{ nombre_mes }} de {{ anio }}">
+    {% for grupo in items|groupby("dia") %}
+      {% set primero = grupo.list[0] %}
+      <div class="agenda-dia{% if primero.es_hoy %} agenda-dia-hoy{% elif primero.atrasado %} agenda-dia-atrasado{% endif %}" id="dia-{{ '%02d'|format(grupo.grouper) }}">
+        <div class="agenda-dia-col">
+          <span class="agenda-dia-num">{{ '%02d'|format(grupo.grouper) }}</span>
+          <span class="agenda-dia-sem">{{ primero.dia_semana|capitalize }}</span>
+        </div>
+        <ul class="agenda-lista">
+          {% for item in grupo.list %}
+            <li class="agenda-item">
+              <span class="agenda-hora">{{ item.hora }}</span>
+              <span class="agenda-texto">
+                <span class="agenda-titulo">{{ item.titulo }}</span>
+                {% if item.categoria or item.es_hoy or item.atrasado %}
+                  <span class="agenda-etiquetas">
+                    {% if item.es_hoy %}<span class="agenda-marca">Hoy</span>{% elif item.atrasado %}<span class="agenda-marca agenda-marca-atrasado">Atrasado</span>{% endif %}
+                    {% if item.categoria %}<span class="agenda-cat">{{ item.categoria }}</span>{% endif %}
+                  </span>
+                {% endif %}
+              </span>
+              <span class="agenda-id">#{{ item.id }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endfor %}
+  </section>
+{% else %}
+  <section class="card agenda-vacio">
+    <div class="vacio">
+      <strong>Sin recordatorios en {{ nombre_mes }} de {{ anio }}</strong>
+      <p>Crea uno desde Telegram con <code>/recordar Título el {{ mes_valor }}-15 a las 18:00</code>.</p>
+    </div>
+  </section>
+{% endif %}
+
+<p class="meta agenda-pie">
+  Gestión por Telegram: <code>/recordar</code> · <code>/mes</code> · <code>/entregado</code>
+</p>
 {% endblock %}

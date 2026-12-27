@@ -213,7 +213,7 @@ proveedores:
     terminos_verificados: false
     modelos:
       grande: gemini-3-flash-preview
-      chico: gemini-3-flash-preview
+      chico: gemini-3.1-flash-lite
     nota: "Clave gratuita de Gemini #1 para tareas públicas fuera del Asesor Financiero (p. ej. Lector)."
 
   - nombre: gemini-free-2
@@ -226,7 +226,7 @@ proveedores:
     terminos_verificados: false
     modelos:
       grande: gemini-3-flash-preview
-      chico: gemini-3-flash-preview
+      chico: gemini-3.1-flash-lite
     nota: "Clave gratuita de Gemini #2 para tareas públicas fuera del Asesor Financiero."
 
 # --- Escalado explícito (ADR 006 §1) ----------------------------------------
