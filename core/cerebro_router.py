@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from fastapi import APIRouter, Body, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from core import proactivo
@@ -70,11 +70,90 @@ def crear_router(shell) -> APIRouter:
 
     @router.get("/api/consumo")
     def api_consumo():
-        """Resumen de consumo de API en JSON."""
+        """Resumen de consumo de API y cuotas en JSON."""
         from core import consumo as consumo_srv
 
         with shell.conexion() as conn:
             return consumo_srv.datos_consumo(conn)
+
+    @router.get("/api/consumo/cuotas")
+    def api_consumo_cuotas():
+        """Estado de cuotas restantes y alertas (Gemini de Pago + Antigravity)."""
+        from core import consumo as consumo_srv
+
+        with shell.conexion() as conn:
+            return consumo_srv.datos_cuotas(conn, data_dir=shell.RUTA_DB.parent)
+
+    @router.post("/api/consumo/antigravity")
+    async def api_consumo_antigravity(request: Request):
+        """Recibe un snapshot JSON de cuotas de Antigravity."""
+        from core import consumo as consumo_srv
+
+        try:
+            payload = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "error": "JSON inválido"}, status_code=400)
+        try:
+            ruta = consumo_srv.guardar_antigravity_snapshot(payload, data_dir=shell.RUTA_DB.parent)
+        except ValueError as err:
+            return JSONResponse({"ok": False, "error": str(err)}, status_code=400)
+        with shell.conexion() as conn:
+            cuotas = consumo_srv.datos_cuotas(conn, data_dir=shell.RUTA_DB.parent)
+        return {
+            "ok": True,
+            "ruta": str(ruta),
+            "antigravity": cuotas["antigravity"],
+            "alertas": cuotas["alertas"],
+        }
+
+    @router.post("/consumo/config")
+    async def guardar_consumo_config(request: Request):
+        """Guarda crédito mensual gratis, calibración y umbrales de aviso sin JS."""
+        from core import consumo as consumo_srv
+
+        form = await request.form()
+        accion = str(form.get("accion") or "").strip().lower()
+        with shell.conexion() as conn:
+            consumo_srv.guardar_config_cuotas(
+                conn,
+                presupuesto_usd=form.get("presupuesto_usd"),
+                saldo_actual_usd=form.get("saldo_actual_usd"),
+                gemini_aviso_media_pct=form.get("gemini_aviso_media_pct"),
+                gemini_aviso_alta_pct=form.get("gemini_aviso_alta_pct"),
+                ag_aviso_media_pct=form.get("ag_aviso_media_pct"),
+                ag_aviso_alta_pct=form.get("ag_aviso_alta_pct"),
+                limpiar_calibracion=(accion == "limpiar_calibracion"),
+            )
+        return RedirectResponse("/consumo", status_code=303)
+
+    @router.post("/api/musica/sync")
+    def api_musica_sync():
+        """Sincroniza el historial reciente de YouTube Music en SQLite."""
+        from core import musica
+
+        with shell.conexion() as conn:
+            return musica.sincronizar_ytmusic(conn, data_dir=shell.RUTA_DB.parent)
+
+    @router.get("/api/musica/wrapped")
+    def api_musica_wrapped(periodo: str = "semanal"):
+        """Devuelve el Wrapped semanal o mensual de YouTube Music en JSON."""
+        from core import musica
+
+        with shell.conexion() as conn:
+            return musica.generar_wrapped(conn, periodo=periodo, data_dir=shell.RUTA_DB.parent)
+
+    @router.get("/api/musica/wrapped/card")
+    def api_musica_wrapped_card(periodo: str = "semanal"):
+        """Genera y devuelve la tarjeta PNG del Wrapped de YouTube Music."""
+        from fastapi.responses import Response
+
+        from core import musica
+
+        with shell.conexion() as conn:
+            datos = musica.generar_wrapped(conn, periodo=periodo, data_dir=shell.RUTA_DB.parent)
+        salida = shell.RUTA_DB.parent / "musica_cards" / f"wrapped-{datos['periodo']}.png"
+        musica.generar_tarjeta_wrapped_musica(datos, salida)
+        return Response(content=salida.read_bytes(), media_type="image/png")
 
     @router.post("/api/cerebro/indexar")
     async def api_cerebro_indexar():

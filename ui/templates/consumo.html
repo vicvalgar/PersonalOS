@@ -3,7 +3,156 @@
 
 {% block contenido %}
 <h1>Consumo de API</h1>
-<p class="sub">Tokens y llamadas registradas en VictorIA y Hermes Agent (lectura local, sin peticiones externas).</p>
+<p class="sub">Cuotas restantes (Gemini de Pago y Antigravity) y tokens registrados en VictorIA y Hermes Agent.</p>
+
+{% if datos.cuotas %}
+{% set gem = datos.cuotas.gemini_paid %}
+{% set ag = datos.cuotas.antigravity %}
+{% set cfg = datos.cuotas.config %}
+<section class="card panel" aria-labelledby="cuotas-restantes" id="consumo-cuotas">
+  <h2 id="cuotas-restantes">Cuotas y saldo restante</h2>
+
+  {% if datos.cuotas.alertas %}
+    <ul class="alerta-lista consumo-alertas" aria-label="Avisos activos de consumo">
+      {% for a in datos.cuotas.alertas %}
+        <li class="alerta-fila">
+          <span class="alerta-badge alerta-badge-{{ a.severidad }}">{{ a.severidad }}</span>
+          <span><strong>{{ a.titulo }}</strong> — {{ a.detalle }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  <div class="consumo-cuotas-grid">
+    <div class="card consumo-kpi consumo-cuota-card">
+      <div class="consumo-cuota-cabecera">
+        <div class="consumo-kpi-etiqueta">Gemini de Pago (crédito gratis mensual)</div>
+        <span class="consumo-estado consumo-estado-{{ gem.estado }}">
+          {% if gem.agotado %}Agotado{% elif gem.estado == 'alta' %}Bajo{% elif gem.estado == 'media' %}Aviso{% else %}Gratis OK{% endif %}
+        </span>
+      </div>
+      <div class="consumo-kpi-cifra">
+        ${{ "{:.2f}".format(gem.restante_usd) }} <span class="consumo-kpi-unidad">gratis restantes ({{ "{:.0f}".format(gem.pct_restante) }} %)</span>
+      </div>
+      <div class="consumo-cuota-barra" aria-hidden="true">
+        <div class="consumo-estado-bg-{{ gem.estado }}" style="width: {{ gem.pct_restante }}%"></div>
+      </div>
+      <div class="consumo-kpi-sub">
+        {% if gem.agotado %}
+          <strong>Gasto real estimado:</strong> {{ "{:.2f}".format(gem.coste_real_eur).replace(".", ",") }} € tras agotar los ${{ "{:.2f}".format(gem.presupuesto_usd) }} gratis de {{ gem.mes }}.<br>
+        {% else %}
+          <strong>Gasto real: 0,00 €</strong> (cubierto por crédito gratis de {{ gem.mes }} · ≈ {{ "{:.2f}".format(gem.restante_eur_equiv).replace(".", ",") }} € libres).<br>
+        {% endif %}
+        Consumido este mes: ${{ "{:.2f}".format(gem.gastado_usd) }} / ${{ "{:.2f}".format(gem.presupuesto_usd) }} (histórico atribuido: ${{ "{:.2f}".format(gem.historico_usd) }})<br>
+        Hermes ({{ gem.mes }}): {{ gem.hermes.llamadas }} llam. (${{ "{:.2f}".format(gem.hermes.coste_usd) }}) · VictorIA: {{ gem.victoria.llamadas }} llam. (${{ "{:.2f}".format(gem.victoria.coste_usd) }})<br>
+        Tipo USD→EUR: {{ "{:.4f}".format(gem.usd_a_eur).replace(".", ",") }} ({{ gem.fuente_fx }}) · Avisos ≤ {{ gem.umbral_media_pct }} % / ≤ {{ gem.umbral_alta_pct }} %
+        {% if gem.calibrado %}
+          <br>Calibrado el {{ gem.calibrado_en[:16].replace("T", " ") }} (${{ "{:.2f}".format(gem.calibrado_saldo_usd) }} libres)
+        {% elif gem.sin_atribuir_usd > 0 %}
+          <br>Nota: hay ${{ "{:.2f}".format(gem.sin_atribuir_usd) }} históricos en Hermes sin sufijo de alias; calibra con AI Studio Billing si quieres ajustarlo.
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card consumo-kpi consumo-cuota-card">
+      <div class="consumo-cuota-cabecera">
+        <div class="consumo-kpi-etiqueta">Antigravity (semanal y resets)</div>
+        {% if not ag.disponible %}
+          <span class="consumo-estado consumo-estado-info">Sin datos</span>
+        {% elif ag.desactualizado %}
+          <span class="consumo-estado consumo-estado-info">Antiguo ({{ "{:.0f}".format(ag.antiguedad_horas) }} h)</span>
+        {% else %}
+          <span class="consumo-estado consumo-estado-ok">Al día</span>
+        {% endif %}
+      </div>
+
+      {% if not ag.disponible %}
+        <p class="ayuda" style="margin: 8px 0 0;">
+          Sin snapshot todavía. Antigravity corre en local y no tiene API pública en la nube; sincroniza el JSON vía Syncthing (<code>VICTORIA_VAULT_ROOT/.victoria/antigravity_usage.json</code>) o <code>POST /api/consumo/antigravity</code>.
+        </p>
+      {% else %}
+        {% if ag.weekly %}
+          <div class="consumo-ag-item" style="margin-bottom: 6px;">
+            <div class="consumo-ag-fila">
+              <span><strong>Uso semanal (7 días)</strong></span>
+              <span class="consumo-num">{{ "{:,}".format(ag.weekly.total_work).replace(",", ".") }} tok · {{ ag.weekly.total_turns }} turnos</span>
+            </div>
+            <div class="consumo-ag-meta">Hoy: {{ "{:,}".format(ag.weekly.today_work).replace(",", ".") }} tok reales</div>
+          </div>
+        {% endif %}
+        <div class="consumo-ag-lista">
+          {% for p in ag.pools %}
+            <div class="consumo-ag-item">
+              <div class="consumo-ag-fila">
+                <span><strong>{{ p.title }}</strong>{% if p.is_active %} <em>(activo)</em>{% endif %}</span>
+                <span class="consumo-num">{{ "{:.1f}".format(p.remaining_pct).replace(".", ",") }} %</span>
+              </div>
+              <div class="consumo-cuota-barra" aria-hidden="true">
+                <div class="consumo-estado-bg-{{ p.estado }}" style="width: {{ p.remaining_pct }}%"></div>
+              </div>
+              {% if p.countdown_text and p.countdown_text != "—" %}
+                <div class="consumo-ag-meta">Próximo reset: {{ p.countdown_text }} ({{ p.countdown_local }})</div>
+              {% endif %}
+            </div>
+          {% endfor %}
+
+          {% if ag.credits %}
+            {% set cr = ag.credits %}
+            <div class="consumo-ag-item">
+              <div class="consumo-ag-fila">
+                <span>Créditos {{ cr.plan_name }}</span>
+                <span class="consumo-num">Prompt {{ "{:,}".format(cr.available_prompt).replace(",", ".") }} · Flow {{ "{:,}".format(cr.available_flow).replace(",", ".") }}</span>
+              </div>
+              <div class="consumo-ag-meta">Cupo mensual declarado: {{ "{:,}".format(cr.monthly_prompt).replace(",", ".") }} / {{ "{:,}".format(cr.monthly_flow).replace(",", ".") }}</div>
+            </div>
+          {% endif %}
+        </div>
+        <div class="consumo-kpi-sub">
+          Última sync: {{ ag.actualizado_en or "—" }} · Avisos ≤ {{ ag.umbral_media_pct }} % / ≤ {{ ag.umbral_alta_pct }} %
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <details class="consumo-config-details">
+    <summary>Calibrar crédito gratis Gemini ($ USD) y ajustar umbrales de aviso</summary>
+    <form method="post" action="/consumo/config" class="consumo-config-form">
+      <div class="consumo-config-grid">
+        <label>
+          <span>Crédito mensual gratis Gemini ($)</span>
+          <input type="number" name="presupuesto_usd" step="0.01" min="0.1" value="{{ '{:.2f}'.format(cfg.gemini_presupuesto_usd) }}">
+        </label>
+        <label>
+          <span>Saldo gratis real actual ($, opcional)</span>
+          <input type="number" name="saldo_actual_usd" step="0.01" min="0" placeholder="Ej. 8.20 según AI Studio">
+        </label>
+        <label>
+          <span>Aviso Gemini media (% libre ≤)</span>
+          <input type="number" name="gemini_aviso_media_pct" min="2" max="99" value="{{ cfg.gemini_aviso_media_pct }}">
+        </label>
+        <label>
+          <span>Aviso Gemini alta (% libre ≤)</span>
+          <input type="number" name="gemini_aviso_alta_pct" min="1" max="98" value="{{ cfg.gemini_aviso_alta_pct }}">
+        </label>
+        <label>
+          <span>Aviso Antigravity media (% libre ≤)</span>
+          <input type="number" name="ag_aviso_media_pct" min="2" max="99" value="{{ cfg.ag_aviso_media_pct }}">
+        </label>
+        <label>
+          <span>Aviso Antigravity alta (% libre ≤)</span>
+          <input type="number" name="ag_aviso_alta_pct" min="1" max="98" value="{{ cfg.ag_aviso_alta_pct }}">
+        </label>
+      </div>
+      <div class="consumo-config-acciones">
+        <button type="submit" class="btn btn-primario">Guardar ajustes</button>
+        {% if gem.calibrado %}
+          <button type="submit" name="accion" value="limpiar_calibracion" class="btn">Quitar calibración manual</button>
+        {% endif %}
+      </div>
+    </form>
+  </details>
+</section>
+{% endif %}
 
 <section class="card panel" aria-labelledby="resumen-consumo">
   <h2 id="resumen-consumo">Resumen combinado</h2>
