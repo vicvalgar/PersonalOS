@@ -18,7 +18,6 @@ from fastapi import APIRouter, Body, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from core import router as rt
 from core import telegram as tg
 from modules import registry
 from modules.capture import service as captura_service
@@ -711,33 +710,11 @@ def crear_router(shell) -> APIRouter:
     @router.post("/modulo/captura/cuarentena/procesar")
     async def procesar_cuarentena_notas():
         """Procesa la cola pendiente del Segundo Cerebro desde Notas y redirige con 303."""
-        from core import cerebro
+        from core import cerebro_router
 
-        vault_dirs = {v["nombre"]: Path(v["ruta"]) for v in shell._vaults_para_cerebro()}
-
-        def _correr():
-            with shell.conexion() as conn:
-                router_ia = rt.Router.desde_config(shell.config, conn=conn)
-
-                def _llamar_grande(prompt_sistema: str, prompt_usuario: str) -> tuple[str, str]:
-                    res = router_ia.enviar(
-                        rt.Peticion(
-                            pregunta=prompt_usuario,
-                            contexto=prompt_sistema,
-                            clasificacion="internal",
-                            modelo="grande",
-                            max_tokens=2500,
-                        )
-                    )
-                    if not res.ok:
-                        raise RuntimeError(res.error or "router rechazó la llamada")
-                    return res.respuesta, f"{res.proveedor}/{res.modelo}"
-
-                return cerebro.procesar_cuarentena(
-                    conn, _llamar_grande, limite=5, vault_dirs=vault_dirs
-                )
-
-        res = await run_in_threadpool(_correr)
+        res = await run_in_threadpool(
+            cerebro_router.procesar_cuarentena_con_router, shell, limite=5
+        )
         procesados = len(res.get("procesados") or [])
         fallos = res.get("fallos") or []
         if procesados:

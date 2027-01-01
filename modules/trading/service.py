@@ -360,27 +360,25 @@ COLUMNAS_NUEVAS = (
 )
 
 
-def _asegurar_columnas_nuevas(conn: sqlite3.Connection) -> None:
-    """Añade a una base anterior las columnas que se agregaron después.
-
-    `CREATE TABLE IF NOT EXISTS` no toca una tabla que ya existe, así que una
-    base anterior se quedaría sin las columnas y el guardado fallaría. Se añaden
-    con su valor por defecto y **no se rellenan**: los informes que ya estaban
-    son de antes, y un 0 o un vacío dice la verdad —no se pidió, no se sabe— en
-    vez de inventar un valor. Es el mismo camino que usó Cartera para el máximo y
-    el mínimo (L12).
-    """
+def _aplicar_columnas_nuevas(conn: sqlite3.Connection) -> None:
     columnas = {
         fila[1]  # (cid, name, type, notnull, dflt_value, pk)
         for fila in conn.execute("PRAGMA table_info(trading_informe)")
     }
     if not columnas:
-        return  # la tabla todavía no existe: la crea el DDL, ya con las columnas
+        return
     for columna, tipo in COLUMNAS_NUEVAS:
         if columna not in columnas:
             conn.execute(
                 f"ALTER TABLE trading_informe ADD COLUMN {columna} {tipo}"
             )
+
+
+def _asegurar_columnas_nuevas(conn: sqlite3.Connection) -> None:
+    """Añade a una base anterior las columnas que se agregaron después."""
+    from core import db
+
+    db.asegurar_una_vez(conn, "trading_cols_nuevas", _aplicar_columnas_nuevas)
 
 
 def _fecha_de_analisis(hasta: object) -> tuple[str, str]:
@@ -3620,11 +3618,9 @@ def consejo_guardado(conn: sqlite3.Connection,
 
 
 def _tabla_existe(conn: sqlite3.Connection, nombre: str) -> bool:
-    fila = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-        (nombre,),
-    ).fetchone()
-    return fila is not None
+    from core import db
+
+    return db.existe_tabla(conn, nombre)
 
 
 def _a_decimal_positivo(crudo: object) -> Decimal | None:
@@ -3798,7 +3794,7 @@ def scorecard_consejo(
     }
 
 
-def _asegurar_tabla_tesis(conn: sqlite3.Connection) -> None:
+def _crear_tabla_tesis(conn: sqlite3.Connection) -> None:
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS trading_tesis (
@@ -3811,6 +3807,12 @@ def _asegurar_tabla_tesis(conn: sqlite3.Connection) -> None:
         );
         """
     )
+
+
+def _asegurar_tabla_tesis(conn: sqlite3.Connection) -> None:
+    from core import db
+
+    db.asegurar_una_vez(conn, "trading_tesis", _crear_tabla_tesis)
 
 
 def _fila_tesis_a_dict(fila: sqlite3.Row) -> dict:

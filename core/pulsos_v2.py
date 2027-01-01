@@ -77,11 +77,17 @@ _RE_NUMERO = re.compile(r"(\d+(?:[.,]\d+)?)")
 _RE_FECHA_ISO = re.compile(r"(20\d{2}-\d{2}-\d{2})")
 
 
-def asegurar_tablas_v2(conn: sqlite3.Connection) -> None:
+def _aplicar_tablas_v2(conn: sqlite3.Connection) -> None:
     pulsos.asegurar_tablas(conn)
     for ddl in TABLAS_V2:
         conn.execute(ddl)
     conn.commit()
+
+
+def asegurar_tablas_v2(conn: sqlite3.Connection) -> None:
+    from core import db
+
+    db.asegurar_una_vez(conn, "pulsos_v2", _aplicar_tablas_v2)
 
 
 # ---------------------------------------------------------------------------
@@ -89,10 +95,9 @@ def asegurar_tablas_v2(conn: sqlite3.Connection) -> None:
 # ---------------------------------------------------------------------------
 
 def _tabla_prefs(conn: sqlite3.Connection) -> str:
-    fila = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='preferencias'"
-    ).fetchone()
-    return "preferencias" if fila is not None else "proactivo_preferencia"
+    from core import db
+
+    return "preferencias" if db.existe_tabla(conn, "preferencias") else "proactivo_preferencia"
 
 
 def _leer_pref(conn: sqlite3.Connection, clave: str, defecto: str = "") -> str:
@@ -114,15 +119,24 @@ def _escribir_pref(conn: sqlite3.Connection, clave: str, valor: str) -> None:
 
 
 def leer_dial(conn: sqlite3.Connection) -> dict[str, Any]:
-    modo = _leer_pref(conn, CLAVE_DIAL, "normal").strip().lower()
+    asegurar_tablas_v2(conn)
+    tabla = _tabla_prefs(conn)
+    filas = {
+        str(r["clave"]): str(r["valor"])
+        for r in conn.execute(
+            f"SELECT clave, valor FROM {tabla} WHERE clave IN (?, ?, ?)",
+            (CLAVE_DIAL, CLAVE_SILENCIADOS, CLAVE_SIN_SPOILERS),
+        ).fetchall()
+    }
+    modo = filas.get(CLAVE_DIAL, "normal").strip().lower()
     if modo not in MODOS_DIAL:
         modo = "normal"
-    raw_sil = _leer_pref(conn, CLAVE_SILENCIADOS, "[]")
+    raw_sil = filas.get(CLAVE_SILENCIADOS, "[]")
     try:
         silenciados = [str(x) for x in json.loads(raw_sil) if str(x).strip()]
     except Exception:
         silenciados = []
-    sin_spoilers = _leer_pref(conn, CLAVE_SIN_SPOILERS, "0").strip() in ("1", "true", "si")
+    sin_spoilers = filas.get(CLAVE_SIN_SPOILERS, "0").strip() in ("1", "true", "si")
     return {
         "modo": modo,
         "silenciados": sorted(set(silenciados)),
@@ -377,13 +391,10 @@ def _extraer_precio_num(texto: str) -> float | None:
 
 def evaluar_precios_objetivo(conn: sqlite3.Connection, momento: datetime) -> dict[str, Any] | None:
     """Comprueba `trading_tesis` contra `markets_precio` para avisar en tiempo real."""
-    has_tesis = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='trading_tesis'"
-    ).fetchone()
-    has_precios = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='markets_precio'"
-    ).fetchone()
-    if not (has_tesis and has_precios):
+    from core import db
+
+    tablas = db.tablas_existentes(conn)
+    if not ({"trading_tesis", "markets_precio"} <= tablas):
         return None
 
     precios = {
@@ -391,10 +402,7 @@ def evaluar_precios_objetivo(conn: sqlite3.Connection, momento: datetime) -> dic
         for r in conn.execute("SELECT instrumento, precio, moneda FROM markets_precio").fetchall()
     }
     # Mapear también tickers desde markets_instrumento
-    has_inst = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='markets_instrumento'"
-    ).fetchone()
-    if has_inst:
+    if "markets_instrumento" in tablas:
         for r in conn.execute("SELECT instrumento, ticker FROM markets_instrumento").fetchall():
             inst = str(r["instrumento"]).upper()
             tk = str(r["ticker"] or "").upper()
@@ -518,10 +526,9 @@ def evaluar_serendipia(
     """Miércoles/jueves 17:00–20:30: conecta un tema reciente del chat con tu archivo antiguo."""
     if momento.weekday() not in (2, 3) or not (17 <= momento.hour <= 20):
         return None
-    has_cerebro = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='cerebro_nota'"
-    ).fetchone()
-    if not has_cerebro:
+    from core import db
+
+    if not db.existe_tabla(conn, "cerebro_nota"):
         return None
 
     env_st = (os.environ.get("VICTORIA_HERMES_STATE_DB") or "").strip()
@@ -625,10 +632,12 @@ def generar_datos_wrapped(
         mes_obj = ref.strftime("%Y-%m")
     mes_prev = _mes_anterior(mes_obj)
 
+    from core import db
+
+    tablas = db.tablas_existentes(conn)
+
     def _existe(tabla: str) -> bool:
-        return conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (tabla,)
-        ).fetchone() is not None
+        return tabla in tablas
 
     # 1. Finanzas (AvaricIA)
     fin = {

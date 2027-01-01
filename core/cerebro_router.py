@@ -53,6 +53,33 @@ def vaults_para_cerebro(shell) -> list[dict]:
     return salida
 
 
+def procesar_cuarentena_con_router(shell, *, limite: int = 5) -> dict:
+    """Procesa la cola de cuarentena usando el modelo grande del Router."""
+    from core import cerebro
+
+    vault_dirs = {v["nombre"]: Path(v["ruta"]) for v in shell._vaults_para_cerebro()}
+    with shell.conexion() as conn:
+        router_ia = rt.Router.desde_config(shell.config, conn=conn)
+
+        def _llamar_grande(prompt_sistema: str, prompt_usuario: str) -> tuple[str, str]:
+            res = router_ia.enviar(
+                rt.Peticion(
+                    pregunta=prompt_usuario,
+                    contexto=prompt_sistema,
+                    clasificacion="internal",
+                    modelo="grande",
+                    max_tokens=2500,
+                )
+            )
+            if not res.ok:
+                raise RuntimeError(res.error or "router rechazó la llamada")
+            return res.respuesta, f"{res.proveedor}/{res.modelo}"
+
+        return cerebro.procesar_cuarentena(
+            conn, _llamar_grande, limite=limite, vault_dirs=vault_dirs
+        )
+
+
 def crear_router(shell) -> APIRouter:
     """Construye el router de cerebro, consumo y alertas leyendo estado desde `shell`."""
     router = APIRouter()
@@ -145,8 +172,6 @@ def crear_router(shell) -> APIRouter:
     @router.get("/api/musica/wrapped/card")
     def api_musica_wrapped_card(periodo: str = "semanal"):
         """Genera y devuelve la tarjeta PNG del Wrapped de YouTube Music."""
-        from fastapi.responses import Response
-
         from core import musica
 
         with shell.conexion() as conn:
@@ -334,34 +359,8 @@ def crear_router(shell) -> APIRouter:
     @router.post("/api/cerebro/cuarentena/procesar")
     async def api_cerebro_procesar_cuarentena(cuerpo: dict = Body(default={})):
         """Procesa elementos pendientes en cuarentena con el modelo grande vía Router."""
-        from core import cerebro
-
         limite = max(1, min(int(cuerpo.get("limite") or 5), 20))
-        vault_dirs = {v["nombre"]: Path(v["ruta"]) for v in shell._vaults_para_cerebro()}
-
-        def _run():
-            with shell.conexion() as conn:
-                router_ia = rt.Router.desde_config(shell.config, conn=conn)
-
-                def _llamar_grande(prompt_sistema: str, prompt_usuario: str) -> tuple[str, str]:
-                    res = router_ia.enviar(
-                        rt.Peticion(
-                            pregunta=prompt_usuario,
-                            contexto=prompt_sistema,
-                            clasificacion="internal",
-                            modelo="grande",
-                            max_tokens=2500,
-                        )
-                    )
-                    if not res.ok:
-                        raise RuntimeError(res.error or "router rechazó la llamada")
-                    return res.respuesta, f"{res.proveedor}/{res.modelo}"
-
-                return cerebro.procesar_cuarentena(
-                    conn, _llamar_grande, limite=limite, vault_dirs=vault_dirs
-                )
-
-        return await run_in_threadpool(_run)
+        return await run_in_threadpool(procesar_cuarentena_con_router, shell, limite=limite)
 
     @router.post("/api/cerebro/cuarentena/{item_id}/resolver")
     def api_cerebro_resolver_cuarentena(item_id: int, cuerpo: dict = Body(...)):

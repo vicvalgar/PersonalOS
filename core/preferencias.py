@@ -124,6 +124,56 @@ def leer(conn: sqlite3.Connection, clave: str, defecto: str = "") -> str:
     return fila["valor"] if fila else defecto
 
 
+def leer_todas(conn: sqlite3.Connection) -> dict[str, str]:
+    """Lee todas las preferencias en una sola consulta."""
+    return {
+        fila["clave"]: fila["valor"]
+        for fila in conn.execute("SELECT clave, valor FROM preferencias").fetchall()
+    }
+
+
+def _resolver_orden_texto(
+    guardado: str,
+    conocidos: tuple[str, ...],
+    en_cuarentena: tuple[str, ...] = (),
+) -> list[tuple[str, bool]]:
+    orden, _ = _leer_orden(guardado, conocidos)
+    vistos = {nombre for nombre, _ in orden}
+    orden.extend(
+        (nombre, nombre in en_cuarentena)
+        for nombre in conocidos
+        if nombre not in vistos
+    )
+    if all(oculto for _, oculto in orden):
+        return [(nombre, False) for nombre in conocidos]
+    return orden
+
+
+def contexto_shell(
+    conn: sqlite3.Connection, nombres_modulos: list[str]
+) -> tuple[dict[str, str], list[str]]:
+    """Resuelve apariencia y módulos visibles en una sola lectura SQLite."""
+    prefs = leer_todas(conn)
+    elegido = prefs.get(CLAVE_TEMA, TEMA_POR_DEFECTO)
+    if elegido not in CLAVES_TEMA:
+        elegido = TEMA_POR_DEFECTO
+    ac = prefs.get(CLAVE_ACENTO, ACENTO_POR_DEFECTO)
+    if ac not in ACENTOS:
+        ac = ACENTO_POR_DEFECTO
+    apariencia_dict = {
+        "tema": elegido,
+        "tema_css": TEMA_CSS.get(elegido, ""),
+        "acento": ac,
+    }
+    orden_m = _resolver_orden_texto(
+        prefs.get(CLAVE_ORDEN_MODULOS, ""),
+        tuple(nombres_modulos),
+        MODULOS_EN_CUARENTENA,
+    )
+    visibles = [nombre for nombre, oculto in orden_m if not oculto]
+    return apariencia_dict, visibles
+
+
 def escribir(conn: sqlite3.Connection, clave: str, valor: str) -> None:
     """Guarda una clave. Elegir otra vez cambia el valor, no añade una fila."""
     conn.execute(
@@ -283,28 +333,8 @@ def _orden_efectivo(
     conocidos: tuple[str, ...],
     en_cuarentena: tuple[str, ...] = (),
 ) -> list[tuple[str, bool]]:
-    """El orden que se pinta: lo guardado y, al final, lo que no estaba.
-
-    Un bloque nuevo —o una base sin ninguna fila— no está en el valor guardado y
-    entra al final y visible: sin preferencia el orden es exactamente el de hoy,
-    y añadir un bloque no lo esconde.
-    """
-    orden, _ = _leer_orden(leer(conn, clave, ""), conocidos)
-    vistos = {nombre for nombre, _ in orden}
-    # Lo que no estaba entra al final y visible, con una excepción: un nombre en
-    # cuarentena entra oculto. Es el único caso en que uno nuevo no se pinta, y
-    # se decide por nombre y no por «todo lo que no estaba», que escondería
-    # también el módulo que se añada mañana.
-    orden.extend(
-        (nombre, nombre in en_cuarentena)
-        for nombre in conocidos
-        if nombre not in vistos
-    )
-    if all(oculto for _, oculto in orden):
-        # Una base editada a mano no puede dejar la portada —ni el menú— en
-        # blanco: sin nada a la vista, manda el orden de hoy con todo visible.
-        return [(nombre, False) for nombre in conocidos]
-    return orden
+    """El orden que se pinta: lo guardado y, al final, lo que no estaba."""
+    return _resolver_orden_texto(leer(conn, clave, ""), conocidos, en_cuarentena)
 
 
 def _texto_orden(orden: list[tuple[str, bool]]) -> str:

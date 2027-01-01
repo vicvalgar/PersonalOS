@@ -8,7 +8,6 @@ import sqlite3
 
 import pytest
 
-from core import ids
 from modules.finance import service as s
 
 

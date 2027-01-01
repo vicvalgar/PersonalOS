@@ -7,16 +7,10 @@ from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
+from core import db
+
 _CENTESIMA = Decimal("0.01")
 _DECIMA = Decimal("0.1")
-
-
-def _existe_tabla(conn: sqlite3.Connection, tabla: str) -> bool:
-    row = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-        (tabla,),
-    ).fetchone()
-    return row is not None
 
 
 def _r2(val: Decimal) -> Decimal:
@@ -30,30 +24,44 @@ def resumen_patrimonio(
 ) -> dict[str, Any]:
     """Calcula el patrimonio neto total, cashflow mensual y proyección lineal en EUR."""
     mes_ref = (mes or "").strip() or date.today().strftime("%Y-%m")
+    tablas = db.tablas_existentes(conn)
 
     liquidez = Decimal("0.00")
     cuentas_count = 0
     tipos_fx: dict[str, Decimal] = {"EUR": Decimal("1")}
 
-    if _existe_tabla(conn, "markets_tipo_cambio"):
+    if "markets_tipo_cambio" in tablas:
         from modules.markets import service as mkt_svc
 
         tipos_cargados, _ = mkt_svc.leer_tipos(conn)
         tipos_fx.update(tipos_cargados)
 
-    if _existe_tabla(conn, "finance_cuenta") and _existe_tabla(conn, "finance_transaccion"):
-        from modules.finance import service as fin_svc
-
-        ctas = fin_svc.cuentas(conn)
-        cuentas_count = len(ctas)
-        for cta in ctas:
-            saldo_eur = Decimal(fin_svc.saldo(conn, cta.id)) / Decimal("100")
-            if cta.moneda == "EUR":
+    if "finance_cuenta" in tablas and "finance_transaccion" in tablas:
+        filas_saldos = conn.execute(
+            """
+            SELECT c.id, c.moneda,
+                   COALESCE(SUM(
+                       CASE WHEN t.tipo = 'ingreso' THEN t.importe
+                            WHEN t.tipo IS NOT NULL THEN -t.importe
+                            ELSE 0 END
+                   ), 0) AS saldo
+            FROM finance_cuenta c
+            LEFT JOIN finance_transaccion t
+                ON t.cuenta_id = c.id AND t.deleted_at IS NULL
+            WHERE c.deleted_at IS NULL
+            GROUP BY c.id, c.moneda
+            """
+        ).fetchall()
+        cuentas_count = len(filas_saldos)
+        for fila in filas_saldos:
+            saldo_eur = Decimal(int(fila["saldo"] or 0)) / Decimal("100")
+            moneda = fila["moneda"]
+            if moneda == "EUR":
                 liquidez += saldo_eur
-            elif cta.moneda in tipos_fx and tipos_fx[cta.moneda] > 0:
+            elif moneda in tipos_fx and tipos_fx[moneda] > 0:
                 from modules.markets import service as mkt_svc
 
-                conv = mkt_svc.a_eur(saldo_eur, cta.moneda, tipos_fx)
+                conv = mkt_svc.a_eur(saldo_eur, moneda, tipos_fx)
                 if conv is not None:
                     liquidez += conv
 
@@ -62,13 +70,13 @@ def resumen_patrimonio(
     posiciones_count = 0
     posiciones_valoradas = 0
 
-    if _existe_tabla(conn, "markets_operacion"):
+    if "markets_operacion" in tablas:
         from modules.markets import service as mkt_svc
 
         cart = mkt_svc.cartera(conn)
         posiciones_count = len(cart.posiciones)
-        precios = mkt_svc.precios(conn) if _existe_tabla(conn, "markets_precio") else {}
-        mapa = mkt_svc.mapeos(conn) if _existe_tabla(conn, "markets_instrumento") else {}
+        precios = mkt_svc.precios(conn) if "markets_precio" in tablas else {}
+        mapa = mkt_svc.mapeos(conn) if "markets_instrumento" in tablas else {}
         cart_m = mkt_svc.aplicar_monedas(cart, mapa)
         for pos in cart_m.posiciones:
             precio = precios.get(pos.instrumento)
@@ -91,7 +99,7 @@ def resumen_patrimonio(
     te_deben = Decimal("0.00")
     debes = Decimal("0.00")
     deudas_abiertas_count = 0
-    if _existe_tabla(conn, "finance_deuda"):
+    if "finance_deuda" in tablas:
         row_d = conn.execute(
             "SELECT COALESCE(SUM(importe), 0) AS total, COUNT(*) AS n "
             "FROM finance_deuda "
@@ -106,7 +114,7 @@ def resumen_patrimonio(
 
     ingresos_mes = Decimal("0.00")
     gastos_mes = Decimal("0.00")
-    if _existe_tabla(conn, "finance_transaccion") and _existe_tabla(conn, "finance_cuenta"):
+    if "finance_transaccion" in tablas and "finance_cuenta" in tablas:
         filas_m = conn.execute(
             """
             SELECT t.tipo, COALESCE(SUM(t.importe), 0) AS total

@@ -8,6 +8,7 @@ Estética unificada: **Engraving / Risograph Edition**
 
 from __future__ import annotations
 
+from functools import lru_cache
 import math
 import os
 import re
@@ -73,8 +74,9 @@ RUTAS_SERIF_REG = [
 ]
 
 
+@lru_cache(maxsize=64)
 def _fuente(tam: int, bold: bool = False, serif: bool = False) -> ImageFont.ImageFont:
-    """Busca una fuente del sistema (serif para grabado, sans para datos)."""
+    """Busca y cachea una fuente del sistema (serif para grabado, sans para datos)."""
     if serif:
         rutas = RUTAS_SERIF_BOLD if bold else RUTAS_SERIF_REG
     else:
@@ -268,13 +270,12 @@ def _dibujar_panel_grabado(
             draw.line([(cx, cy), (cx, cy + dy * tick)], fill=COBALT_TEXTO, width=2)
 
 
-def _pegar_emblema_victoria(img: Image.Image, x: int, y: int, size: int = 86) -> bool:
-    """Estampa el emblema grabado de VictorIA en tinta cobalto/blanco si el asset existe."""
+@lru_cache(maxsize=8)
+def _cargar_emblema_victoria(size: int) -> Image.Image | None:
     if not EMBLEMA_RUTA.exists():
-        return False
+        return None
     try:
         asset = Image.open(EMBLEMA_RUTA).convert("RGB")
-        # Recorte cuadrado centrado para llenar todo el cuadro sin bandas laterales
         w, h = asset.size
         lado = min(w, h)
         left = (w - lado) // 2
@@ -284,10 +285,42 @@ def _pegar_emblema_victoria(img: Image.Image, x: int, y: int, size: int = 86) ->
         draw_s = ImageDraw.Draw(asset)
         draw_s.rectangle([0, 0, size - 1, size - 1], outline=COBALT_BORDE, width=2)
         draw_s.rectangle([2, 2, size - 3, size - 3], outline=COBALT_ACENTO, width=1)
-        img.paste(asset, (x, y))
-        return True
+        return asset
     except Exception:
+        return None
+
+
+def _dibujar_cuadrante_grabado(
+    draw: ImageDraw.Draw,
+    px: int,
+    py: int,
+    col_w: int,
+    row_h: int,
+    kicker: str,
+    titulo: str,
+    f_tag,
+    f_sec,
+    hi: bool = False,
+) -> None:
+    _dibujar_panel_grabado(
+        draw,
+        [px, py, px + col_w, py + row_h],
+        fill=COBALT_PANEL_HI if hi else COBALT_PANEL,
+        outline=COBALT_BORDE if hi else COBALT_BORDE_SUAVE,
+        width=2 if hi else 1,
+    )
+    draw.text((px + 20, py + 16), kicker, fill=COBALT_SOL if hi else COBALT_CIELO_AZUL, font=f_tag)
+    draw.text((px + 20, py + 36), titulo, fill=COBALT_TEXTO, font=f_sec)
+    draw.line([(px + 20, py + 68), (px + col_w - 20, py + 68)], fill=COBALT_BORDE_SUAVE, width=1)
+
+
+def _pegar_emblema_victoria(img: Image.Image, x: int, y: int, size: int = 86) -> bool:
+    """Estampa el emblema grabado de VictorIA en tinta cobalto/blanco si el asset existe."""
+    asset = _cargar_emblema_victoria(size)
+    if asset is None:
         return False
+    img.paste(asset, (x, y))
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -736,16 +769,7 @@ def generar_tarjeta_resumen(datos: dict, ruta_salida: Path | str) -> Path:
     y2 = y1 + row_h + gap
 
     def panel(px, py, kicker, titulo, hi=False):
-        _dibujar_panel_grabado(
-            draw,
-            [px, py, px + col_w, py + row_h],
-            fill=COBALT_PANEL_HI if hi else COBALT_PANEL,
-            outline=COBALT_BORDE if hi else COBALT_BORDE_SUAVE,
-            width=2 if hi else 1,
-        )
-        draw.text((px + 20, py + 16), kicker, fill=COBALT_SOL if hi else COBALT_CIELO_AZUL, font=f_tag)
-        draw.text((px + 20, py + 36), titulo, fill=COBALT_TEXTO, font=f_sec)
-        draw.line([(px + 20, py + 68), (px + col_w - 20, py + 68)], fill=COBALT_BORDE_SUAVE, width=1)
+        _dibujar_cuadrante_grabado(draw, px, py, col_w, row_h, kicker, titulo, f_tag, f_sec, hi=hi)
 
     cartera = datos.get("cartera") or {}
     panel(x0, y1, "01 · INVERSIONES", "Cartera", hi=True)
@@ -1426,16 +1450,7 @@ def generar_tarjeta_briefing(datos_briefing: dict, ruta_salida: Path | str) -> P
     x_der = x0 + col_w + gap
 
     def panel(px, py, kicker, titulo, hi=False):
-        _dibujar_panel_grabado(
-            draw,
-            [px, py, px + col_w, py + row_h],
-            fill=COBALT_PANEL_HI if hi else COBALT_PANEL,
-            outline=COBALT_BORDE if hi else COBALT_BORDE_SUAVE,
-            width=2 if hi else 1,
-        )
-        draw.text((px + 20, py + 16), kicker, fill=COBALT_SOL if hi else COBALT_CIELO_AZUL, font=f_tag)
-        draw.text((px + 20, py + 36), titulo, fill=COBALT_TEXTO, font=f_sec)
-        draw.line([(px + 20, py + 68), (px + col_w - 20, py + 68)], fill=COBALT_BORDE_SUAVE, width=1)
+        _dibujar_cuadrante_grabado(draw, px, py, col_w, row_h, kicker, titulo, f_tag, f_sec, hi=hi)
 
     # 01 · Alertas activas
     panel(x0, y1, "01 · VIGILANCIA", "Alertas Activas", hi=hay_alerta_relevante)

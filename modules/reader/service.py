@@ -900,7 +900,7 @@ def estadisticas_lectura(parrafos: list[str], parrafo_actual: int = 0) -> dict:
     }
 
 
-def _asegurar_tabla_cita(conn: sqlite3.Connection) -> None:
+def _crear_tabla_cita(conn: sqlite3.Connection) -> None:
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS reader_cita (
@@ -913,6 +913,12 @@ def _asegurar_tabla_cita(conn: sqlite3.Connection) -> None:
         )
         """
     )
+
+
+def _asegurar_tabla_cita(conn: sqlite3.Connection) -> None:
+    from core import db
+
+    db.asegurar_una_vez(conn, "reader_cita", _crear_tabla_cita)
 
 
 def guardar_cita(

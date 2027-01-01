@@ -693,23 +693,12 @@ TABLAS_PRECIOS = [
 TABLAS.extend(TABLAS_PRECIOS)
 
 
-def _asegurar_columna_nombre(conn: sqlite3.Connection) -> None:
-    """Añade `nombre` a una base creada antes de que existiera, y la siembra.
-
-    `CREATE TABLE IF NOT EXISTS` no toca una tabla que ya existe, así que una
-    base vieja se quedaría sin la columna y la pantalla sin nombre que pintar.
-    Se añade y se rellena **sólo** con lo que la fila ya tiene: cuando el
-    `instrumento` guardado ya es un nombre legible se copia; cuando es un código
-    —un ISIN, un ticker— se queda en NULL, que es la verdad: ese nombre no está
-    en la base y no se inventa.
-    """
+def _aplicar_columna_nombre(conn: sqlite3.Connection) -> None:
     columnas = {
         fila[1]  # (cid, name, type, notnull, dflt_value, pk)
         for fila in conn.execute("PRAGMA table_info(markets_instrumento)")
     }
-    if not columnas:
-        return  # la tabla todavía no existe: la crea el DDL, ya con la columna
-    if COLUMNA_NOMBRE in columnas:
+    if not columnas or COLUMNA_NOMBRE in columnas:
         return
     conn.execute(f"ALTER TABLE markets_instrumento ADD COLUMN {COLUMNA_NOMBRE} TEXT")
     for instrumento, ticker in conn.execute(
@@ -720,6 +709,13 @@ def _asegurar_columna_nombre(conn: sqlite3.Connection) -> None:
                 "UPDATE markets_instrumento SET nombre = ? WHERE instrumento = ?",
                 (instrumento.strip(), instrumento),
             )
+
+
+def _asegurar_columna_nombre(conn: sqlite3.Connection) -> None:
+    """Añade `nombre` a una base creada antes de que existiera, y la siembra."""
+    from core import db
+
+    db.asegurar_una_vez(conn, "markets_col_nombre", _aplicar_columna_nombre)
 
 
 def mapear(conn: sqlite3.Connection, instrumento: str, ticker: str,
@@ -815,25 +811,25 @@ def mapeos(conn: sqlite3.Connection) -> dict[str, dict]:
 COLUMNAS_OHLC = ("maximo", "minimo")
 
 
-def _asegurar_columnas_ohlc(conn: sqlite3.Connection) -> None:
-    """Añade `maximo` y `minimo` a una base creada antes de que existieran.
-
-    `CREATE TABLE IF NOT EXISTS` no toca una tabla que ya existe, así que una
-    base vieja se quedaría sin las columnas y el guardado fallaría. Se añaden
-    como nulas y **no se rellenan**: las filas que ya estaban quedan en NULL,
-    que es la verdad — ese día no se guardó el máximo ni el mínimo.
-    """
+def _aplicar_columnas_ohlc(conn: sqlite3.Connection) -> None:
     columnas = {
         fila[1]  # (cid, name, type, notnull, dflt_value, pk)
         for fila in conn.execute("PRAGMA table_info(markets_precio_historial)")
     }
     if not columnas:
-        return  # la tabla todavía no existe: la crea el DDL, ya con las columnas
+        return
     for columna in COLUMNAS_OHLC:
         if columna not in columnas:
             conn.execute(
                 f"ALTER TABLE markets_precio_historial ADD COLUMN {columna} TEXT"
             )
+
+
+def _asegurar_columnas_ohlc(conn: sqlite3.Connection) -> None:
+    """Añade `maximo` y `minimo` a una base creada antes de que existieran."""
+    from core import db
+
+    db.asegurar_una_vez(conn, "markets_cols_ohlc", _aplicar_columnas_ohlc)
 
 
 def guardar_cierres(conn: sqlite3.Connection, instrumento: str,
@@ -909,8 +905,7 @@ def variacion_del_dia(cierres: list[dict]) -> Decimal | None:
     return (ultimo - anterior) / anterior * 100
 
 
-def _asegurar_tabla_valoracion_mercado(conn: sqlite3.Connection) -> None:
-    """Crea `markets_valoracion_mercado` en bases creadas antes de A11."""
+def _crear_tabla_valoracion_mercado(conn: sqlite3.Connection) -> None:
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS markets_valoracion_mercado (
@@ -922,6 +917,13 @@ def _asegurar_tabla_valoracion_mercado(conn: sqlite3.Connection) -> None:
         );
         """
     )
+
+
+def _asegurar_tabla_valoracion_mercado(conn: sqlite3.Connection) -> None:
+    """Crea `markets_valoracion_mercado` en bases creadas antes de A11."""
+    from core import db
+
+    db.asegurar_una_vez(conn, "markets_val_mercado", _crear_tabla_valoracion_mercado)
 
 
 def historial(conn: sqlite3.Connection) -> list[dict]:

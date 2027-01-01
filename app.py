@@ -9,21 +9,16 @@ Si un módulo falta, el dashboard sigue funcionando (ADR 003, regla 1).
 
 from __future__ import annotations
 
-import hmac as hmac_mod
-import os
-import sqlite3
-import subprocess
-import sys
-import threading
-import time
-import urllib.error
-import urllib.parse
-import urllib.request
 from contextlib import asynccontextmanager, contextmanager
+from contextvars import ContextVar
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Callable
+import hmac as hmac_mod
+import os
+import sys
+import time
+import urllib.parse
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
@@ -47,26 +42,7 @@ from core.money import formatear
 from modules.agenda import diaria as agenda_diaria
 from modules.agenda import router as agenda_router
 from modules.capture import router as capture_router
-from modules.capture.router import (
-    CARPETA_ADJUNTOS,
-    MINIATURA_ESPERA,
-    MINIATURA_TIEMPO,
-    MINIATURA_TIPOS,
-    _RedireccionSoloACasa,
-    _abrir_lectura,
-    _bajar_miniatura,
-    _clave_de_adjunto,
-    _clave_de_miniatura,
-    _guardar_cache,
-    _leer,
-    _leer_adjunto,
-    _og_image,
-    _ruta_fallo,
-    _titulo_y_dominio,
-    _url_publica,
-)
 from modules.finance import router as finance_router
-from modules.finance import service as fin
 from modules.markets import router as markets_router
 from modules.reader import router as reader_router
 from modules.reader import service as lectura
@@ -82,19 +58,70 @@ config = cfg.cargar()
 RUTA_DB = config.datos / "victoria.db"
 
 
+_CONN_PETICION: ContextVar[list | None] = ContextVar("victoria_conn_peticion", default=None)
+
+
 def abrir_conexion():
-    """Una conexión por consulta: SQLite no cruza hilos."""
+    """Una conexión directa a la base actual."""
     return db.conectar(RUTA_DB)
 
 
 @contextmanager
 def conexion():
-    """Gestor de contexto: abre, entrega y cierra. Los módulos no cierran nada."""
+    """Gestor de contexto: reutiliza la conexión activa de la petición si existe.
+
+    Dentro de una petición HTTP (o llamadas anidadas), abre una única conexión
+    SQLite para `RUTA_DB` y la cierra al finalizar la petición, evitando abrir
+    y cerrar 5–7 conexiones por render.
+    """
+    caja = _CONN_PETICION.get()
+    if caja is not None:
+        par = caja[0]
+        if par is not None and par[0] == RUTA_DB:
+            yield par[1]
+            return
+        if par is not None:
+            try:
+                par[1].close()
+            except Exception:
+                pass
+            caja[0] = None
+        conn = db.conectar(RUTA_DB)
+        caja[0] = (RUTA_DB, conn)
+        yield conn
+        return
+
     conn = db.conectar(RUTA_DB)
+    token = _CONN_PETICION.set([(RUTA_DB, conn)])
     try:
         yield conn
     finally:
+        _CONN_PETICION.reset(token)
         conn.close()
+
+
+class _MiddlewareConexionPorPeticion:
+    """Agrupa todas las lecturas SQLite de una petición HTTP en una sola conexión."""
+
+    def __init__(self, app_asgi):
+        self.app = app_asgi
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        caja: list = [None]
+        token = _CONN_PETICION.set(caja)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            _CONN_PETICION.reset(token)
+            if caja[0] is not None:
+                try:
+                    caja[0][1].close()
+                except Exception:
+                    pass
+                caja[0] = None
 
 
 modulos = registry.construir(conexion, config)
@@ -204,6 +231,8 @@ async def _vida(_app: FastAPI):
 
 
 app = FastAPI(title="PersonalOS", docs_url=None, redoc_url=None, lifespan=_vida)
+# Una única conexión SQLite por petición HTTP (cierra al terminar).
+app.add_middleware(_MiddlewareConexionPorPeticion)
 # Optimización de carga web: compresión GZip transparente para respuestas > 1KB
 # (el HTML de cada pantalla y las hojas de estilo).
 app.add_middleware(GZipMiddleware, minimum_size=1000)
@@ -306,8 +335,7 @@ def _contexto(request: Request, activo: str, **extra) -> dict:
     """
     nombres = [m.nombre for m in modulos]
     with conexion() as conn:
-        apariencia = pref.apariencia(conn)
-        visibles = pref.modulos_visibles(conn, nombres)
+        apariencia, visibles = pref.contexto_shell(conn, nombres)
     por_nombre = {m.nombre: m for m in modulos}
     return {
         "request": request,
@@ -320,24 +348,26 @@ def _contexto(request: Request, activo: str, **extra) -> dict:
     }
 
 
-def _version_de_la_hoja() -> int:
-    """El sello de las hojas visuales, para evitar CSS obsoleto en caché.
+_HOJA_V_CACHE: tuple[float, int] = (0.0, 0)
+_HOJAS_CSS = (
+    RAIZ / "ui" / "static" / "tokens.css",
+    RAIZ / "ui" / "static" / "app.css",
+)
 
-    `StaticFiles` no manda `Cache-Control`, así que el navegador revalida por
-    heurística con `Last-Modified` y puede quedarse con la hoja anterior un buen
-    rato. Pasó de verdad: se cambiaban los colores, se medían en el render y el
-    usuario seguía viendo los de antes. El `?v=` sale de la fecha del fichero,
-    así que cambia cuando cambia cualquiera de las hojas visuales y no hay que
-    acordarse de subirlo a mano.
-    """
+
+def _version_de_la_hoja() -> int:
+    """El sello de las hojas visuales, cacheado brevemente para evitar stat por petición."""
+    global _HOJA_V_CACHE
+    ahora = time.monotonic()
+    ts_cache, val_cache = _HOJA_V_CACHE
+    if val_cache and (ahora - ts_cache) < 2.0:
+        return val_cache
     try:
-        hojas = (
-            RAIZ / "ui" / "static" / "tokens.css",
-            RAIZ / "ui" / "static" / "app.css",
-        )
-        return max(int(hoja.stat().st_mtime) for hoja in hojas)
+        valor = max(int(hoja.stat().st_mtime) for hoja in _HOJAS_CSS)
     except OSError:
-        return 0
+        valor = 0
+    _HOJA_V_CACHE = (ahora, valor)
+    return valor
 
 
 # --- Portada -----------------------------------------------------------------
@@ -511,23 +541,17 @@ def _portada_notas() -> dict:
 
 
 def _portada_pendientes() -> dict:
-    """Lo que espera una decisión: deudas pendientes y gastos sin confirmar.
-
-    Las deudas las cuenta el servicio (`deudas` ya excluye las saldadas y las
-    quitadas). Los borradores son gastos compartidos en estado `borrador`: un
-    gasto que todavía no es un gasto y espera que alguien lo cierre.
-    """
+    """Lo que espera una decisión: deudas pendientes y gastos sin confirmar (O(1) SQL)."""
     if _modulo("finance") is None:
         return {"deudas": 0, "borradores": 0}
     with conexion() as conn:
-        deudas = fin.deudas(conn)
-        borradores = [
-            gasto
-            for grupo in fin.grupos(conn)
-            for gasto in fin.gastos_compartidos(conn, grupo.id)
-            if gasto.estado == "borrador"
-        ]
-    return {"deudas": len(deudas), "borradores": len(borradores)}
+        n_deudas = conn.execute(
+            "SELECT COUNT(*) FROM finance_deuda WHERE saldada_at IS NULL AND deleted_at IS NULL"
+        ).fetchone()[0]
+        n_borradores = conn.execute(
+            "SELECT COUNT(*) FROM finance_gasto_compartido WHERE estado = 'borrador' AND deleted_at IS NULL"
+        ).fetchone()[0]
+    return {"deudas": int(n_deudas), "borradores": int(n_borradores)}
 
 
 # La columna de cada bloque de la portada. La decide el bloque y no el orden:

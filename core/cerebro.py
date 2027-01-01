@@ -648,7 +648,7 @@ def buscar(
     return resultados
 
 
-def _asegurar_tabla_embedding(conn: sqlite3.Connection) -> None:
+def _crear_tabla_embedding(conn: sqlite3.Connection) -> None:
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS cerebro_embedding (
@@ -662,6 +662,12 @@ def _asegurar_tabla_embedding(conn: sqlite3.Connection) -> None:
         )
         """
     )
+
+
+def _asegurar_tabla_embedding(conn: sqlite3.Connection) -> None:
+    from core import db
+
+    db.asegurar_una_vez(conn, "cerebro_embedding", _crear_tabla_embedding)
 
 
 def _tokens_semanticos(texto: str) -> list[str]:
@@ -818,7 +824,7 @@ def buscar_hibrido(
     fts_rank = {(r["vault"], r["ruta"]): idx + 1 for idx, r in enumerate(fts_res)}
 
     q_vec = vectorizar_texto(consulta_limpia, dim=_EMBEDDING_DIM)
-    vec_hits: list[tuple[float, sqlite3.Row]] = []
+    vec_hits: list[tuple[float, str, str]] = []
     cos_map: dict[tuple[str, str], float] = {}
 
     if any(q_vec):
@@ -830,12 +836,12 @@ def buscar_hibrido(
         if carpeta:
             filtros.append("n.carpeta = ?")
             params.append(carpeta)
+        # Escaneo vectorial ligero: evita unir `cerebro_fts` (cuerpo completo)
+        # sobre todo el vault; los textos se cargan solo para el top-pool ganador.
         sql = f"""
-            SELECT n.vault, n.ruta, n.titulo, n.carpeta, n.tags, n.encabezados, n.resumen,
-                   e.dim, e.vector, COALESCE(f.cuerpo, '') AS cuerpo
+            SELECT e.vault, e.ruta, e.dim, e.vector
             FROM cerebro_embedding e
             JOIN cerebro_nota n ON e.vault = n.vault AND e.ruta = n.ruta
-            LEFT JOIN cerebro_fts f ON f.vault = n.vault AND f.ruta = n.ruta
             WHERE {' AND '.join(filtros)}
         """
         for row in conn.execute(sql, params).fetchall():
@@ -844,16 +850,45 @@ def buscar_hibrido(
             clave = (row["vault"], row["ruta"])
             cos_map[clave] = sim
             if sim >= 0.08:
-                vec_hits.append((sim, row))
+                vec_hits.append((sim, row["vault"], row["ruta"]))
 
-    vec_hits.sort(key=lambda item: (-item[0], item[1]["vault"], item[1]["ruta"]))
+    vec_hits.sort(key=lambda item: (-item[0], item[1], item[2]))
     vec_top = vec_hits[:pool]
-    vec_rank = {(row["vault"], row["ruta"]): idx + 1 for idx, (_sim, row) in enumerate(vec_top)}
-    vec_rows = {(row["vault"], row["ruta"]): row for _sim, row in vec_top}
+    vec_rank = {(v, r): idx + 1 for idx, (_sim, v, r) in enumerate(vec_top)}
 
     claves = set(fts_rank) | set(vec_rank)
     if not claves:
         return []
+
+    # Cargar metadatos, cuerpo y backlinks solo para los hits semánticos fuera de FTS.
+    solo_vec = [clave for clave in vec_rank if clave not in fts_map]
+    vec_rows: dict[tuple[str, str], sqlite3.Row] = {}
+    backlinks_map: dict[tuple[str, str], int] = {}
+    if solo_vec:
+        conds = " OR ".join("(n.vault = ? AND n.ruta = ?)" for _ in solo_vec)
+        flat_params = [x for par in solo_vec for x in par]
+        for row in conn.execute(
+            f"""
+            SELECT n.vault, n.ruta, n.titulo, n.carpeta, n.tags, n.encabezados, n.resumen,
+                   COALESCE(f.cuerpo, '') AS cuerpo
+            FROM cerebro_nota n
+            LEFT JOIN cerebro_fts f ON f.vault = n.vault AND f.ruta = n.ruta
+            WHERE {conds}
+            """,
+            flat_params,
+        ).fetchall():
+            vec_rows[(row["vault"], row["ruta"])] = row
+        conds_bl = " OR ".join("(vault = ? AND destino_ruta = ?)" for _ in solo_vec)
+        for row in conn.execute(
+            f"""
+            SELECT vault, destino_ruta, COUNT(*) AS n
+            FROM cerebro_enlace
+            WHERE {conds_bl}
+            GROUP BY vault, destino_ruta
+            """,
+            flat_params,
+        ).fetchall():
+            backlinks_map[(row["vault"], row["destino_ruta"])] = int(row["n"])
 
     tokens = _tokens_fts(consulta_limpia)
     ordenados: list[tuple[float, float, str, dict[str, Any]]] = []
@@ -879,10 +914,6 @@ def buscar_hibrido(
             enc_list = json.loads(row["encabezados"] or "[]")
             enc_cercano = _encabezado_cercano(enc_list, row["cuerpo"] or "", tokens)
             cita = f"{row['vault']}:{row['ruta']}#{enc_cercano}" if enc_cercano else f"{row['vault']}:{row['ruta']}"
-            backlinks = conn.execute(
-                "SELECT COUNT(*) FROM cerebro_enlace WHERE vault = ? AND destino_ruta = ?",
-                (row["vault"], row["ruta"]),
-            ).fetchone()[0]
             frag = (row["resumen"] or row["cuerpo"][:220] or "").strip()
             item = {
                 "vault": row["vault"],
@@ -893,7 +924,7 @@ def buscar_hibrido(
                 "cita": cita,
                 "encabezado": enc_cercano,
                 "fragmento": frag,
-                "backlinks": int(backlinks),
+                "backlinks": backlinks_map.get(clave, 0),
             }
         sim_val = round(max(0.0, cos_map.get(clave, 0.0)), 3)
         item["modo"] = modo

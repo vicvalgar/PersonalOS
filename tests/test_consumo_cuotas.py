@@ -83,10 +83,12 @@ def test_gemini_paid_calcula_restante_calibracion_y_alertas(entorno, monkeypatch
         assert res_cal["restante_usd"] == pytest.approx(1.00, abs=0.01)
         assert res_cal["estado"] == "alta"
 
+        ahora_iso = datetime.now(timezone.utc).isoformat()
         conn.execute(
             "INSERT INTO router_tool_call_log "
             "(proveedor, modelo, clasificacion, hash_payload, prompt_tokens, completion_tokens, coste, resultado, creado_en) "
-            "VALUES ('gemini-paid', 'gemini-3-flash-preview', 'internal', 'h1', 0, 1000000, 0.0, 'ok', '2026-12-24T01:00:00+00:00')"
+            "VALUES ('gemini-paid', 'gemini-3-flash-preview', 'internal', 'h1', 0, 1000000, 0.0, 'ok', ?)",
+            (ahora_iso,),
         )
         conn.commit()
         res_ago = consumo.resumen_gemini_paid(conn)

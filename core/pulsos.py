@@ -116,11 +116,17 @@ def en_horario_silencio(momento: datetime) -> bool:
     return t >= SILENCIO_INICIO or t < SILENCIO_FIN
 
 
-def asegurar_tablas(conn: sqlite3.Connection) -> None:
-    """Crea tablas de pulsos si faltan (idempotente)."""
+def _aplicar_tablas(conn: sqlite3.Connection) -> None:
     for ddl in TABLAS:
         conn.execute(ddl)
     conn.commit()
+
+
+def asegurar_tablas(conn: sqlite3.Connection) -> None:
+    """Crea tablas de pulsos si faltan (una sola vez por base en disco)."""
+    from core import db
+
+    db.asegurar_una_vez(conn, "pulsos_v1", _aplicar_tablas)
 
 
 def domingo_pascua(anio: int) -> date:
@@ -142,8 +148,11 @@ def domingo_pascua(anio: int) -> date:
     return date(anio, mes, dia)
 
 
+_FECHAS_YAML_CACHE: dict[str, tuple[int, int, dict[str, Any]]] = {}
+
+
 def _cargar_config_fechas(config_path: Path | None = None) -> dict[str, Any]:
-    """Lee `data/fechas_especiales.yaml` (o `VICTORIA_FECHAS_PATH`). Degrada a vacío."""
+    """Lee `data/fechas_especiales.yaml` (o `VICTORIA_FECHAS_PATH`) con caché por mtime."""
     rutas: list[Path] = []
     if config_path is not None:
         rutas.append(Path(config_path))
@@ -155,13 +164,23 @@ def _cargar_config_fechas(config_path: Path | None = None) -> dict[str, Any]:
         rutas.append(raiz / "data" / "fechas_especiales.yaml")
 
     for ruta in rutas:
-        if ruta.is_file():
-            try:
-                data = yaml.safe_load(ruta.read_text(encoding="utf-8")) or {}
-                if isinstance(data, dict):
-                    return data
-            except Exception:
-                continue
+        try:
+            st = ruta.stat()
+        except OSError:
+            continue
+        if not ruta.is_file():
+            continue
+        clave = str(ruta)
+        prev = _FECHAS_YAML_CACHE.get(clave)
+        if prev is not None and prev[0] == st.st_mtime_ns and prev[1] == st.st_size:
+            return prev[2]
+        try:
+            data = yaml.safe_load(ruta.read_text(encoding="utf-8")) or {}
+            if isinstance(data, dict):
+                _FECHAS_YAML_CACHE[clave] = (st.st_mtime_ns, st.st_size, data)
+                return data
+        except Exception:
+            continue
     return {}
 
 
@@ -794,9 +813,9 @@ def evaluar_pulso(
         if enc and _ok(enc):
             candidato = enc
 
-    # 3. Día de partido del FC Barcelona (a partir de las 09:30)
+    # 3. Día de partido del FC Barcelona (a partir de las 09:30) — solo si aún no hay candidato
     partidos_cache: list[dict[str, Any]] = []
-    if momento.hour > 9 or (momento.hour == 9 and momento.minute >= 30):
+    if candidato is None and (momento.hour > 9 or (momento.hour == 9 and momento.minute >= 30)):
         try:
             partidos_cache = obtener_partidos_barca(conn, fetcher=fetcher_barca, ahora=momento)
         except Exception:
