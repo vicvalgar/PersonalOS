@@ -106,13 +106,7 @@ def _resumen_victoria(conn: sqlite3.Connection) -> dict[str, Any]:
         "por_modelo": [],
         "recientes": [],
     }
-    try:
-        existe = conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='router_tool_call_log'"
-        ).fetchone()
-        if not existe:
-            return vacio
-    except sqlite3.Error:
+    if not _existe_tabla(conn, "router_tool_call_log"):
         return vacio
 
     def _agg(where: str = "", params: tuple = ()) -> dict[str, Any]:
@@ -369,11 +363,9 @@ def datos_consumo(conn: sqlite3.Connection) -> dict[str, Any]:
 
 def _existe_tabla(conn: sqlite3.Connection, nombre: str) -> bool:
     try:
-        fila = conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-            (nombre,),
-        ).fetchone()
-        return fila is not None
+        from core import db
+
+        return db.existe_tabla(conn, nombre)
     except sqlite3.Error:
         return False
 
@@ -426,38 +418,66 @@ def _inicio_mes_utc(ahora: datetime | None = None) -> tuple[str, str, float]:
     return inicio.strftime("%Y-%m"), inicio.strftime("%Y-%m-%d"), inicio.timestamp()
 
 
+_CLAVES_CONFIG_CUOTAS = (
+    PREF_GEMINI_PRESUPUESTO_USD,
+    PREF_GEMINI_CAL_SALDO_USD,
+    PREF_GEMINI_CAL_BASE_USD,
+    PREF_GEMINI_CAL_EN,
+    PREF_GEMINI_CAL_MES,
+    PREF_GEMINI_AVISO_MEDIA,
+    PREF_GEMINI_AVISO_ALTA,
+    PREF_AG_AVISO_MEDIA,
+    PREF_AG_AVISO_ALTA,
+)
+
+
 def leer_config_cuotas(conn: sqlite3.Connection) -> dict[str, Any]:
-    """Lee crédito mensual gratis ($ USD), calibración y umbrales desde `preferencias`."""
+    """Lee crédito mensual gratis ($ USD), calibración y umbrales en una sola consulta."""
+    prefs: dict[str, str] = {}
+    if _existe_tabla(conn, "preferencias"):
+        try:
+            ph = ",".join("?" for _ in _CLAVES_CONFIG_CUOTAS)
+            prefs = {
+                str(r[0]): str(r[1])
+                for r in conn.execute(
+                    f"SELECT clave, valor FROM preferencias WHERE clave IN ({ph})",
+                    _CLAVES_CONFIG_CUOTAS,
+                ).fetchall()
+                if r[1] is not None
+            }
+        except sqlite3.Error:
+            prefs = {}
+
     presupuesto_usd = _float_seguro(
-        _leer_pref(conn, PREF_GEMINI_PRESUPUESTO_USD, ""),
+        prefs.get(PREF_GEMINI_PRESUPUESTO_USD, ""),
         CONFIG_POR_DEFECTO["gemini_presupuesto_usd"],
     )
     if presupuesto_usd is None or presupuesto_usd <= 0:
         presupuesto_usd = float(CONFIG_POR_DEFECTO["gemini_presupuesto_usd"])
 
-    cal_raw = _leer_pref(conn, PREF_GEMINI_CAL_SALDO_USD, "").strip()
+    cal_raw = prefs.get(PREF_GEMINI_CAL_SALDO_USD, "").strip()
     cal_saldo_usd = _float_seguro(cal_raw, None) if cal_raw else None
-    cal_base = _float_seguro(_leer_pref(conn, PREF_GEMINI_CAL_BASE_USD, "0"), 0.0) or 0.0
-    cal_en = _leer_pref(conn, PREF_GEMINI_CAL_EN, "").strip()
-    cal_mes = _leer_pref(conn, PREF_GEMINI_CAL_MES, "").strip()
+    cal_base = _float_seguro(prefs.get(PREF_GEMINI_CAL_BASE_USD, "0"), 0.0) or 0.0
+    cal_en = prefs.get(PREF_GEMINI_CAL_EN, "").strip()
+    cal_mes = prefs.get(PREF_GEMINI_CAL_MES, "").strip()
 
     g_media = _int_acotado(
-        _leer_pref(conn, PREF_GEMINI_AVISO_MEDIA, ""),
+        prefs.get(PREF_GEMINI_AVISO_MEDIA, ""),
         CONFIG_POR_DEFECTO["gemini_aviso_media_pct"],
     )
     g_alta = _int_acotado(
-        _leer_pref(conn, PREF_GEMINI_AVISO_ALTA, ""),
+        prefs.get(PREF_GEMINI_AVISO_ALTA, ""),
         CONFIG_POR_DEFECTO["gemini_aviso_alta_pct"],
     )
     if g_alta >= g_media:
         g_alta = max(1, g_media - 1)
 
     ag_media = _int_acotado(
-        _leer_pref(conn, PREF_AG_AVISO_MEDIA, ""),
+        prefs.get(PREF_AG_AVISO_MEDIA, ""),
         CONFIG_POR_DEFECTO["ag_aviso_media_pct"],
     )
     ag_alta = _int_acotado(
-        _leer_pref(conn, PREF_AG_AVISO_ALTA, ""),
+        prefs.get(PREF_AG_AVISO_ALTA, ""),
         CONFIG_POR_DEFECTO["ag_aviso_alta_pct"],
     )
     if ag_alta >= ag_media:

@@ -13,79 +13,16 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta
 from pathlib import Path
-import re
 from typing import Any
 
 from PIL import Image, ImageDraw
 
-from core import pulsos as _pulsos_tz
 from core import visual_cards as vc
 
-_DIAS_CORTOS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
-_RE_PREFIJO_CAT = re.compile(r"^\s*\[([^\[\]]{1,24})\]\s*")
-
-
-def _ahora_madrid() -> datetime:
-    fn = getattr(vc, "_ahora_madrid", None)
-    return fn() if callable(fn) else _pulsos_tz.ahora_madrid()
-
-
-def _parsear_fecha_agenda(raw: str) -> tuple[datetime | None, bool]:
-    fn = getattr(vc, "_parsear_fecha_agenda", None)
-    if callable(fn):
-        return fn(raw)
-    txt = str(raw or "").strip().replace(" ", "T")
-    if not txt:
-        return None, False
-    if len(txt) == 10:
-        try:
-            return datetime.strptime(txt, "%Y-%m-%d"), True
-        except ValueError:
-            return None, False
-    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"):
-        try:
-            dt_val = datetime.strptime(txt[:len(fmt) + 2], fmt)
-            return dt_val, (dt_val.hour == 23 and dt_val.minute == 59)
-        except ValueError:
-            continue
-    try:
-        return datetime.strptime(txt[:10], "%Y-%m-%d"), True
-    except ValueError:
-        return None, False
-
-
-def _limpiar_titulo_categoria_card(titulo: str, categoria: str) -> tuple[str, str]:
-    fn = getattr(vc, "_limpiar_titulo_categoria_card", None)
-    if callable(fn):
-        return fn(titulo, categoria)
-    tit = str(titulo or "").strip() or "Sin título"
-    cat = str(categoria or "").strip()
-    m = _RE_PREFIJO_CAT.match(tit)
-    if m:
-        if not cat or cat.upper() == "GCAL":
-            cat = m.group(1).strip()
-        resto = tit[m.end():].strip()
-        if resto:
-            tit = resto
-    return tit, cat
-
-
-def _etiqueta_agenda(r: dict, hoy_date, es_hoy: bool) -> str:
-    fn = getattr(vc, "_etiqueta_agenda", None)
-    if callable(fn):
-        return fn(r, hoy_date, es_hoy)
-    vence = str(r.get("vence_en") or "")
-    dt_v, es_todo_parsed = _parsear_fecha_agenda(vence)
-    es_todo = bool(r.get("todo_el_dia")) or es_todo_parsed
-    if dt_v is None:
-        return "Todo el día" if es_todo else ""
-    if es_hoy:
-        return "Todo el día" if es_todo else dt_v.strftime("%H:%M")
-    dif = (dt_v.date() - hoy_date).days
-    dia_corto = (
-        "Mañana" if dif == 1 else ("Ayer" if dif == -1 else f"{_DIAS_CORTOS[dt_v.weekday()].capitalize()} {dt_v.day}")
-    )
-    return f"{dia_corto} · Todo" if es_todo else f"{dia_corto} · {dt_v.strftime('%H:%M')}"
+_ahora_madrid = vc._ahora_madrid
+_parsear_fecha_agenda = vc._parsear_fecha_agenda
+_limpiar_titulo_categoria_card = vc._limpiar_titulo_categoria_card
+_etiqueta_agenda = vc._etiqueta_agenda
 
 # Acentos temáticos extra sobre la paleta Engraving base
 GARNET_BARCA = (165, 0, 68)
@@ -172,7 +109,6 @@ def _dibujar_grafica_linea(
 ) -> None:
     """Dibuja una gráfica limpia de línea + área translúcida + SMA opcional."""
     x1, y1, x2, y2 = box
-    w = max(10, x2 - x1)
     h = max(10, y2 - y1)
     limpios = [float(v) for v in valores]
     if len(limpios) < 2:
@@ -560,7 +496,6 @@ def generar_tarjeta_analisis_v2(datos_analisis: dict, ruta_salida: Path | str) -
     f_lbl = vc._fuente(12, bold=True)
     f_hero = vc._fuente(40, bold=True)
     f_kpi = vc._fuente(22, bold=True)
-    f_sec = vc._fuente(18, bold=True, serif=True)
     f_row = vc._fuente(14, bold=False)
     f_bold = vc._fuente(14, bold=True)
     f_mini = vc._fuente(12, bold=False)
@@ -1112,7 +1047,6 @@ def generar_tarjeta_wrapped(datos_wrapped: dict, ruta_salida: Path | str) -> Pat
     f_lbl = vc._fuente(12, bold=True)
     f_hero = vc._fuente(36, bold=True)
     f_kpi = vc._fuente(22, bold=True)
-    f_sec = vc._fuente(18, bold=True, serif=True)
     f_row = vc._fuente(14, bold=False)
     f_bold = vc._fuente(14, bold=True)
     f_mini = vc._fuente(12, bold=False)

@@ -6,7 +6,6 @@ Diseñado para correr 100 % en local (sin modelos VL pesados ni nube) usando
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
 import subprocess

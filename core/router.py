@@ -92,6 +92,10 @@ TABLAS = [
         resultado             TEXT NOT NULL,
         creado_en             TEXT NOT NULL
     );
+    CREATE INDEX IF NOT EXISTS router_log_creado
+        ON router_tool_call_log (creado_en);
+    CREATE INDEX IF NOT EXISTS router_log_proveedor_creado
+        ON router_tool_call_log (proveedor, creado_en);
     """
 ]
 

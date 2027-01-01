@@ -342,7 +342,9 @@ _INDICES = [
     "CREATE INDEX IF NOT EXISTS finance_transaccion_cuenta ON finance_transaccion (cuenta_id);",
     "CREATE INDEX IF NOT EXISTS finance_transaccion_categoria ON finance_transaccion (categoria_id);",
     "CREATE INDEX IF NOT EXISTS finance_gasto_grupo ON finance_gasto_compartido (grupo_id, fecha);",
+    "CREATE INDEX IF NOT EXISTS finance_gasto_estado ON finance_gasto_compartido (estado, deleted_at);",
     "CREATE INDEX IF NOT EXISTS finance_deuda_persona ON finance_deuda (persona, fecha);",
+    "CREATE INDEX IF NOT EXISTS finance_deuda_abierta ON finance_deuda (saldada_at, deleted_at, fecha);",
 ]
 
 TABLAS: list[str] = [
@@ -597,7 +599,9 @@ def deducir_nombre_categoria(nota: str, tipo: str = "gasto") -> str:
 
 
 def _asegurar_tabla_reglas(conn) -> None:
-    conn.execute(_REGLA_CATEGORIA)
+    from core import db
+
+    db.asegurar_una_vez(conn, "finance_reglas_cat", lambda c: c.execute(_REGLA_CATEGORIA))
 
 
 def guardar_regla_categoria(
@@ -2113,6 +2117,9 @@ def estado_presupuestos(conn, periodo: str) -> list[EstadoPresupuesto]:
     arriba. Los empates se rompen por nombre para que la lista sea estable.
     """
     periodo = _periodo(periodo)
+    lista_presupuestos = presupuestos(conn, periodo)
+    if not lista_presupuestos:
+        return []
     gastado = {
         (gasto.moneda, gasto.categoria_id): gasto.total
         for gasto in gasto_por_categoria(conn, periodo)
@@ -2123,7 +2130,7 @@ def estado_presupuestos(conn, periodo: str) -> list[EstadoPresupuesto]:
     }
 
     estados = []
-    for presupuesto in presupuestos(conn, periodo):
+    for presupuesto in lista_presupuestos:
         gasto = gastado.get((presupuesto.moneda, presupuesto.categoria_id), 0)
         estados.append(
             EstadoPresupuesto(

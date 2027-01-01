@@ -207,6 +207,9 @@ CREATE TABLE IF NOT EXISTS cerebro_nota (
     UNIQUE (vault, ruta)
 );
 
+CREATE INDEX IF NOT EXISTS cerebro_nota_vault_carpeta
+    ON cerebro_nota (vault, carpeta);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS cerebro_fts USING fts5(
     vault UNINDEXED,
     ruta UNINDEXED,
@@ -260,17 +263,90 @@ CREATE TABLE IF NOT EXISTS cerebro_embedding (
 """
 
 
+_WAL_INICIALIZADAS: set[tuple[str, int]] = set()
+_DDL_ASEGURADAS: set[tuple[str, int, str]] = set()
+
+
+def _clave_archivo_db(conn: sqlite3.Connection) -> tuple[str, int] | None:
+    try:
+        fila = conn.execute("PRAGMA database_list").fetchone()
+        ruta_txt = fila[2] if fila else ""
+        if not ruta_txt or ruta_txt == ":memory:":
+            return None
+        st = Path(ruta_txt).stat()
+        return (ruta_txt, st.st_ino) if st.st_size > 0 else None
+    except (OSError, sqlite3.Error):
+        return None
+
+
+def asegurar_una_vez(
+    conn: sqlite3.Connection, clave: str, fn
+) -> None:
+    """Ejecuta `fn(conn)` una sola vez por archivo SQLite en disco y clave.
+
+    En bases `:memory:` o temporales vacías se ejecuta siempre para mantener
+    los tests aislados. Evita repetir `PRAGMA table_info` / `CREATE TABLE IF
+    NOT EXISTS` / `commit()` en rutas calientes.
+    """
+    archivo = _clave_archivo_db(conn)
+    if archivo is not None:
+        llave = (archivo[0], archivo[1], clave)
+        if llave in _DDL_ASEGURADAS:
+            return
+        fn(conn)
+        _DDL_ASEGURADAS.add(llave)
+        return
+    fn(conn)
+
+
+def _clave_wal(ruta: Path) -> tuple[str, int] | None:
+    try:
+        st = ruta.stat()
+        return (str(ruta), st.st_ino) if st.st_size > 0 else None
+    except OSError:
+        return None
+
+
 def conectar(ruta: Path) -> sqlite3.Connection:
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(ruta, isolation_level=None)
+    clave = _clave_wal(ruta)
+    if clave is None:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(ruta, isolation_level=None, check_same_thread=False)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
+    if clave is None or clave not in _WAL_INICIALIZADAS:
+        conn.execute("PRAGMA journal_mode=WAL")
+        nueva = _clave_wal(ruta)
+        if nueva is not None:
+            _WAL_INICIALIZADAS.add(nueva)
+    conn.execute("PRAGMA synchronous=NORMAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA busy_timeout=5000")
+    conn.execute("PRAGMA temp_store=MEMORY")
+    conn.execute("PRAGMA cache_size=-8000")
     return conn
 
 
-def _asegurar_columna(
+def tablas_existentes(conn: sqlite3.Connection) -> frozenset[str]:
+    """Conjunto de tablas existentes en una sola consulta a `sqlite_master`."""
+    return frozenset(
+        fila[0]
+        for fila in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    )
+
+
+def existe_tabla(conn: sqlite3.Connection, nombre: str) -> bool:
+    return (
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            (nombre,),
+        ).fetchone()
+        is not None
+    )
+
+
+def asegurar_columna(
     conn: sqlite3.Connection, tabla: str, columna: str, tipo: str
 ) -> bool:
     """Agrega una columna si falta. Devuelve si hubo que agregarla.
@@ -286,12 +362,13 @@ def _asegurar_columna(
     nada, así que sin este `if` el `ALTER TABLE` sería el que reventara.
     """
     nombres = {fila["name"] for fila in conn.execute(f"PRAGMA table_info({tabla})")}
-    if not nombres:
-        return False
-    if columna in nombres:
+    if not nombres or columna in nombres:
         return False
     conn.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}")
     return True
+
+
+_asegurar_columna = asegurar_columna
 
 
 def inicializar(
@@ -313,35 +390,20 @@ def inicializar(
     conn.executescript(ESQUEMA_RECORDATORIOS)
     conn.executescript(ESQUEMA_ASISTENTE)
     conn.executescript(ESQUEMA_CEREBRO)
-    # Una base que ya tenía la bandeja no gana la columna con el script de
-    # arriba, y sin ella no hay clasificación primaria que leer.
-    _asegurar_columna(conn, "telegram_update", "clasificacion", "TEXT")
-    # La marca de acción manual y la apuesta del bot (S6). Las filas que ya
-    # estaban quedan con las dos en `NULL`: no consta que el usuario las haya
-    # revisado ni qué había deducido el bot, y rellenarlas inventaría historia.
-    _asegurar_columna(conn, "telegram_update", "revisado_at", "TEXT")
-    _asegurar_columna(conn, "telegram_update", "clasificacion_sugerida", "TEXT")
-    # El adjunto (S4). Una base que ya tenía la bandeja no gana estas columnas
-    # con el script de arriba, y sin `adjunto_file_id` no hay con qué pedir la
-    # miniatura: las filas de antes quedan con las cinco vacías, que es la
-    # verdad —de esos mensajes no se guardó el archivo—, y las nuevas se llenan
-    # al guardar. `NOT NULL DEFAULT` y no `NULL`: un mensaje sin adjunto tiene
-    # que guardarse igual que hoy, sin estrenar ausencias ambiguas.
-    _asegurar_columna(
-        conn, "telegram_update", "adjunto_tipo", "TEXT NOT NULL DEFAULT ''"
-    )
-    _asegurar_columna(
-        conn, "telegram_update", "adjunto_file_id", "TEXT NOT NULL DEFAULT ''"
-    )
-    _asegurar_columna(
-        conn, "telegram_update", "adjunto_nombre", "TEXT NOT NULL DEFAULT ''"
-    )
-    _asegurar_columna(
-        conn, "telegram_update", "adjunto_mime", "TEXT NOT NULL DEFAULT ''"
-    )
-    _asegurar_columna(
-        conn, "telegram_update", "adjunto_bytes", "INTEGER NOT NULL DEFAULT 0"
-    )
+    # Asegurar columnas en una sola inspección de `telegram_update`.
+    cols_tg = {fila["name"] for fila in conn.execute("PRAGMA table_info(telegram_update)")}
+    for col, tipo in (
+        ("clasificacion", "TEXT"),
+        ("revisado_at", "TEXT"),
+        ("clasificacion_sugerida", "TEXT"),
+        ("adjunto_tipo", "TEXT NOT NULL DEFAULT ''"),
+        ("adjunto_file_id", "TEXT NOT NULL DEFAULT ''"),
+        ("adjunto_nombre", "TEXT NOT NULL DEFAULT ''"),
+        ("adjunto_mime", "TEXT NOT NULL DEFAULT ''"),
+        ("adjunto_bytes", "INTEGER NOT NULL DEFAULT 0"),
+    ):
+        if cols_tg and col not in cols_tg:
+            conn.execute(f"ALTER TABLE telegram_update ADD COLUMN {col} {tipo}")
     for ddl in tablas:
         conn.executescript(ddl)
 

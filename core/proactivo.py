@@ -15,16 +15,14 @@ from pathlib import Path
 from typing import Any
 
 
+from core import db
+
 _ORDEN_SEVERIDAD = {"alta": 0, "media": 1, "info": 2}
 _CLASES_FUERA_MERCADO = ("fondo", "gestionado", "efectivo")
 
 
 def _existe_tabla(conn: sqlite3.Connection, nombre: str) -> bool:
-    fila = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-        (nombre,),
-    ).fetchone()
-    return fila is not None
+    return db.existe_tabla(conn, nombre)
 
 
 def _redondear_eur(valor: Decimal) -> float:
@@ -82,15 +80,13 @@ def evaluar_alertas(
     """Evalúa reglas deterministas entre módulos y devuelve alertas ordenadas."""
     hoy = hoy or date.today()
     hoy_iso = hoy.isoformat()
+    manana_iso = (hoy + timedelta(days=1)).isoformat()
     mes = hoy.strftime("%Y-%m")
     alertas: list[dict] = []
+    tablas = db.tablas_existentes(conn)
 
     # 1. Presupuestos (AvaricIA)
-    if (
-        _existe_tabla(conn, "finance_presupuesto")
-        and _existe_tabla(conn, "finance_categoria")
-        and _existe_tabla(conn, "finance_transaccion")
-    ):
+    if {"finance_presupuesto", "finance_categoria", "finance_transaccion"} <= tablas:
         from modules.finance import service as fin_svc
 
         for e in fin_svc.estado_presupuestos(conn, mes):
@@ -120,7 +116,7 @@ def evaluar_alertas(
                 })
 
     # 2. Deudas personales antiguas (AvaricIA)
-    if _existe_tabla(conn, "finance_deuda"):
+    if "finance_deuda" in tablas:
         corte_deuda = (hoy - timedelta(days=umbral_deuda_dias)).isoformat()
         filas_deuda = conn.execute(
             "SELECT id, persona, concepto, importe, moneda, fecha "
@@ -149,17 +145,17 @@ def evaluar_alertas(
             })
 
     # 3 y 4. Concentración y movimiento diario fuerte en cartera (Markets)
-    if _existe_tabla(conn, "markets_operacion"):
+    if "markets_operacion" in tablas:
         from modules.markets import service as mkt_svc
 
         cart = mkt_svc.cartera(conn)
-        precios = mkt_svc.precios(conn) if _existe_tabla(conn, "markets_precio") else {}
+        precios = mkt_svc.precios(conn) if "markets_precio" in tablas else {}
         tipos, _ = (
             mkt_svc.leer_tipos(conn)
-            if _existe_tabla(conn, "markets_tipo_cambio")
+            if "markets_tipo_cambio" in tablas
             else ({"EUR": Decimal("1")}, None)
         )
-        mapa = mkt_svc.mapeos(conn) if _existe_tabla(conn, "markets_instrumento") else {}
+        mapa = mkt_svc.mapeos(conn) if "markets_instrumento" in tablas else {}
 
         pos_mercado = [p for p in cart.posiciones if p.clase not in _CLASES_FUERA_MERCADO]
         cart_analisis = mkt_svc.Cartera(posiciones=pos_mercado) if pos_mercado else cart
@@ -179,7 +175,7 @@ def evaluar_alertas(
                         "enlace": "/modulo/cartera",
                     })
 
-        if _existe_tabla(conn, "markets_precio_historial") or _existe_tabla(conn, "markets_valoracion_mercado"):
+        if "markets_precio_historial" in tablas or "markets_valoracion_mercado" in tablas:
             try:
                 evo = mkt_svc.serie_evolucion(conn, clases=("accion", "materia"), tipos=tipos, mapa=mapa)
                 puntos = evo.get("puntos") or []
@@ -213,7 +209,7 @@ def evaluar_alertas(
                 pass
 
     # 4b. Eventos técnicos y de tesis críticos en Trading (sin LLM)
-    if _existe_tabla(conn, "markets_operacion") and _existe_tabla(conn, "markets_precio_historial"):
+    if "markets_operacion" in tablas and "markets_precio_historial" in tablas:
         try:
             from modules.trading import service as trading_svc
 
@@ -233,7 +229,7 @@ def evaluar_alertas(
             pass
 
     # 5. Cuarentena Segundo Cerebro (Cerebro)
-    if _existe_tabla(conn, "cerebro_cuarentena"):
+    if "cerebro_cuarentena" in tablas:
         row_q = conn.execute(
             "SELECT COUNT(*) AS n FROM cerebro_cuarentena WHERE estado IN ('pendiente', 'propuesta_lista')"
         ).fetchone()
@@ -250,14 +246,16 @@ def evaluar_alertas(
                 "enlace": "/modulo/captura",
             })
 
-    # 6. Recordatorios vencidos o para hoy (Agenda)
-    if _existe_tabla(conn, "recordatorio"):
-        vencidos = conn.execute(
+    # 6. Recordatorios vencidos o para hoy (Agenda) — usa índice (estado, vence_en)
+    if "recordatorio" in tablas:
+        pend_rec = conn.execute(
             "SELECT titulo, vence_en FROM recordatorio "
-            "WHERE estado = 'pendiente' AND substr(vence_en, 1, 10) < ? "
+            "WHERE estado = 'pendiente' AND vence_en < ? "
             "ORDER BY vence_en ASC",
-            (hoy_iso,),
+            (manana_iso,),
         ).fetchall()
+        vencidos = [r for r in pend_rec if str(r["vence_en"])[:10] < hoy_iso]
+        de_hoy = [r for r in pend_rec if str(r["vence_en"])[:10] == hoy_iso]
         if vencidos:
             titulos = ", ".join(str(r["titulo"]) for r in vencidos[:3])
             alertas.append({
@@ -271,12 +269,6 @@ def evaluar_alertas(
                 "enlace": "/modulo/agenda",
             })
 
-        de_hoy = conn.execute(
-            "SELECT titulo, vence_en FROM recordatorio "
-            "WHERE estado = 'pendiente' AND substr(vence_en, 1, 10) = ? "
-            "ORDER BY vence_en ASC",
-            (hoy_iso,),
-        ).fetchall()
         if de_hoy:
             titulos = ", ".join(str(r["titulo"]) for r in de_hoy[:3])
             alertas.append({
@@ -342,6 +334,8 @@ def generar_briefing_semanal(
         "total": len(alertas),
     }
 
+    tablas = db.tablas_existentes(conn)
+
     # --- Finanzas ---
     finanzas_out = {
         "gasto_mes_eur": 0.0,
@@ -353,7 +347,7 @@ def generar_briefing_semanal(
         "deudas_abiertas_count": 0,
         "deudas_abiertas_eur": 0.0,
     }
-    if _existe_tabla(conn, "finance_transaccion"):
+    if "finance_transaccion" in tablas:
         from modules.finance import service as fin_svc
 
         tot_mes = fin_svc.total_mes(conn, mes)
@@ -371,7 +365,7 @@ def generar_briefing_semanal(
         finanzas_out["gasto_7d_eur"] = _centimos_a_eur(row_7d["s"] if row_7d else 0)
 
         nombres_cat = {}
-        if _existe_tabla(conn, "finance_categoria"):
+        if "finance_categoria" in tablas:
             nombres_cat = {
                 r["id"]: r["nombre"]
                 for r in conn.execute("SELECT id, nombre FROM finance_categoria").fetchall()
@@ -386,7 +380,7 @@ def generar_briefing_semanal(
             for g in gastos_cat[:3]
         ]
 
-        if _existe_tabla(conn, "finance_presupuesto") and _existe_tabla(conn, "finance_categoria"):
+        if "finance_presupuesto" in tablas and "finance_categoria" in tablas:
             finanzas_out["presupuestos_riesgo"] = [
                 {
                     "categoria": e.categoria,
@@ -398,7 +392,7 @@ def generar_briefing_semanal(
                 if e.porcentaje >= 80
             ]
 
-    if _existe_tabla(conn, "finance_deuda"):
+    if "finance_deuda" in tablas:
         row_d = conn.execute(
             "SELECT COUNT(*) AS n, COALESCE(SUM(importe), 0) AS s "
             "FROM finance_deuda WHERE saldada_at IS NULL AND deleted_at IS NULL"
@@ -416,18 +410,18 @@ def generar_briefing_semanal(
         "variacion_7d_pct": None,
         "ultimo_consejo": None,
     }
-    if _existe_tabla(conn, "markets_operacion"):
+    if "markets_operacion" in tablas:
         from modules.markets import service as mkt_svc
 
         cart = mkt_svc.cartera(conn)
         cartera_out["posiciones"] = len(cart.posiciones)
-        precios = mkt_svc.precios(conn) if _existe_tabla(conn, "markets_precio") else {}
+        precios = mkt_svc.precios(conn) if "markets_precio" in tablas else {}
         tipos, _ = (
             mkt_svc.leer_tipos(conn)
-            if _existe_tabla(conn, "markets_tipo_cambio")
+            if "markets_tipo_cambio" in tablas
             else ({"EUR": Decimal("1")}, None)
         )
-        mapa = mkt_svc.mapeos(conn) if _existe_tabla(conn, "markets_instrumento") else {}
+        mapa = mkt_svc.mapeos(conn) if "markets_instrumento" in tablas else {}
 
         valor_eur = cart.valor_total(precios, tipos) if precios else None
         coste_eur = cart.coste_total_eur(tipos)
@@ -438,7 +432,7 @@ def generar_briefing_semanal(
                 cartera_out["pnl_eur"] = _redondear_eur(pnl)
                 cartera_out["pnl_pct"] = _redondear_eur((pnl * Decimal("100")) / coste_eur)
 
-        if _existe_tabla(conn, "markets_precio_historial") or _existe_tabla(conn, "markets_valoracion_mercado"):
+        if "markets_precio_historial" in tablas or "markets_valoracion_mercado" in tablas:
             try:
                 evo = mkt_svc.serie_evolucion(conn, clases=("accion", "materia"), tipos=tipos, mapa=mapa)
                 pts = [p for p in (evo.get("puntos") or []) if p.get("fecha", "") >= desde]
@@ -450,7 +444,7 @@ def generar_briefing_semanal(
             except Exception:
                 pass
 
-    if _existe_tabla(conn, "trading_informe"):
+    if "trading_informe" in tablas:
         fila_f = conn.execute(
             "SELECT fecha FROM trading_informe WHERE fecha <> '' ORDER BY fecha DESC, id DESC LIMIT 1"
         ).fetchone()
@@ -471,12 +465,12 @@ def generar_briefing_semanal(
 
     # --- Conocimiento (Segundo Cerebro) ---
     notas_indexadas = 0
-    if _existe_tabla(conn, "cerebro_nota"):
+    if "cerebro_nota" in tablas:
         r_n = conn.execute("SELECT COUNT(*) AS n FROM cerebro_nota").fetchone()
         notas_indexadas = int(r_n["n"] or 0) if r_n else 0
     cuarentena_pendiente = 0
     cuarentena_propuesta = 0
-    if _existe_tabla(conn, "cerebro_cuarentena"):
+    if "cerebro_cuarentena" in tablas:
         r_p = conn.execute(
             "SELECT "
             "COALESCE(SUM(CASE WHEN estado='pendiente' THEN 1 ELSE 0 END), 0) AS pend, "
@@ -501,24 +495,20 @@ def generar_briefing_semanal(
         "vencidos": {"count": 0, "titulos": []},
         "proximos_7d": {"count": 0, "items": []},
     }
-    if _existe_tabla(conn, "recordatorio"):
-        venc = conn.execute(
-            "SELECT titulo FROM recordatorio "
-            "WHERE estado = 'pendiente' AND substr(vence_en, 1, 10) < ? "
+    if "recordatorio" in tablas:
+        hasta_agenda_sig = (hasta_agenda_date + timedelta(days=1)).isoformat()
+        filas_rec = conn.execute(
+            "SELECT titulo, vence_en, categoria FROM recordatorio "
+            "WHERE estado = 'pendiente' AND vence_en < ? "
             "ORDER BY vence_en ASC",
-            (hasta,),
+            (hasta_agenda_sig,),
         ).fetchall()
+        venc = [r for r in filas_rec if str(r["vence_en"])[:10] < hasta]
+        prox = [r for r in filas_rec if str(r["vence_en"])[:10] >= hasta]
         agenda_out["vencidos"] = {
             "count": len(venc),
             "titulos": [str(r["titulo"]) for r in venc[:3]],
         }
-
-        prox = conn.execute(
-            "SELECT titulo, vence_en, categoria FROM recordatorio "
-            "WHERE estado = 'pendiente' AND substr(vence_en, 1, 10) BETWEEN ? AND ? "
-            "ORDER BY vence_en ASC",
-            (hasta, hasta_agenda_date.isoformat()),
-        ).fetchall()
         agenda_out["proximos_7d"] = {
             "count": len(prox),
             "items": [

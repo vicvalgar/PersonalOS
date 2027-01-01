@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import json
 import sqlite3
-import urllib.error
 from datetime import date, timedelta
 from decimal import Decimal
 

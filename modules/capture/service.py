@@ -805,31 +805,72 @@ def _archivos_notas_bandeja(raiz_vault: Path) -> list[tuple[Path, bool]]:
     return salida
 
 
+_BANDEJA_CACHE: dict[str, tuple[tuple, dict]] = {}
+
+
+def _stat_archivo(ruta: Path) -> tuple[str, int, int]:
+    try:
+        st = ruta.stat()
+        return (str(ruta), st.st_mtime_ns, st.st_size)
+    except OSError:
+        return (str(ruta), -1, -1)
+
+
 def listar_bandeja(raiz_vault: Path) -> dict:
-    """Lo que hay pendiente en la bandeja, para mostrarlo en el dashboard.
+    """Lo que hay pendiente en la bandeja, con caché validada por mtime/size.
 
     Las notas se leen de dos carpetas: la que Obsidian ve y la que se queda sólo
     en VictorIA (`CARPETA_SIN_VAULT`), además de notas sueltas `Bandeja/*.md`
     que no estén ya marcadas como leídas/archivadas.
     """
+    ruta_libros = destino_lista(raiz_vault, "libro")
+    ruta_enlaces = destino_lista(raiz_vault, "enlace")
+    archivos_notas = _archivos_notas_bandeja(raiz_vault)
+    firma = (
+        _stat_archivo(ruta_libros),
+        _stat_archivo(ruta_enlaces),
+        tuple(_stat_archivo(f) for f, _ in archivos_notas),
+    )
+    clave_cache = str(raiz_vault)
+    prev = _BANDEJA_CACHE.get(clave_cache)
+    if prev is not None and prev[0] == firma:
+        cacheadas = prev[1]
+        return {
+            "libros": list(cacheadas["libros"]),
+            "enlaces": list(cacheadas["enlaces"]),
+            "notas": list(cacheadas["notas"]),
+            "total": cacheadas["total"],
+        }
+
     libros = [
         _partes_de_linea(cuerpo, "libro")
-        for cuerpo in _entradas_de_lista(destino_lista(raiz_vault, "libro"))
+        for cuerpo in _entradas_de_lista(ruta_libros)
     ]
     enlaces = [
         _partes_de_linea(cuerpo, "enlace")
-        for cuerpo in _entradas_de_lista(destino_lista(raiz_vault, "enlace"))
+        for cuerpo in _entradas_de_lista(ruta_enlaces)
     ]
 
     notas: list[dict] = []
-    for f, en_vault in _archivos_notas_bandeja(raiz_vault):
+    for f, en_vault in archivos_notas:
         info = _leer_nota(f, en_vault=en_vault, raiz_vault=raiz_vault)
         if info["status"] in _ESTADOS_RESUELTOS:
             continue
         notas.append(info)
 
-    return {"libros": libros, "enlaces": enlaces, "notas": notas,
-            "total": len(libros) + len(enlaces) + len(notas)}
+    resultado = {
+        "libros": libros,
+        "enlaces": enlaces,
+        "notas": notas,
+        "total": len(libros) + len(enlaces) + len(notas),
+    }
+    _BANDEJA_CACHE[clave_cache] = (firma, resultado)
+    return {
+        "libros": list(libros),
+        "enlaces": list(enlaces),
+        "notas": list(notas),
+        "total": resultado["total"],
+    }
 
 
 # --- Adjuntos ----------------------------------------------------------------

@@ -9,8 +9,6 @@ import sys
 from decimal import Decimal
 from pathlib import Path
 
-import pytest
-
 import yaml
 
 from core import backup, db, router as rt
